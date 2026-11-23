@@ -42,7 +42,14 @@ router.get('/history', wrap(async (req, res) => {
   }
   res.json({ data: await History.find(query).sort({ createdAt: -1, order: -1 }).limit(2000).lean() });
 }));
-router.get('/config', wrap(async (req, res) => res.json({ data: await Config.find({ colid: req.colid }).select('-secret').sort({ name: 1 }).lean() })));
+router.get('/config', wrap(async (req, res) => {
+  if(req.query.showPassword !== 'true') return res.json({data:await Config.find({colid:req.colid}).select('-secret').sort({name:1}).lean()});
+  const path='/email-settings',actor=req.actor;
+  if(!/^all$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:req.colid,role:actor.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,path))return res.status(403).json({message:'Email settings access is required to view passwords'});
+  res.set('Cache-Control','no-store');
+  const rows=await Config.find({colid:req.colid}).sort({name:1}).lean();
+  res.json({data:rows.map(({secret,...row})=>({...row,password:secret?decrypt(secret):''}))});
+}));
 router.post('/config', wrap(async (req, res) => {
   const body = req.body;
   if (!body.name?.trim() || !body.username?.trim()) throw new Error('Name and mailbox username required');

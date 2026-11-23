@@ -7,12 +7,14 @@ const wrap=fn=>async(req,res)=>{
  try{
  const actor=await User.findOne({colid:Number(identity.colid),email:identity.user}).select('role colid').lean();
  if(!actor||/^student$/i.test(actor.role))return res.sendStatus(403);
- if(!/^(all|admin)$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path:'/institution-dashboard',access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,'/institution-dashboard'))return res.sendStatus(403);
+ if(!identity.institutionDashboardId&&!/^(all|admin)$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path:'/institution-dashboard',access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,'/institution-dashboard'))return res.sendStatus(403);
+ req.institutionDashboardId=identity.institutionDashboardId;
  await fn(req,res,actor);
  }catch(e){res.status(400).json({message:e.message});}
 };
-router.get('/options',wrap(async(req,res,a)=>res.json(await Institution.find({colid:a.colid}).select('institution institutioncode').sort({institution:1}).lean())));
+router.get('/options',wrap(async(req,res,a)=>res.json(await Institution.find({colid:a.colid,...(req.institutionDashboardId?{_id:req.institutionDashboardId}:{})}).select('institution institutioncode').sort({institution:1}).lean())));
 async function selected(req,colid){
+ if(req.institutionDashboardId&&String(req.query.institutionid)!==String(req.institutionDashboardId))throw Error('This login is limited to the selected institution');
  const row=await Institution.findOne({colid,_id:req.query.institutionid}).select('institution').lean();
  if(!row)throw Error('Select an institution from Institution Master');
  return row.institution;

@@ -97,6 +97,7 @@ const userschema = new mongoose.Schema({
     state: {
         type: String
     },
+    country: { type: String },
     city: {
         type: String
     },

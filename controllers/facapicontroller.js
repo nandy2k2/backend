@@ -128,7 +128,7 @@ exports.loginapi= async (req,res) => {
         const email=req.query.email;
         const password=req.query.password;
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email, ...(req.institutionLoginScope || {}) });
 
         if (!user) {
             return res.status(200).json({ message: "User not found", status: "Not found" });
@@ -157,12 +157,13 @@ exports.loginapi= async (req,res) => {
 
         // const { colid, name, email: userEmail, regno, role, user: username } = user;
         await require('../services/crm2CounselorAccess')(user);
-        const token=jwt.sign({ user: email, colid: String([user.colid]) }, process.env.JWT_SECRET, {
+        const token=jwt.sign({ user: email, colid: String([user.colid]), ...(req.institutionDashboardId?{institutionDashboardId:req.institutionDashboardId}:{}) }, process.env.JWT_SECRET, {
                     expiresIn: process.env.JWT_EXPIRES_IN
                 });
 
         return res.status(200).json({ 
             status:'Success',
+            ...(req.institutionDashboardId?{institutiondashboardid:req.institutionDashboardId}:{}),
             colid: user.colid, 
             name:user.name, 
             user: user.email, 

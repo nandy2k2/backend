@@ -1,0 +1,97 @@
+const router=require('express').Router(),mongoose=require('mongoose'),jwt=require('jsonwebtoken');
+const User=require('../Models/user'),Menu=require('../Models/menuaccessds');
+const Exclusion=require('../Models/userPageExclusion');
+const Role=mongoose.models.usermanagementrole||mongoose.model('usermanagementrole',new mongoose.Schema({colid:{type:Number,required:true},name:{type:String,required:true},description:String},{timestamps:true}));
+Role.schema.index({colid:1,name:1},{unique:true});
+const text=v=>typeof v==='string'?v.trim():'';
+const exact=v=>new RegExp('^'+text(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i');
+const paths={manage:'/manage-all-users',access:'/manage-access',roles:'/role-master',users:'/mbuser',users2:'/non-student-user-2'};
+const auth=(pages,fn)=>async(req,res)=>{try{
+ let identity;try{identity=jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return res.sendStatus(401);}
+ if(!identity.user||!Number(identity.colid))return res.sendStatus(401);
+ if(req.query?.sessioncolid!==undefined&&Number(req.query.sessioncolid)!==Number(identity.colid))return res.status(403).json({message:'Your account session belongs to a different colid. Please log out and log in again.'});
+ const a=await User.findOne({colid:Number(identity.colid),email:exact(identity.user)}).select('colid name email role').lean();
+ if(!a||/^Student$/i.test(a.role))return res.sendStatus(403);
+ if(Number(a.colid)!==Number(identity.colid))return res.sendStatus(403);
+ if(!/^All$/i.test(a.role)){let allowed=false;for(const page of [].concat(pages))if(await Menu.exists({colid:a.colid,role:a.role,path:paths[page],access:'Allow'})||await require('../services/additionalAccess').hasPage(a,paths[page])){allowed=true;break;}if(!allowed)return res.sendStatus(403);}
+ res.set('Cache-Control','no-store');await fn(req,res,a);
+}catch(e){res.status(e.code===11000?409:400).json({message:e.code===11000?'This role already exists':e.message});}};
+const selected=value=>{if(!Array.isArray(value)||!value.length||value.length>1000||value.some(id=>!mongoose.isValidObjectId(id)))throw Error('Select valid records');return [...new Set(value)];};
+const roleName=value=>{const role=text(value);if(!role||role.length>100||/^Student$/i.test(role))throw Error('Select a non-student role');return role;};
+async function roles(colid){
+ if(!await Role.exists({colid})){
+  const names=[...new Set(['Admin','Faculty','HOD','REGISTRAR','ACCOUNTS','MANAGEMENT','HOI',...await User.distinct('role',{colid}),...await Menu.distinct('role',{colid})].filter(name=>text(name)&&!/^Student$/i.test(name)))];
+  await Role.bulkWrite(names.map(name=>({updateOne:{filter:{colid,name},update:{$setOnInsert:{colid,name,description:''}},upsert:true}})));
+ }
+ return Role.find({colid}).sort({name:1}).lean();
+}
+router.get('/roles',auth(['manage','roles','users','users2'],async(req,res,a)=>res.json(await roles(a.colid))));
+router.get('/role-options',auth(['manage','access'],async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid})])].filter(name=>text(name)&&!/^Student$/i.test(name)).sort())));
+router.post('/roles',auth('roles',async(req,res,a)=>{
+ const name=roleName(req.body.name),description=text(req.body.description).slice(0,3000);
+ if(await Role.exists({colid:a.colid,name:exact(name),...(req.body.id?{_id:{$ne:req.body.id}}:{})}))throw Error('This role already exists');
+ if(req.body.id){
+  const old=await Role.findOne({_id:req.body.id,colid:a.colid}).lean();if(!old)throw Error('Role not found');
+  if(old.name!==name&&(await User.exists({colid:a.colid,role:old.name})||await Menu.exists({colid:a.colid,role:old.name})))throw Error('An assigned role cannot be renamed');
+  await Role.updateOne({_id:old._id,colid:a.colid},{$set:{name,description}});
+ }else await Role.create({colid:a.colid,name,description});
+ res.json({message:'Role saved'});
+}));
+router.post('/roles/delete',auth('roles',async(req,res,a)=>{
+ const ids=selected(req.body.ids),rows=await Role.find({colid:a.colid,_id:{$in:ids}}).lean(),names=rows.map(row=>row.name);
+ if(await User.exists({colid:a.colid,role:{$in:names}})||await Menu.exists({colid:a.colid,role:{$in:names}}))throw Error('Roles in use by users or menu access cannot be deleted');
+ await Role.deleteMany({colid:a.colid,_id:{$in:ids}});res.json({message:'Roles deleted'});
+}));
+router.get('/users',auth('manage',async(req,res,a)=>res.json(await User.find({colid:a.colid,role:roleName(req.query.role)}).select('name email password status').sort({name:1,_id:1}).lean())));
+router.post('/users/update',auth('manage',async(req,res,a)=>{
+ const field=req.body.field,changes={};
+ if(field==='password'){if(typeof req.body.value!=='string'||!req.body.value.trim()||req.body.value.length>256)throw Error('Enter a password between 1 and 256 characters');changes.password=req.body.value;}
+ else if(field==='status'){if(req.body.value===''||req.body.value==null||!Number.isFinite(Number(req.body.value)))throw Error('Enter a valid numeric status');changes.status=Number(req.body.value);}
+ else throw Error('Only password and status can be changed here');
+ const row=await User.findOneAndUpdate({_id:req.body.id,colid:a.colid,role:roleName(req.body.role)},{$set:changes},{new:true,runValidators:true}).select('name email password status').lean();
+ if(!row)throw Error('User not found for this role');res.json(row);
+}));
+router.get('/menu',auth('manage',async(req,res,a)=>res.json(await Menu.find({colid:a.colid,role:roleName(req.query.role)}).sort({order:1,menugroup:1,title:1}).lean())));
+router.post('/menu',auth('manage',async(req,res,a)=>{
+ const role=roleName(req.body.role),pages=req.body.pages;
+ if(!Array.isArray(pages)||!pages.length||pages.length>2000)throw Error('Select pages');
+ const operations=pages.map(page=>{
+  if(!text(page.group)||!text(page.title)||!/^\/(?!\/)[\w\-/]*$/.test(text(page.path)))throw Error('Select valid menu groups and pages');
+  return {updateOne:{filter:{colid:a.colid,role,path:page.path},update:{$set:{menugroup:page.group,groupname:page.group,title:page.title,path:page.path,role,colid:a.colid,access:'Allow',user:a.email}},upsert:true}};
+ });await Menu.bulkWrite(operations);res.json({message:'Menu access saved'});
+}));
+router.post('/menu/update',auth('manage',async(req,res,a)=>{
+ const b=req.body;if(!['Allow','Deny'].includes(b.access)||!text(b.title)||!text(b.groupname))throw Error('Enter display group, title and access');
+ const fields={access:b.access,title:text(b.title),groupname:text(b.groupname),user:a.email};
+ const update={$set:fields};if(b.order===''||b.order==null)update.$unset={order:1};else{if(!Number.isFinite(Number(b.order)))throw Error('Enter a valid order');fields.order=Number(b.order);}
+ const row=await Menu.findOneAndUpdate({_id:b.id,colid:a.colid,role:roleName(b.role)},update,{new:true,runValidators:true});if(!row)throw Error('Menu rule not found');res.json({message:'Menu rule saved'});
+}));
+router.post('/menu/delete',auth('manage',async(req,res,a)=>{await Menu.deleteMany({colid:a.colid,role:roleName(req.body.role),_id:{$in:selected(req.body.ids)}});res.json({message:'Menu rules deleted'});}));
+router.post('/menu/tree',auth('manage',async(req,res,a)=>{
+ const role=roleName(req.body.role),pages=req.body.pages;
+ if(!Array.isArray(pages)||pages.length>3000||pages.some(p=>!text(p.group)||!text(p.title)||!/^\/(?!\/)[\w\-/]*$/.test(text(p.path))))throw Error('Select valid pages');
+ const session=await mongoose.startSession();try{await session.withTransaction(async()=>{
+  await Menu.updateMany({colid:a.colid,role,path:{$nin:pages.map(p=>p.path)}},{$set:{access:'Deny'}},{session});
+  if(pages.length)await Menu.bulkWrite(pages.map(p=>({updateOne:{filter:{colid:a.colid,role,path:p.path},update:{$set:{menugroup:p.group,groupname:p.group,title:p.title,path:p.path,access:'Allow',user:a.email}},upsert:true}})),{session});
+ });}finally{await session.endSession();}res.json({message:'Role access updated'});
+}));
+const institutionFilter=input=>{if(typeof input.institution!=='string')throw Error('Select an institution');const value=text(input.institution);const escaped=value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return value?{institution:new RegExp('^\\s*'+escaped+'\\s*$','i')}:{$or:[{institution:null},{institution:/^\s*$/}]};};
+router.get('/access-institutions',auth('access',async(req,res,a)=>{
+ const values=await User.distinct('institution',{colid:a.colid});
+ const unique=new Map([['','']]);for(const value of values){const name=text(value);if(!unique.has(name.toLowerCase()))unique.set(name.toLowerCase(),name);}res.json([...unique.values()].sort());
+}));
+router.get('/access-roles',auth('access',async(req,res,a)=>res.json((await User.distinct('role',{colid:a.colid,...institutionFilter(req.query)})).filter(role=>text(role)&&!/^Student$/i.test(role)).sort())));
+router.get('/access-users',auth('access',async(req,res,a)=>res.json(await User.find({colid:a.colid,...institutionFilter(req.query),role:roleName(req.query.role)}).select('name email').sort({name:1}).lean())));
+async function targetUser(a,input){const role=roleName(input.role);if(!mongoose.isValidObjectId(input.userid))throw Error('Select a user');const user=await User.findOne({_id:input.userid,colid:a.colid,role}).select('name email role').lean();if(!user)throw Error('User does not match the selected role');return user;}
+router.get('/user-access',auth('access',async(req,res,a)=>{
+ const user=await targetUser(a,req.query),role=user.role;
+ const [rules,override]=await Promise.all([Menu.find({colid:a.colid,role,access:'Allow'}).lean(),Exclusion.findOne({colid:a.colid,userid:user._id,role}).lean()]);res.json({rules,denied:override?.denied||[]});
+}));
+router.post('/user-access',auth('access',async(req,res,a)=>{
+ const user=await targetUser(a,req.body),denied=req.body.denied;
+ if(!Array.isArray(denied)||denied.some(p=>typeof p!=='string'))throw Error('Select valid pages');
+ const allowed=await Menu.distinct('path',{colid:a.colid,role:user.role,access:'Allow'});
+ if(denied.some(p=>!allowed.includes(p)))throw Error('Only pages assigned to this role can be restricted');
+ await Exclusion.findOneAndUpdate({colid:a.colid,userid:user._id,role:user.role},{$set:{denied:[...new Set(denied)],updatedby:a.email}},{upsert:true});res.json({message:'User access saved'});
+}));
+module.exports=router;

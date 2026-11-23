@@ -31,6 +31,12 @@ exports.getMenuAccessRules = async (req, res) => {
       const paths=new Set(pages.map(page=>page.path));
       data=data.filter(row=>!(paths.has(row.path)&&[String(access.actor.role).toLowerCase(),'all'].includes(String(row.role).toLowerCase())));
       data.push(...pages);
+      const exclusion=await require('../Models/userPageExclusion').findOne({colid:access.colid,userid:access.actor._id,role:access.actor.role}).lean();
+      if(exclusion?.denied?.length){
+        const denied=new Set(exclusion.denied);
+        data=data.map(row=>denied.has(row.path)?{...row,access:'Deny',userDenied:true}:row);
+        for(const path of denied)if(!data.some(row=>row.path===path))data.push({colid:access.colid,role:access.actor.role,path,access:'Deny',userDenied:true});
+      }
     }
     res.json({ status: 'Success', data });
   } catch (err) {
