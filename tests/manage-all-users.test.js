@@ -56,7 +56,7 @@ test('staff without manage access cannot retrieve password list',async t=>{
 });
 test('user exclusions save only for matching institution and role without changing role rules',async t=>{
  setup(t);t.mock.method(User,'findOne',q=>chain(q._id?{_id:q._id,role:'Faculty'}:{colid:42,role:'All'}));
- t.mock.method(Menu,'distinct',async()=>['/one','/two']);
+ t.mock.method(Menu,'find',()=>chain([{path:'/one',role:'Faculty',access:'Allow'},{path:'/two',role:'All',access:'Allow'}]));
  const save=t.mock.method(Exclusion,'findOneAndUpdate',async()=>({})),changeRole=t.mock.method(Menu,'updateMany',async()=>({}));
  const userid='111111111111111111111111';
  assert.equal((await call('/user-access','post',{userid,role:'Faculty',denied:['/two'],colid:99})).status,200);
@@ -66,9 +66,9 @@ test('user exclusions save only for matching institution and role without changi
 });
 test('user access tree includes allowed pages only for chosen role',async t=>{
  setup(t);t.mock.method(User,'findOne',q=>chain(q._id?{_id:q._id,role:'Faculty'}:{colid:42,role:'All'}));
- const find=t.mock.method(Menu,'find',()=>chain([{path:'/one',access:'Allow'}]));t.mock.method(Exclusion,'findOne',()=>chain({denied:['/one']}));
+ const find=t.mock.method(Menu,'find',()=>chain([{path:'/one',role:'Faculty',access:'Allow'},{path:'/shared',role:'All',access:'Allow'},{path:'/blocked',role:'All',access:'Allow'},{path:'/blocked',role:'Faculty',access:'Deny'}]));t.mock.method(Exclusion,'findOne',()=>chain({denied:['/one']}));
  const result=await call('/user-access','get',{userid:'111111111111111111111111',role:'Faculty'});
- assert.equal(result.status,200);assert.deepEqual(find.mock.calls[0].arguments[0],{colid:42,role:'Faculty',access:'Allow'});assert.deepEqual(result.data.denied,['/one']);
+ assert.equal(result.status,200);assert.equal(find.mock.calls[0].arguments[0].colid,42);assert.ok(find.mock.calls[0].arguments[0].role.$in[0].test('faculty'));assert.deepEqual(result.data.rules.map(row=>row.path).sort(),['/one','/shared']);assert.deepEqual(result.data.denied,['/one']);
 });
 test('saving role tree denies deselected pages and upserts selected pages atomically',async t=>{
  setup(t);t.mock.method(mongoose,'startSession',async()=>({withTransaction:fn=>fn(),endSession:async()=>{}}));

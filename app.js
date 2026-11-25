@@ -6462,6 +6462,8 @@ app.post("/api/v2/assessmentcomponent/update", assessmentcomponentctlrds.updateA
 app.post("/api/v2/assessmentcomponent/delete", assessmentcomponentctlrds.deleteAssessmentComponent);
 app.post("/api/v2/assessmentcomponent/bulkupload", assessmentcomponentctlrds.bulkCreateAssessmentComponents);
 app.get("/api/v2/syllabus/options", syllabusctlrds.getSyllabusOptions);
+app.use('/api/v2/syllabus-ayurveda',require('./controllers/syllabusAyurveda'));
+app.use('/api/v2/fee-category-transfer',require('./controllers/feeCategoryTransfer'));
 app.get("/api/v2/syllabus/ai-options", syllabusctlrds.getSyllabusAiOptions);
 app.post("/api/v2/syllabus", syllabusctlrds.createSyllabus);
 app.get("/api/v2/syllabus", syllabusctlrds.getSyllabi);

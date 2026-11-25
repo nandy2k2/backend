@@ -538,10 +538,14 @@ router.post("/interactions/bulk", wrap(async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length || rows.length > 1000) throw error("Upload between 1 and 1000 interactions");
   let saved = 0; const errors = [];
-  for (const [index, row] of rows.entries()) {
+  for (let offset = 0; offset < rows.length; offset += 4) {
+    await Promise.all(rows.slice(offset, offset + 4).map(async (row, batchIndex) => {
+    const index = offset + batchIndex;
     try { await saveInteraction({ ...row, id: undefined, leadid: req.body.leadid, user: req.body.user }, req.colid, interactionOwner(req)); saved++; }
     catch (err) { errors.push({ row: index + 2, message: err.message }); }
+    }));
   }
+  errors.sort((a, b) => a.row - b.row);
   res.json({ success: true, saved, errors });
 }));
 router.post("/bulk/:entity", wrap(async (req, res) => {
@@ -551,7 +555,8 @@ router.post("/bulk/:entity", wrap(async (req, res) => {
   let saved = 0; const errors = [];
   for (const [index, row] of rows.entries()) {
     try {
-      const input = { ...row, user: req.body.user, ...(req.body.dashboardyear ? { dashboardyear: req.body.dashboardyear } : {}) }; delete input.id; delete input._id;
+      const uploadRow = req.params.entity === "leads" ? require('../utils/crm2LeadUpload').normalizeLeadUpload(row) : row;
+      const input = { ...uploadRow, user: req.body.user, ...(req.body.dashboardyear ? { dashboardyear: req.body.dashboardyear } : {}) }; delete input.id; delete input._id;
       if (req.params.entity === "leads") await saveLead(input, req.colid, req.leadMode, req.leadOwner);
       else await saveMaster(req.params.entity, input, req.colid);
       saved++;

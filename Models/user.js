@@ -152,6 +152,7 @@ const userschema = new mongoose.Schema({
     quota: {
         type: String
     },
+    feecategorytransferrevision: {type:Number,default:0},
     annualincome: {
         type: String
     },

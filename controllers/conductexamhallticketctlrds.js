@@ -209,7 +209,7 @@ exports.getHallTicket4 = async (req, res) => {
   try {
     const colid = number(req.query.colid);
     if (!(colid > 0) || !text(req.query.academicyear) || !text(req.query.examcode) || !text(req.query.regno)) return res.status(400).json({ message: "Select academic year, exam and student" });
-    const payload = await loadHallTicketPayload({ colid, academicyear: req.query.academicyear, examcode: req.query.examcode, regno: req.query.regno });
+    const payload = await loadHallTicketPayload({ colid, academicyear: req.query.academicyear, examcode: req.query.examcode, regno: req.query.regno, requireControl: text(req.query.requireControl).toLowerCase() === 'yes' });
     if (payload.error) return res.status(400).json({ message: payload.error });
     const first = payload.rows[0];
     const [program, exam, courses] = await Promise.all([
@@ -339,7 +339,7 @@ exports.getStudentAdmitCardOptions = async (req, res) => {
     if (!regno) return res.status(400).json({ success: false, message: "regno is required" });
     const rolls = await ConductExamRoll.find(eligibleQuery({ colid, regno })).lean();
     const controls = await StudentViewControl.find({ colid, admitcard: "Yes" }).lean();
-    const enabled = rolls.filter((row) => controls.some((control) => (
+    const enabled = rolls.filter((row) => (!text(req.query.academicyear) || row.academicyear === text(req.query.academicyear)) && controls.some((control) => (
       control.academicyear === row.academicyear
       && control.examcode === row.examcode
       && (!control.regulation || control.regulation === row.regulation)
@@ -348,7 +348,9 @@ exports.getStudentAdmitCardOptions = async (req, res) => {
     res.json({
       success: true,
       options: {
-        academicyear: uniqueSorted(enabled.map((row) => row.academicyear)),
+        academicyear: uniqueSorted((req.query.includeAcademicYears === "Yes"
+          ? await ConductExamRoll.find({ colid, regno }).select("academicyear").lean()
+          : enabled).map((row) => row.academicyear)),
         exam: uniqueSorted(enabled.map((row) => row.exam)),
         examcode: uniqueSorted(enabled.map((row) => row.examcode)),
         examExamcodes: uniqueSorted(enabled.map((row) => `${text(row.exam)}|||${text(row.examcode)}`))

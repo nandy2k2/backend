@@ -83,15 +83,21 @@ router.get('/access-institutions',auth('access',async(req,res,a)=>{
 router.get('/access-roles',auth('access',async(req,res,a)=>res.json((await User.distinct('role',{colid:a.colid,...institutionFilter(req.query)})).filter(role=>text(role)&&!/^Student$/i.test(role)).sort())));
 router.get('/access-users',auth('access',async(req,res,a)=>res.json(await User.find({colid:a.colid,...institutionFilter(req.query),role:roleName(req.query.role)}).select('name email').sort({name:1}).lean())));
 async function targetUser(a,input){const role=roleName(input.role);if(!mongoose.isValidObjectId(input.userid))throw Error('Select a user');const user=await User.findOne({_id:input.userid,colid:a.colid,role}).select('name email role').lean();if(!user)throw Error('User does not match the selected role');return user;}
+async function roleAccess(colid,role){
+ const rows=await Menu.find({colid,role:{$in:[exact(role),/^all$/i]}}).lean();
+ const denied=new Set(rows.filter(row=>text(row.access).toLowerCase()==='deny').map(row=>text(row.path).toLowerCase()));
+ const rules=new Map();for(const row of rows.filter(row=>text(row.role).toLowerCase()==='all').concat(rows.filter(row=>text(row.role).toLowerCase()===text(role).toLowerCase()))){const key=text(row.path).toLowerCase();if(text(row.access).toLowerCase()==='allow'&&!denied.has(key))rules.set(key,row);}
+ return [...rules.values()];
+}
 router.get('/user-access',auth('access',async(req,res,a)=>{
  const user=await targetUser(a,req.query),role=user.role;
- const [rules,override]=await Promise.all([Menu.find({colid:a.colid,role,access:'Allow'}).lean(),Exclusion.findOne({colid:a.colid,userid:user._id,role}).lean()]);res.json({rules,denied:override?.denied||[]});
+ const [rules,override]=await Promise.all([roleAccess(a.colid,role),Exclusion.findOne({colid:a.colid,userid:user._id,role}).lean()]);res.json({rules,fullCatalog:/^(all|admin)$/i.test(role),denied:override?.denied||[]});
 }));
 router.post('/user-access',auth('access',async(req,res,a)=>{
  const user=await targetUser(a,req.body),denied=req.body.denied;
  if(!Array.isArray(denied)||denied.some(p=>typeof p!=='string'))throw Error('Select valid pages');
- const allowed=await Menu.distinct('path',{colid:a.colid,role:user.role,access:'Allow'});
- if(denied.some(p=>!allowed.includes(p)))throw Error('Only pages assigned to this role can be restricted');
+ const allowed=(await roleAccess(a.colid,user.role)).map(row=>row.path);
+ if(denied.some(p=>!/^\/(?!\/)[\w\-/]*$/.test(p)||(!/^(all|admin)$/i.test(user.role)&&!allowed.includes(p))))throw Error('Only pages assigned to this role can be restricted');
  await Exclusion.findOneAndUpdate({colid:a.colid,userid:user._id,role:user.role},{$set:{denied:[...new Set(denied)],updatedby:a.email}},{upsert:true});res.json({message:'User access saved'});
 }));
 module.exports=router;

@@ -181,6 +181,8 @@ const ledgerstudschema = new mongoose.Schema({
     feeid: {
         type: String,
     },
+    feetransferid: String,
+    feetransferretired: {type:Boolean,default:false},
     admissionyear: {
        type: String,
     }
