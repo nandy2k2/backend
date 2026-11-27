@@ -63,6 +63,12 @@ test('worksheet preview IDs are never treated as MongoDB student IDs', async () 
   assert.equal(response.status, 200); assert.equal(response.data.action, 'Created');
   assert.equal(app.queries[0].regno, 'R1'); assert.equal(app.queries[0]._id, undefined);
 });
+test('manual Add student refuses to overwrite an existing registration number', async () => {
+  const app = setup({ _id: 's1', email: 'existing@example.com', name: 'Existing Student' });
+  const response = await app.call('/save', { ...body, createOnly: true });
+  assert.equal(response.status, 400); assert.match(response.data.message, /already exists/); assert.equal(app.writes.length, 0);
+  const fresh = setup(); assert.equal((await fresh.call('/save', { ...body, createOnly: true })).data.action, 'Created');
+});
 test('filter dropdown values are institution scoped, searchable, and exclude their own filter', async () => {
   const app = setup();
   const response = await app.call('/filter-options', { colid: 42, field: 'program', search: 'BC', filters: JSON.stringify([{ field: 'program', value: 'Old' }, { field: 'semester', value: '1' }]) }, undefined, 'GET');

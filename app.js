@@ -6316,6 +6316,7 @@ app.get("/api/v2/conductexam/hallticket-eligible-students", conductexamhallticke
 app.get("/api/v2/conductexam/hallticket", conductexamhallticketctlrds.getHallTicket);
 app.get("/api/v2/conductexam/hallticket-4", conductexamhallticketctlrds.getHallTicket4);
 app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervisorsheet2ctlrds"));
+app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
 app.use("/api/v2/role-signatures", require("./controllers/rolewisesignaturectlrds"));
 app.post("/api/v2/conductexam/hallticket-blockchain-store", conductexamhallticketctlrds.storeHallTicketBlockchain);
 app.get("/api/v2/public/hallticket-blockchain-verify", conductexamhallticketctlrds.verifyHallTicketBlockchain);

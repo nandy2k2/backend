@@ -91,6 +91,7 @@ router.post('/save', run(async (req, res) => {
   const matches = studentId ? [] : await User.find({ ...query, regno: values.regno }).limit(2);
   if (matches.length > 1) throw fail('Multiple student records have this Regno. Resolve duplicate Regno before uploading.');
   const existing = studentId ? await User.findOne({ ...query, _id: studentId }) : matches[0];
+  if (body.createOnly && existing) throw fail('A student with this Regno already exists in this institution. Use Edit to update that student.');
   if (studentId && !existing) throw fail('Student was not found in this institution');
   if (await User.exists({ ...query, regno: values.regno, ...(existing ? { _id: { $ne: existing._id } } : {}) })) throw fail('Duplicate Regno in this institution');
   if (values.contact) values.phone = values.contact;
