@@ -190,7 +190,7 @@ router.post("/masters/:kind/delete", wrap(async (req, res) => {
 }));
 
 const writable = new Set([...fields.map(item => item.field), ...Object.keys(masters).filter(kind => !["document", "interactionmode"].includes(kind)).map(kind => masterLeadFields[kind] || kind), "education", "documents", "counsellorname", "counselloremail", 'programsinterested']);
-async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { creationMode } = {}) {
+async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { creationMode, autoCreateUploadMasters = false, duplicateCandidates } = {}) {
   const existing = body.id ? await Lead.findOne({ _id: body.id, colid, ...require('../utils/crm2DashboardScope').yearScope(body.dashboardyear) }).select("-interactions").lean() : null;
   if (body.id && !existing) throw error("Lead not found", 404);
   const ownedField = ownerField(mode);
@@ -202,12 +202,15 @@ async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { c
   const input = { ...existing, ...body };
   if (!text(input.name) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(input.email)) || !/^[+\d\s().-]+$/.test(text(input.phone)) || phoneKey(input.phone).length < 7 || phoneKey(input.phone).length > 15) throw error("Enter a name, valid email and phone number (7–15 digits)");
   const emailkey = emailKey(input.email), phonekey = phoneKey(input.phone);
-  const duplicates = await Lead.find({ colid, ...(body.id ? { _id: { $ne: body.id } } : {}), $or: [{ emailkey }, { phonekey }, { email: exactEmail(input.email) }] }).lean();
+  const duplicates = duplicateCandidates
+    ? duplicateCandidates.filter(row => emailKey(row.email) === emailkey || phoneKey(row.phone) === phonekey)
+    : await Lead.find({ colid, ...(body.id ? { _id: { $ne: body.id } } : {}), $or: [{ emailkey }, { phonekey }, { email: exactEmail(input.email) }] }).lean();
   if (duplicates.length) {
     if (!body.id) for (const lead of duplicates) await require('../services/crm2LeadHistory').recordDuplicate(lead, input, owner || body.user, mode === 'agent' ? 'Agent' : body.inputsource || 'Counselor/API');
     throw duplicateLeadError(duplicates, input);
   }
   const payload = { colid, emailkey, phonekey, updatedby: text(body.user), crm2profileversion: 2 };
+  if (autoCreateUploadMasters) await require('../utils/crm2UploadMasters').ensureUploadMasters(body, colid, { masterModels, Address });
   Object.assign(payload, require('../utils/crm2LeadStages').stageProgress(existing, text(body.wizardstep) || undefined));
   for (const field of writable) {
     if (managed.has(field) || body[field] === undefined) continue;
@@ -538,30 +541,44 @@ router.post("/interactions/bulk", wrap(async (req, res) => {
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length || rows.length > 1000) throw error("Upload between 1 and 1000 interactions");
   let saved = 0; const errors = [];
-  for (let offset = 0; offset < rows.length; offset += 4) {
-    await Promise.all(rows.slice(offset, offset + 4).map(async (row, batchIndex) => {
-    const index = offset + batchIndex;
+  for (const [index, row] of rows.entries()) {
     try { await saveInteraction({ ...row, id: undefined, leadid: req.body.leadid, user: req.body.user }, req.colid, interactionOwner(req)); saved++; }
     catch (err) { errors.push({ row: index + 2, message: err.message }); }
-    }));
   }
   errors.sort((a, b) => a.row - b.row);
   res.json({ success: true, saved, errors });
 }));
 router.post("/bulk/:entity", wrap(async (req, res) => {
+  if (mongoose.connection.readyState !== 1) throw error('Database is not connected. No upload can be saved; please contact the administrator.', 503);
   const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
   if (!rows.length || rows.length > 1000) throw error("Upload between 1 and 1000 rows per file");
   if (req.params.entity !== "leads") masterModel(req.params.entity);
+  let duplicateCandidates;
+  if (req.params.entity === 'leads') {
+    const normalized = rows.map(row => {
+      try { return require('../utils/crm2LeadUpload').normalizeLeadUpload(row); } catch { return null; }
+    }).filter(Boolean);
+    // Check the whole batch once instead of scanning legacy emails for every row.
+    duplicateCandidates = normalized.length ? await Lead.find({ colid: req.colid, $or: [
+      { emailkey: { $in: normalized.map(row => emailKey(row.email)) } },
+      { phonekey: { $in: normalized.map(row => phoneKey(row.phone)) } },
+      { email: { $in: normalized.map(row => exactEmail(row.email)) } }
+    ] }).select('name email phone emailkey phonekey dateadded admitted admissionstatus createdAt').maxTimeMS(15000).lean() : [];
+  }
   let saved = 0; const errors = [];
-  for (const [index, row] of rows.entries()) {
+  for (let offset = 0; offset < rows.length; offset += 4) {
+    await Promise.all(rows.slice(offset, offset + 4).map(async (row, batchIndex) => {
+    const index = offset + batchIndex;
     try {
       const uploadRow = req.params.entity === "leads" ? require('../utils/crm2LeadUpload').normalizeLeadUpload(row) : row;
       const input = { ...uploadRow, user: req.body.user, ...(req.body.dashboardyear ? { dashboardyear: req.body.dashboardyear } : {}) }; delete input.id; delete input._id;
-      if (req.params.entity === "leads") await saveLead(input, req.colid, req.leadMode, req.leadOwner);
+      if (req.params.entity === "leads") await saveLead(input, req.colid, req.leadMode, req.leadOwner, {}, { autoCreateUploadMasters: true, duplicateCandidates });
       else await saveMaster(req.params.entity, input, req.colid);
       saved++;
     } catch (err) { errors.push({ row: index + 2, message: err.code === 11000 ? "Duplicate email, phone or name" : err.message }); }
+    }));
   }
+  errors.sort((a, b) => a.row - b.row);
   res.json({ success: true, saved, errors });
 }));
 const maskContact = value => { const s = text(value); return s ? '*'.repeat(Math.max(0, s.length - 4)) + s.slice(-4) : ''; };

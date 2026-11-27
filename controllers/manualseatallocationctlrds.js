@@ -6,6 +6,16 @@ const Room = require("../Models/conductexamroomds");
 const router = express.Router();
 const keys = ["academicyear", "regulation", "examcode", "program", "programcode", "course", "coursecode"];
 const text = value => String(value ?? "").trim();
+router.get('/students', async (req, res) => {
+  try {
+    const colid = Number(req.query.colid);
+    const fields = ['academicyear', 'examcode', 'program', 'programcode', 'course', 'coursecode'];
+    const filters = Object.fromEntries(fields.map(key => [key, text(req.query[key])]));
+    if (!(colid > 0) || Object.values(filters).some(value => !value)) return res.status(400).json({ message: 'Select academic year, exam, program and course.' });
+    const data = await Roll.find({ colid, ...filters }).sort({ regno: 1, _id: 1 }).lean();
+    res.json({ data });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
 router.post("/allocate", async (req, res) => {
   try {
     const colid = Number(req.body.colid), capacity = Number(req.body.noofseats), skip = Number(req.body.skip);

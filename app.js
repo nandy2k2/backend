@@ -1014,6 +1014,7 @@ app.post('/api/v2/authenticator/admin-bulk-update', authenticatorController.admi
 app.get('/api/v2/authenticator/admin-global-email', authenticatorController.adminGlobalEmailLookup);
 app.post('/api/v2/authenticator/admin-global-email', authenticatorController.adminGlobalEmailUpdate);
 app.get('/api/v2/student-data-upload', studentDataUploadController.getStudents);
+app.use('/api/v2/student-data-upload-format-1', require('./controllers/studentuploadformat1ctlrds'));
 app.post('/api/v2/student-data-upload', studentDataUploadController.createStudent);
 app.post('/api/v2/student-data-upload-update', studentDataUploadController.updateStudent);
 app.post('/api/v2/student-data-upload-delete', studentDataUploadController.deleteStudent);
@@ -5855,6 +5856,9 @@ const neplmsloginattendancectlrds = require("./controllers/neplmsloginattendance
 const neplmsconsecutiveabsencectlrds = require("./controllers/neplmsconsecutiveabsencectlrds");
 const neplmsmissingtimetablectlrds = require("./controllers/neplmsmissingtimetablectlrds");
 const neplmsdoctorctlrds = require("./controllers/neplmsdoctorctlrds");
+const lmsprogressctlrds = require("./controllers/lmsprogressctlrds");
+app.get('/api/v2/neplms/progress/options', lmsprogressctlrds.options);
+app.get('/api/v2/neplms/progress/report', lmsprogressctlrds.report);
 const neplmscourseprogressionctlrds = require("./controllers/neplmscourseprogressionctlrds");
 const neplmsfacultylogbookctlrds = require("./controllers/neplmsfacultylogbookctlrds");
 const neplmsmindmapctlrds = require("./controllers/neplmsmindmapctlrds");

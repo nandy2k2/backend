@@ -67,15 +67,15 @@ function gradeFor(value, details = []) {
 exports.options = async (req, res) => {
   try {
     const colid = number(req.query.colid, undefined);
-    if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
+    if (!Number.isSafeInteger(colid) || colid <= 0) return res.status(400).json({ success: false, message: "colid is required" });
     const base = filters(req.query, ["academicyear", "regulation", "program", "programcode", "semester"]);
     const studentBase = { role: /^Student$/i, ...base };
     const courseBase = filters(req.query, ["academicyear", "regulation", "program", "programcode", "semester"]);
     const examBase = filters(req.query, ["academicyear", "program", "programcode", "semester"]);
     const [students, courses, exams, gradingRows, classConfigurations, ins] = await Promise.all([
-      User.find({ colid, ...studentBase }).select("name regno email abcid photo program programcode regulation semester academicyear").sort({ name: 1 }).limit(1000).lean(),
-      RegulationCourseMap.find({ colid, ...courseBase }).select("course coursecode credit academicyear regulation program programcode semester").sort({ course: 1 }).limit(1000).lean(),
-      ConductExam.find({ colid, ...examBase }).select("examname examcode academicyear program programcode semester").sort({ academicyear: -1, examname: 1 }).limit(500).lean(),
+      User.find({ colid, ...studentBase }).select("name regno email abcid photo program programcode regulation semester academicyear").sort({ name: 1 }).lean(),
+      RegulationCourseMap.find({ colid, ...courseBase }).select("course coursecode credit academicyear regulation program programcode semester").sort({ course: 1 }).lean(),
+      ConductExam.find({ colid, ...examBase }).select("examname examcode academicyear program programcode semester").sort({ academicyear: -1, examname: 1 }).lean(),
       GradingTemplateDetail.find({ colid }).select("academicyear templatename templateid").sort({ academicyear: -1, templatename: 1 }).lean(),
       ClassConfiguration.find({ colid }).sort({ academicyear: -1, programcode: 1, fromsgpa: -1 }).lean(),
       institution(colid)
@@ -106,8 +106,8 @@ exports.options = async (req, res) => {
 exports.list = async (req, res) => {
   try {
     const colid = number(req.query.colid, undefined);
-    if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
-    const data = await McaMarksheet.find({ colid, ...filters(req.query) }).sort({ academicyear: -1, program: 1, semester: 1, regno: 1, coursecode: 1 }).limit(number(req.query.limit, 500)).lean();
+    if (!Number.isSafeInteger(colid) || colid <= 0) return res.status(400).json({ success: false, message: "colid is required" });
+    const data = await McaMarksheet.find({ colid, ...filters(req.query) }).sort({ academicyear: -1, program: 1, semester: 1, regno: 1, coursecode: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

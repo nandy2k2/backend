@@ -149,6 +149,11 @@ const userschema = new mongoose.Schema({
     address: {
         type: String
     },
+    permanentaddress: { type: String },
+    presentaddress: { type: String },
+    contact: { type: String },
+    aadhar: { type: String },
+    feecategory: { type: String },
     quota: {
         type: String
     },
