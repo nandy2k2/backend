@@ -103,8 +103,8 @@ const app=express();
 
 app.use(function(req, res, next) {
   res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token");
+  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token, X-Delete-Password, X-All-Role-Password");
   res.header("Access-Control-Max-Age", "86400");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -124,6 +124,7 @@ app.use(function(req, res, next) {
 app.set('view engine', 'ejs');
 app.set('views',path.join(__dirname,'views'));
 app.use(express.json({ limit: '50mb' }));
+app.use(require('./middleware/protectedDeletion').protectedDeletion);
 app.use(session({
     name: "my_session",
     secret: "my_secret",
@@ -2167,6 +2168,10 @@ passport.use(
   passport.authenticate('facebook', { failureRedirect: '/login' }),
   function(req, res) {
     //console.log(req.user.name + ' ' + req.user.email + ' ' + req.user.colid + ' ' + req.user.photo);
+    if (require('./services/allRoleLogin').isAll(req.user)) {
+      req.flash('error', 'All accounts must complete login with the All-role access password.');
+      return res.redirect('/login');
+    }
     res.cookie("user",req.user.email);
     res.cookie("name",req.user.name);
     res.cookie("department",req.user.department);
@@ -7411,6 +7416,7 @@ app.use('/api/v2/crm2-admissions', require('./controllers/crm2admissionctlrds'))
 app.use('/api/v2/crm2-partner-payments', require('./controllers/crm2partnerpaymentsctlrds'));
 app.use('/api/v2/crm2-admin', require('./controllers/crm2admindashboard'));
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));
+app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds').staff);
 app.use('/api/v2/crm2-merge-wizard', require('./controllers/crm2mergewizard'));
 app.use('/api/v2/crm2-campus-queue', require('./controllers/crm2campusqueue'));
 app.use('/api/v2/rolewise-dashboard', require('./controllers/rolewisedashboard'));

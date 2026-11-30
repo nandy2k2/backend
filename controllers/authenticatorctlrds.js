@@ -13,6 +13,7 @@ const clean = (value) => String(value ?? "").trim();
 const normEmail = (value) => clean(value).toLowerCase();
 const escapeRegex = (value) => clean(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isStudent = (user) => clean(user?.role).toLowerCase() === "student";
+const validSecret = value => /^[A-Z2-7]{16,128}={0,6}$/i.test(clean(value));
 
 const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -140,7 +141,7 @@ function buildTwoFactorStatus(user) {
   const withinNewAccountGrace = now.getTime() < graceUntil.getTime();
   const requiredByDate = now.getTime() >= mandatoryDate.getTime();
   const required = userEnabled ? requiredByDate : (requiredByDate && !withinNewAccountGrace);
-  const setupComplete = Boolean(user.authenticatorsecret && userEnabled);
+  const setupComplete = Boolean(validSecret(user.authenticatorsecret) && userEnabled && user.authenticatorsetupdate && !Number.isNaN(new Date(user.authenticatorsetupdate).getTime()));
   const skipAllowed = !required || withinNewAccountGrace;
   return {
     applicable: true,
@@ -165,6 +166,15 @@ async function findUser(bodyOrQuery = {}) {
   if (id && colid) return User.findOne({ _id: id, colid });
   if (!email || !colid) return null;
   return User.findOne({ colid, email: new RegExp(`^${escapeRegex(email)}$`, "i") });
+}
+
+async function loginUser(req) {
+  let identity;
+  try { identity = require('jsonwebtoken').verify(clean(req.get?.('authorization')).replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET); }
+  catch { throw Object.assign(new Error('Sign in again to configure your authenticator'), { status: 401 }); }
+  const user = await findUser(req.body);
+  if (!user || Number(identity.colid) !== Number(user.colid) || normEmail(identity.user || identity.email) !== normEmail(user.email)) throw Object.assign(new Error('Authenticator account does not match this login'), { status: 403 });
+  return user;
 }
 
 async function findManagedUser(bodyOrQuery = {}) {
@@ -214,27 +224,29 @@ exports.listManagedUsers = async (req, res) => {
 
 exports.setup = async (req, res) => {
   try {
-    const user = await findUser(req.body);
+    const user = await loginUser(req);
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
     if (isStudent(user)) return res.json({ success: true, twofa: buildTwoFactorStatus(user) });
-    if (!user.authenticatorsecret) {
-      user.authenticatorsecret = generateSecret();
-      await user.save();
+    let saved = user;
+    if (!validSecret(user.authenticatorsecret)) {
+      // Only the winning request creates a secret; parallel setup loads reuse it.
+      saved = await User.findOneAndUpdate({ _id: user._id, colid: user.colid, authenticatorsecret: user.authenticatorsecret || { $in: [null, ''] } }, { $set: { authenticatorsecret: generateSecret() }, $unset: { authenticatorsetupdate: 1 } }, { new: true });
+      if (!saved) saved = await findUser(req.body);
     }
     res.json({
       success: true,
-      secret: user.authenticatorsecret,
-      otpauth: otpauthUrl(user, user.authenticatorsecret),
-      twofa: buildTwoFactorStatus(user)
+      secret: buildTwoFactorStatus(saved).setupComplete ? '' : saved.authenticatorsecret,
+      otpauth: buildTwoFactorStatus(saved).setupComplete ? '' : otpauthUrl(saved, saved.authenticatorsecret),
+      twofa: buildTwoFactorStatus(saved)
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err.status || 500).json({ success: false, message: err.message });
   }
 };
 
 exports.verify = async (req, res) => {
   try {
-    const user = await findUser(req.body);
+    const user = await loginUser(req);
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
     if (isStudent(user)) return res.json({ success: true, twofa: buildTwoFactorStatus(user) });
     if (!user.authenticatorsecret) return res.status(400).json({ success: false, message: "Authenticator is not set up" });
@@ -255,13 +267,13 @@ exports.verify = async (req, res) => {
       trustedUntil: trustToken ? new Date(Date.now() + TRUST_DEVICE_DAYS * 24 * 60 * 60 * 1000) : null
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err.status || 500).json({ success: false, message: err.message });
   }
 };
 
 exports.trustCheck = async (req, res) => {
   try {
-    const user = await findUser(req.body);
+    const user = await loginUser(req);
     if (!user) return res.status(404).json({ success: false, trusted: false, message: "User not found" });
     if (isStudent(user)) return res.json({ success: true, trusted: true, twofa: buildTwoFactorStatus(user) });
     const twofa = buildTwoFactorStatus(user);
@@ -269,7 +281,7 @@ exports.trustCheck = async (req, res) => {
     const trusted = verifyTrustToken(user, req.body.trustToken, req.body.deviceId);
     res.json({ success: true, trusted, twofa });
   } catch (err) {
-    res.status(500).json({ success: false, trusted: false, message: err.message });
+    res.status(err.status || 500).json({ success: false, trusted: false, message: err.message });
   }
 };
 

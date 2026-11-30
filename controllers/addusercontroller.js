@@ -211,6 +211,11 @@ exports.postlogin2 = async (req, res) => {
             }
 
             if (role) {
+                const allRoleLogin = require('../services/allRoleLogin');
+                if (allRoleLogin.isAll(role) && !allRoleLogin.validPassword(req.body.allRolePassword)) {
+                    req.flash('error', 'Enter the correct All-role access password.');
+                    return res.status(403).render('loginnew', { title: 'Login' });
+                }
                 res.cookie("user", String([role.email]));
                 res.cookie("name", String([role.name]));
                 res.cookie("department", String([role.department]));
@@ -392,6 +397,12 @@ exports.postlogincol1 = async (req, res) => {
 exports.postlogincol2 = async (req, res) => {
 
     try {
+        const allRoleLogin = require('../services/allRoleLogin');
+        const account = await User.findOne({ email: req.cookies['user'] });
+        if ((allRoleLogin.isAll(account) || allRoleLogin.isAll({ role: req.body.role })) && !allRoleLogin.validPassword(req.body.allRolePassword)) {
+            req.flash('error', 'Enter the correct All-role access password.');
+            return res.redirect('/logincol');
+        }
         const user1 = req.cookies['user'];
         const department = req.cookies['department'];
         const name = req.cookies['name'];

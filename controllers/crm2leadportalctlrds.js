@@ -31,6 +31,7 @@ router.post('/login', wrap(async (req, res) => {
   attempts.delete(key); res.json({ success: true, ...data });
 }));
 router.use(authenticate);
+router.use('/queries', require('./crm2leadqueryctlrds').portal);
 router.post('/logout', wrap(async (req, res) => { await Session.deleteOne({ _id: req.portalSession._id }); res.json({ success: true }); }));
 router.get('/profile', (req, res) => res.json({ success: true, data: profile(req.portalLead), fields: editable }));
 router.post('/profile', wrap(async (req, res) => {

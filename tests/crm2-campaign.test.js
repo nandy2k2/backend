@@ -5,11 +5,40 @@ const User = require('../Models/user');
 const nodemailer = require('nodemailer');
 const Email = require('../Models/emailconfigurationds');
 const Menu = require('../Models/menuaccessds');
-const { Lead } = require('../Models/crm2ds');
+const { Lead, masterModels } = require('../Models/crm2ds');
 const { Campaign, Member, Run, Delivery, TrackingSettings } = require('../Models/crm2campaignds');
 const { metrics, emailContent, trackingOrigin } = require('../utils/crm2Campaign');
 const router = require('../controllers/crm2campaignctlrds');
 const id = '111111111111111111111111', leadId = '222222222222222222222222';
+test('lead group counts are tenant and counsellor scoped and retain empty groups', async t => {
+  signIn(t);
+  const find = t.mock.method(masterModels.leadgroup, 'find', () => ({ select() { return this; }, sort() { return this; }, lean: async () => [{ _id: id, name: 'Applicants', createdAt: '2026-11-01' }, { _id: leadId, name: 'Empty' }] }));
+  const count = t.mock.method(Lead, 'aggregate', async () => [{ _id: 'Applicants', count: 8 }]);
+  const result = await invoke('/lead-groups', 'get');
+  assert.equal(result.data.data[0].leads, 8); assert.equal(result.data.data[1].leads, 0);
+  assert.deepEqual(find.mock.calls[0].arguments[0], { colid: 42 });
+  assert.equal(count.mock.calls[0].arguments[0][0].$match.colid, 42);
+  assert.ok(count.mock.calls[0].arguments[0][0].$match.counselloremail);
+});
+test('group membership includes all matching leads using idempotent scoped upserts', async t => {
+  signIn(t); t.mock.method(Campaign, 'findOne', () => lean({ _id: id }));
+  t.mock.method(masterModels.leadgroup, 'find', () => ({ select: () => lean([{ name: 'Applicants' }]) }));
+  const find = t.mock.method(Lead, 'distinct', async () => [leadId]);
+  const bulk = t.mock.method(Member, 'bulkWrite', async () => ({ upsertedCount: 1 }));
+  const result = await invoke('/:id/member-groups', 'post', { params: { id }, body: { groups: [id, id] } });
+  assert.equal(result.data.added, 1);
+  assert.deepEqual(find.mock.calls[0].arguments[1].leadgroup, { $in: ['Applicants'] });
+  assert.equal(find.mock.calls[0].arguments[1].colid, 42);
+  assert.deepEqual(bulk.mock.calls[0].arguments[0][0].updateOne.filter, { colid: 42, campaign: id, lead: leadId });
+  assert.equal(bulk.mock.calls[0].arguments[0][0].updateOne.upsert, true);
+});
+test('foreign or removed groups cannot add campaign members', async t => {
+  signIn(t); t.mock.method(Campaign, 'findOne', () => lean({ _id: id }));
+  t.mock.method(masterModels.leadgroup, 'find', () => ({ select: () => lean([]) }));
+  const bulk = t.mock.method(Member, 'bulkWrite', async () => ({}));
+  const result = await invoke('/:id/member-groups', 'post', { params: { id }, body: { groups: [id] } });
+  assert.equal(result.status, 400); assert.equal(bulk.mock.calls.length, 0);
+});
 const lean = value => ({ lean: async () => value });
 function signIn(t, role = 'Counsellor') {
   t.mock.method(jwt, 'verify', () => ({ colid: 42, user: 'staff@example.com' }));

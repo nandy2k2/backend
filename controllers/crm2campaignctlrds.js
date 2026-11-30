@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const User = require('../Models/user');
 const Menu = require('../Models/menuaccessds');
 const Email = require('../Models/emailconfigurationds');
-const { Lead } = require('../Models/crm2ds');
+const { Lead, masterModels } = require('../Models/crm2ds');
 const { Campaign, Member, Run, Delivery, TrackingSettings } = require('../Models/crm2campaignds');
 const { applyFilters } = require('../utils/crm2LeadFilters');
 const { mailRange } = require('../utils/crm2MailRange');
@@ -33,7 +33,7 @@ const wrap = (fn, settings = false) => async (req, res) => {
     const actor = await User.findOne({ colid, email: exact(email) }).select('email role').lean();
     const role = text(actor?.role);
     const own = /^counsel+or$/i.test(role);
-    if ((settings || !own) && (!role || /^(student|agent|publisher|telecaller)$/i.test(role) || !/^(all|crmadmin)$/i.test(role) && !await Menu.exists({ colid, role, path: settings ? trackingSettingsPath : '/crm2-campaign-wizard', access: 'Allow' }))) return res.status(403).json({ message: settings ? 'You do not have access to email tracking configuration' : 'Campaign access is not available for this role' });
+    if ((settings || !own) && (!role || /^(student|agent|publisher|telecaller)$/i.test(role) || !/^(all|crmadmin)$/i.test(role) && !await Menu.exists({ colid, role, path: settings ? trackingSettingsPath : { $in: ['/crm2-campaign-wizard', '/crm2-lead-categorywise-campaign'] }, access: 'Allow' }))) return res.status(403).json({ message: settings ? 'You do not have access to email tracking configuration' : 'Campaign access is not available for this role' });
     const campaignScope = { colid, ...(own ? { owner: email } : {}) }, leadScope = { colid, ...(own ? { counselloremail: exact(email) } : {}) };
     await fn(req, res, { colid, email, campaignScope, leadScope });
   } catch (err) {
@@ -52,6 +52,26 @@ function idsOf(input, limit = 1000) {
   return [...new Set(input)];
 }
 const leadFields = 'name email phone pipeline source addedby leadgroup counsellorname academicyear dateadded';
+router.get('/lead-groups', wrap(async (req, res, scope) => {
+  const [groups, counts] = await Promise.all([
+    masterModels.leadgroup.find({ colid: scope.colid }).select('name description status createdAt createdby').sort({ name: 1 }).lean(),
+    Lead.aggregate([{ $match: scope.leadScope }, { $group: { _id: '$leadgroup', count: { $sum: 1 } } }])
+  ]);
+  const totals = new Map(counts.map(row => [row._id, row.count]));
+  res.json({ data: groups.map(row => ({ ...row, leads: totals.get(row.name) || 0 })) });
+}));
+router.post('/:id/member-groups', wrap(async (req, res, scope) => {
+  const campaign = await campaignFor(scope, req.params.id), ids = idsOf(req.body.groups);
+  const groups = await masterModels.leadgroup.find({ colid: scope.colid, _id: { $in: ids } }).select('name').lean();
+  if (groups.length !== ids.length) throw Error('Some lead groups are no longer available');
+  const leads = await Lead.distinct('_id', { ...scope.leadScope, leadgroup: { $in: groups.map(row => row.name) } });
+  let added = 0;
+  for (let i = 0; i < leads.length; i += 1000) {
+    const result = await Member.bulkWrite(leads.slice(i, i + 1000).map(lead => ({ updateOne: { filter: { colid: scope.colid, campaign: campaign._id, lead }, update: { $setOnInsert: { colid: scope.colid, campaign: campaign._id, lead } }, upsert: true } })));
+    added += result.upsertedCount;
+  }
+  res.json({ added, total: leads.length });
+}));
 router.get('/tracking-settings', wrap(async (req, res, scope) => {
   const row = await readTracking(scope.colid);
   res.json({ publicUrl: row?.publicUrl || '' });

@@ -138,6 +138,8 @@ exports.loginapi= async (req,res) => {
             return res.status(200).json({ message: "Incorrect password", status: "Incorrect password" });
         }
 
+        if (!require('../services/allRoleLogin').requireAllRolePassword(req, res, user)) return;
+
         const loginExpired = isPastLoginDate(user.lastlogin);
         const isAllRole = String(user.role || '').trim().toLowerCase() === 'all';
         if (loginExpired && !isAllRole) {
@@ -208,6 +210,8 @@ exports.loginapif= async (req,res) => {
         if (!user) {
             return res.status(200).json({ status: "User not found" });
         } 
+
+        if (!require('../services/allRoleLogin').requireAllRolePassword(req, res, user)) return;
 
         // if (user.password !== password) {
         //     return res.status(401).json({ message: "Incorrect password" });

@@ -77,6 +77,7 @@ exports.login = async (req, res) => {
       ]
     });
     if (!user) return res.status(404).json({ status: 'Not found', message: 'No active user is mapped to this Google email' });
+    if (!require('../services/allRoleLogin').requireAllRolePassword(req, res, user)) return;
     if (!clean(user.googleemail)) {
       user.googleemail = googleemail;
       await user.save();
@@ -209,6 +210,7 @@ exports.registerWithGoogle = async (req, res) => {
       user.designation = user.designation || clean(decoded.designation);
       await user.save();
     }
+    if (!require('../services/allRoleLogin').requireAllRolePassword(req, res, user)) return;
     res.json(loginResponse(user));
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
