@@ -19,6 +19,7 @@ const User = require("../Models/user");
 const Awsconfig = require("../Models/awsconfig");
 const Institution = require("../Models/insdetails");
 const FormFillupDates = require("../Models/conductexamformfillupdatesds");
+const { examFormDeadline } = require('../utils/examFormDeadline');
 const ExamFine = require('../Models/conductexamfineds');
 const { calculateExamFine, fineToday } = require('../utils/conductExamFine');
 const { examFormPrintEligibility } = require('../utils/examFormPrintEligibility');
@@ -580,7 +581,8 @@ exports.studentContext = async (req, res) => {
     const examFineRules = req.query.examFine === 'Yes' ? await ExamFine.find({ colid, academicyear, examcode, program: clean(student.program), programcode: clean(student.programcode) }).lean() : [];
     const examScholarship = req.query.examFine === 'Yes' ? !!await ExamScholarship.findOne({ colid, academicyear, regulation, examcode, programcode: clean(student.programcode), semester, regno, status: { $not: /^Inactive$/i } }).lean() : false;
     const paidSubmissionLocked=req.query.examFine==='Yes'&&await paidExamSubmission({colid,regno,academicyear,examcode:clean(req.query.examcode)});
-    res.json({ data: { student, exam, forms, regularCourses, supplementaryCourses, atktCourses: atktMode ? supplementaryCourses : [], examFeeLedger, maxFee, atktDiagnostics, formOverview, examFineRules, fineDate: fineToday(), examScholarship, paidSubmissionLocked } });
+    const fillupDeadline = req.query.examFine === 'Yes' ? examFormDeadline(await FormFillupDates.findOne({ colid, academicyear, examcode, program: student.program, programcode: student.programcode }).lean()) : null;
+    res.json({ data: { student, exam, forms, regularCourses, supplementaryCourses, atktCourses: atktMode ? supplementaryCourses : [], examFeeLedger, maxFee, atktDiagnostics, formOverview, examFineRules, fineDate: fineToday(), examScholarship, paidSubmissionLocked, fillupDeadline } });
   } catch (err) {
     res.status(500).json({ message: err.message || "Unable to load student exam form context" });
   }
@@ -891,6 +893,11 @@ exports.submitStudentExamForm = async (req, res) => {
     if (!student) return res.status(404).json({ message: "Student not found" });
     const form = await ConductExamForm.findOne({ colid, formid }).lean();
     if (!form) return res.status(404).json({ message: "Exam form not found" });
+    if (req.programwiseExamFine) {
+      const schedule = await FormFillupDates.findOne({ colid, academicyear: clean(req.body.academicyear) || form.academicyear, examcode: clean(req.body.examcode), program: student.program, programcode: student.programcode }).lean();
+      const fillupDeadline = examFormDeadline(schedule);
+      if (fillupDeadline.locked) return res.status(403).json({ message: fillupDeadline.message, fillupDeadline });
+    }
     if(req.programwiseExamFine&&await paidExamSubmission({colid,regno,academicyear:clean(req.body.academicyear)||form.academicyear,examcode:clean(req.body.examcode)})){
       return res.status(409).json({message:"This exam form was already submitted and paid. It cannot be submitted again.",paidSubmissionLocked:true});
     }

@@ -117,6 +117,9 @@ exports.createStudentPaymentSession = async (req, res) => {
       return res.status(400).json({ success: false, message: "colid, regno, gateway and selected fee items are required" });
     }
 
+    // Settle successful callbacks before trusting balances from a stale payment screen.
+    await exports.reconcileSuccessfulStudentOnlinePayments({ colid, regno });
+
     let gateway = null;
     if (gatewayid === "cashfree-client") {
       const cashfreeConfig = await CashfreeConfig.findOne({ colid, configscope: "Client", isactive: true }).sort({ updatedAt: -1, createdAt: -1 }).lean();
@@ -137,6 +140,9 @@ exports.createStudentPaymentSession = async (req, res) => {
       Ledgerstud.find({ _id: { $in: ledgerids }, colid, regno, balance: { $gt: 0 } }).lean(),
       getStudentUser(colid, regno, req.body, req.onlineFees3)
     ]);
+    if (selectedLedgerRows.length !== new Set(ledgerids).size) {
+      return res.status(409).json({ success: false, message: "One or more selected fee items are already paid or unavailable. Reload pending fees before paying." });
+    }
     const today = req.onlineFees3 ? require('../utils/conductExamFine').fineToday() : '';
     const ledgerRows = req.onlineFees3 ? selectedLedgerRows.filter(row => row.duedate && require('../utils/conductExamFine').fineToday(row.duedate) <= today) : selectedLedgerRows;
     if (ledgerRows.length === 0) return res.status(400).json({ success: false, message: "No pending fee items found for payment" });
