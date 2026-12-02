@@ -9,6 +9,8 @@ module.exports = createModel("storeprrequestitemsds2", {
   category: { type: String, trim: true },
   unit: { type: String, trim: true },
   quantity: { type: Number, default: 0 },
+  requestedquantity: Number,
+  approvalcomments: String,
   estimatedprice: { type: Number, default: 0 },
   estimatedtotal: { type: Number, default: 0 },
   vendorid: { type: String, trim: true },

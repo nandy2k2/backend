@@ -177,6 +177,17 @@ function cleanPayload(body = {}) {
 
 async function validatePurchase2Payload(Model, modelKey, payload, id = "") {
   const key = String(modelKey || "").trim();
+  if(key==='storeprrequestitemsds2'){
+    const existing=id?await Model.findOne({_id:id,colid:payload.colid}).lean():null;
+    for(const number of new Set([existing?.prnumber,payload.prnumber].filter(Boolean))){
+      const header=await models.storeprrequestds2.findOne({colid:payload.colid,prnumber:number}).lean();
+      if(header?.categoryapprovalstatus&&header.categoryapprovalstatus!=='Unrouted')throw Error('PR items are locked after submission. Use category approval to review quantities and comments');
+    }
+  }
+  if(key==='storepoassignmentds2'&&payload.prnumber){
+    const header=await models.storeprrequestds2.findOne({colid:payload.colid,prnumber:payload.prnumber}).lean();
+    if(header?.categoryapprovalstatus&&!['Approved','Not required'].includes(header.categoryapprovalstatus))throw Error('Complete category approval before PO assignment');
+  }
   if (key === "itemmasterds2") {
     ["itemname", "itemcode", "category", "itemtype", "unit", "status"].forEach((field) => {
       if (!text(payload[field])) throw new Error(`${field} is required`);
@@ -322,6 +333,11 @@ exports.deletePurchase2Row = async (req, res) => {
   try {
     const Model = getModel(req.params.model);
     if (!Model) return res.status(404).json({ success: false, message: "Purchase 2 model not found" });
+    if(req.params.model==='storeprrequestitemsds2'){
+      const row=await Model.findOne({_id:req.body.id,colid:Number(req.body.colid)}).lean();
+      const header=row&&await models.storeprrequestds2.findOne({colid:Number(req.body.colid),prnumber:row.prnumber}).lean();
+      if(header?.categoryapprovalstatus&&header.categoryapprovalstatus!=='Unrouted')throw Error('Submitted PR items cannot be deleted');
+    }
     if (['storepoitemsds2','storepoorderds2'].includes(req.params.model)) {
       const row = await Model.findOne({ _id: req.body.id, colid: Number(req.body.colid) }).lean();
       const header = req.params.model === 'storepoorderds2' ? row : row ? await models.storepoorderds2.findOne({ colid: Number(req.body.colid), poid: row.poid }).lean() : null;

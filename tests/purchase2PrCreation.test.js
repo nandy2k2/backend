@@ -22,6 +22,10 @@ test('store PR priority limits are per requester; Normal unlimited, Urgent five 
  const before=filters.length;await save('Critical','existing');assert.equal(filters.length,before);
  old.priority='Normal';await assert.rejects(save('Critical','existing'),/at most 2 pending/);assert.equal(filters.at(-1)._id.$ne,'existing');
  assert.ok(locks.some(row=>row._id.includes('priority-lock')));
+ old.categoryapprovalstatus='Pending';old.storeid='store';old.priority='Normal';
+ await assert.rejects(module.exports.save(Model,'storeprrequestds2',{colid:42,status:'Approved'},'existing',{}),/Complete category approval/);
+ await assert.rejects(module.exports.save(Model,'storeprrequestds2',{colid:42,categoryapprovalstatus:'Approved'},'existing',{}),/approval actions/);
+ await assert.rejects(module.exports.save(Model,'storeprrequestds2',{colid:42,totalamount:999},'existing',{}),/details are locked/);
 });
 
 test('indents and store PRs share a daily institution sequence based on IST', async () => {

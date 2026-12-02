@@ -35,6 +35,7 @@ async function create(colid, body, loadQuotation) {
       // Every PR-based creation writes this same document before reading allocations.
       const pr = await PR.findOneAndUpdate({ colid, prnumber }, { $inc: { porevision: 1 } }, { new: true, session }).lean();
       if (!pr) throw new Error('PR not found in this institution');
+      if (pr.categoryapprovalstatus && !['Approved','Not required'].includes(pr.categoryapprovalstatus)) throw new Error('Complete category approval before creating a PO');
       const assignment = await Assignment.findOne({ ...(loadQuotation ? {} : {_id:body.assignmentid}), colid, prnumber, assignedtoemail: new RegExp(`^${user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).session(session).lean();
       if (!assignment || ['hold','rejected','reject'].includes(text(assignment.status).toLowerCase())) throw new Error('Select an available PR assigned to you');
       if (['hold','rejected','reject'].includes(text(pr.status).toLowerCase())) throw new Error('Held or rejected PR cannot create a PO');
@@ -83,7 +84,7 @@ async function list(colid, prnumber) {
   for (const pr of prs) {
     const poHeaders = headers.filter(row => row.prnumber === pr.prnumber), poids = new Set(poHeaders.map(row => row.poid));
     const state = availability(lines.filter(row => row.prnumber === pr.prnumber), items.filter(row => poids.has(row.poid)), poHeaders);
-    results.push({ prnumber: pr.prnumber, allowed: !['hold','rejected','reject'].includes(text(pr.status).toLowerCase()), ...state });
+    results.push({ prnumber: pr.prnumber, allowed: (!pr.categoryapprovalstatus||['Approved','Not required'].includes(pr.categoryapprovalstatus))&&!['hold','rejected','reject'].includes(text(pr.status).toLowerCase()), ...state });
     if (state.complete) {
       prWrites.push({ updateMany: { filter: { colid, prnumber: pr.prnumber, status: { $ne: 'PO Generated' } }, update: { $set: { status: 'PO Generated', postatus: 'Completed' } } } });
       assignmentWrites.push({ updateMany: { filter: { colid, prnumber: pr.prnumber, status: { $ne: 'Completed' } }, update: { $set: { status: 'Completed' } } } });

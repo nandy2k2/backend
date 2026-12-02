@@ -40,6 +40,14 @@ async function save(Model,key,payload,id,externalSession){
  const operation=async()=>{
  const old=id?await Model.findOne({_id:id,colid:payload.colid}).session(session).lean():null;if(id&&!old)throw Error('PR not found');
  const indent=key.includes('requisition')||key.includes('requisation');
+ if(!indent){
+ if(!old){payload.categoryapprovalstatus='Unrouted';payload.status='Submitted';for(const field of ['categorylevels','categoryapprovalhistory','categorylevel','categoryworkflowid','categoryapprovalcomments'])delete payload[field];}
+ else {
+ for(const field of ['categoryapprovalstatus','categorylevels','categorylevel','categoryapprovalhistory','categoryapprovalcomments','categoryworkflowid'])if(payload[field]!==undefined&&JSON.stringify(payload[field])!==JSON.stringify(old[field]))throw Error('Use category approval actions to change approval details');
+ if(['Pending','Rejected','Unrouted'].includes(old.categoryapprovalstatus)&&['status','prstatus','reqstatus'].some(field=>payload[field]!==undefined&&payload[field]!==old[field]))throw Error('Complete category approval before changing PR status');
+ if(old.categoryapprovalstatus&&old.categoryapprovalstatus!=='Unrouted')for(const field of ['category','storeid','requestedbyemail','totalamount'])if(payload[field]!==undefined&&String(payload[field])!==String(old[field]??''))throw Error('Submitted PR details are locked. Use category approval actions');
+ }
+ }
  const now=new Date();
  if(payload.storeid || old?.storeid){
  const unit=await resolveUnit(payload.colid,payload.storeid||old.storeid,session);

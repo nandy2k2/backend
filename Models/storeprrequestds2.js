@@ -10,6 +10,13 @@ module.exports = createModel("storeprrequestds2", {
   requestedby: { type: String, trim: true },
   requestedbyemail: { type: String, trim: true },
   priority: { type: String, trim: true },
+  category: { type: String, trim: true },
+  categoryapprovalstatus: String,
+  categoryworkflowid: String,
+  categorylevels: [Object],
+  categorylevel: Number,
+  categoryapprovalhistory: [Object],
+  categoryapprovalcomments: String,
   totalamount: { type: Number, default: 0 },
   status: { type: String, trim: true, default: "Pending" },
   remarks: { type: String, trim: true }

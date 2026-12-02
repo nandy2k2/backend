@@ -86,6 +86,13 @@ test('PO rejection requires a written justification', async () => {
   const f = fixture();
   await assert.rejects(f.draft.action(f.actor,{action:'reject',justification:'  '}), /rejection justification/);
 });
+test('category approval cannot be bypassed by a pre-existing PO assignment',async()=>{
+ const f=fixture();f.state().prs[0].categoryapprovalstatus='Pending';
+ await assert.rejects(f.pr.create(42,f.body(10)),/Complete category approval/);
+ assert.equal(f.state().pos.length,0);
+ f.state().prs[0].categoryapprovalstatus='Approved';
+ const result=await f.pr.create(42,f.body(10));assert.equal(result.complete,true);
+});
 test('partial allocations remain available and draft quantity edits respect amounts ordered in other POs', async () => {
   const f = fixture(), first = await f.pr.create(42, f.body(4)); await f.pr.create(42, f.body(3));
   assert.equal((await f.pr.read(42,'PR1')).remaining[0].remainingquantity, 3);

@@ -6,7 +6,8 @@ function followupRanges(now = new Date()) {
   const day = 86400000;
   return {
     today: { $gte: new Date(start), $lt: new Date(start + day) },
-    tomorrow: { $gte: new Date(start + day), $lt: new Date(start + 2 * day) }
+    tomorrow: { $gte: new Date(start + day), $lt: new Date(start + 2 * day) },
+    dayAfter: { $gte: new Date(start + 2 * day), $lt: new Date(start + 3 * day) }
   };
 }
 
