@@ -30,6 +30,7 @@ const menuaccessdsschema = new mongoose.Schema({
     default: 'Allow'
   },
   order: { type: Number },
+  grouporder: { type: Number },
   displaytitle: { type: String, default: '' },
   groupdisplaytitle: { type: String, default: '' },
   configured2: { type: Boolean, default: false },

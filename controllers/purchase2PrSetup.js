@@ -2,6 +2,7 @@ const router=require('express').Router(),service=require('../services/purchase2P
 const upload=require('multer')({storage:require('multer').memoryStorage(),limits:{fileSize:15*1024*1024}});
 const wrap=fn=>async(req,res)=>{try{req.colid=Number(req.body?.colid||req.query.colid);if(!(req.colid>0))throw Error('Institution ID required');await fn(req,res);}catch(e){res.status(400).json({message:e.message});}};
 router.get('/prnumber/next',wrap(async(req,res)=>res.json({prnumber:await service.preview(req.colid,req.query.storeid)})));
+router.get('/priority-allowance',wrap(async(req,res)=>res.json(await require('../services/purchase2PriorityAllowance').allowance(require('../Models/storeprrequestds2'),req.colid,req.query.email))));
 router.get('/pr-institutions',wrap(async(req,res)=>res.json({data:await require('../Models/academicmasterinstitutionds').find({colid:req.colid}).select('institution shortname').sort({shortname:1}).lean()})));
 router.get('/unit-stores',wrap(async(req,res)=>res.json({data:await require('../Models/purchasenewstoreds').find({colid:req.colid}).select('store').sort({store:1}).lean()})));
 router.get('/store-unit',wrap(async(req,res)=>res.json({data:await service.resolveUnit(req.colid,req.query.storeid,null)})));

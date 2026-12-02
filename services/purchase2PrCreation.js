@@ -52,7 +52,16 @@ async function save(Model,key,payload,id,externalSession){
  } else {for(const field of ['prnumber','reqid','requestno','requestdate','reqdate','createdAt','requesttime'])if(old[field]!==undefined)payload[field]=old[field];}
  const priority=payload.priority||old?.priority||'Normal';if(!['Normal','Urgent','Critical'].includes(priority))throw Error('Select Normal, Urgent or Critical');payload.priority=priority;
  const department=String(payload.departmentname||old?.departmentname||'').trim();
- if(priority==='Urgent'&&(!old?.priorityquotaweek)){
+ if(!indent && ['Urgent','Critical'].includes(priority) && (!old||old.priority!==priority)){
+ const email=String(old?.requestedbyemail||payload.requestedbyemail||payload.user||'').trim().toLowerCase();
+ if(!email)throw Error('Requester email is required for priority limits');
+ // Serialize quota checks for the requester so simultaneous submissions cannot exceed the limit.
+ await Counter.findOneAndUpdate({_id:JSON.stringify(['priority-lock',payload.colid,email])},{$inc:{serial:1}},{upsert:true,new:true,session});
+ const filter=require('./purchase2PriorityAllowance').priorityFilter(payload.colid,email,priority,now,id);
+ const count=await Model.countDocuments(filter).session(session),limit=priority==='Urgent'?5:2;
+ if(count>=limit)throw Error(priority==='Urgent'?'Urgent PR limit reached: you can create at most 5 Urgent PRs per week.':'Critical PR limit reached: you can have at most 2 pending Critical PRs. Complete or close an existing PR first.');
+ }
+ if(indent&&priority==='Urgent'&&(!old?.priorityquotaweek)){
  if(!department)throw Error('Select department for Urgent PR');
  const now=new Date(),day=now.getUTCDay();now.setUTCDate(now.getUTCDate()-((day+6)%7));const week=now.toISOString().slice(0,10);
  const policy=await Policy.findOne({colid:payload.colid,departmentname:department}).session(session).lean()||{weeklylimit:2,allowjustification:'Yes'};

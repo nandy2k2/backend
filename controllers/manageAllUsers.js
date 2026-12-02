@@ -55,7 +55,7 @@ router.post('/menu2/users/update',auth('menu2',async(req,res,a)=>{
 router.get('/menu2/roles',auth('menu2',async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid}),...await Menu.distinct('role',{colid:a.colid})])].filter(Boolean).sort())));
 router.get('/menu2',auth('menu2',async(req,res,a)=>{
  const role=menu2Role(req.query.role);
- res.json(await Menu.find({colid:a.colid,role:exact(role)}).select('role menugroup groupname title path access displaytitle groupdisplaytitle configured2 order').sort({updatedAt:1}).lean());
+ res.json(await Menu.find({colid:a.colid,role:exact(role)}).select('role menugroup groupname title path access displaytitle groupdisplaytitle configured2 order grouporder').sort({updatedAt:1}).lean());
 }));
 router.post('/menu2',auth('menu2',async(req,res,a)=>{
  const role=menu2Role(req.body.role),pages=req.body.pages;
@@ -66,7 +66,10 @@ router.post('/menu2',auth('menu2',async(req,res,a)=>{
   seen.add(page.path);
   for(const key of ['displaytitle','groupdisplaytitle','groupname'])if(text(page[key]).length>200)throw Error('Display names cannot exceed 200 characters');
   const allowed=page.access==='Allow';
-  return {updateMany:{filter:{colid:a.colid,role:exact(role),path:page.path},update:{$set:{colid:a.colid,role,menugroup:text(page.menugroup),groupname:allowed?(text(page.groupname)||text(page.menugroup)):text(page.menugroup),title:text(page.title),path:text(page.path),access:page.access,displaytitle:allowed?text(page.displaytitle):'',groupdisplaytitle:allowed?text(page.groupdisplaytitle):'',configured2:true,user:a.email}},upsert:true}};
+  const hasOrder=Object.prototype.hasOwnProperty.call(page,'grouporder'),blankOrder=page.grouporder==null||String(page.grouporder).trim()==='';
+  if(hasOrder&&!blankOrder&&!Number.isFinite(Number(page.grouporder)))throw Error('Group order must be a valid number');
+  const orderUpdate=!allowed||(hasOrder&&blankOrder)?{$unset:{grouporder:1}}:{};
+  return {updateMany:{filter:{colid:a.colid,role:exact(role),path:page.path},update:{...orderUpdate,$set:{colid:a.colid,role,menugroup:text(page.menugroup),groupname:allowed?(text(page.groupname)||text(page.menugroup)):text(page.menugroup),title:text(page.title),path:text(page.path),access:page.access,displaytitle:allowed?text(page.displaytitle):'',groupdisplaytitle:allowed?text(page.groupdisplaytitle):'',...(allowed&&hasOrder&&!blankOrder?{grouporder:Number(page.grouporder)}:{}),configured2:true,user:a.email}},upsert:true}};
  });
  await Menu.bulkWrite(operations,{ordered:false});res.json({message:'Role menu access and display titles saved'});
 }));

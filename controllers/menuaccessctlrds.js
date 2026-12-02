@@ -6,6 +6,11 @@ const optionalOrder = value => {
   if (!Number.isFinite(parsed)) throw new Error('Order must be a valid number');
   return parsed;
 };
+const syncGroupOrder = async (row,value) => {
+  if(value===undefined)return;
+  const order=optionalOrder(value),heading=row.groupname||row.menugroup;
+  await menuaccessds.updateMany({colid:row.colid,role:row.role,$or:[{groupname:heading},{groupname:{$in:['',null]},menugroup:heading}]},order===undefined?{$unset:{grouporder:1}}:{$set:{grouporder:order}});
+};
 
 exports.getMenuAccessRules = async (req, res) => {
   try {
@@ -23,7 +28,7 @@ exports.getMenuAccessRules = async (req, res) => {
       const escape=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
       filter.role=new RegExp('^'+escape(access.actor.role)+'$','i');
     }
-    let data = await menuaccessds.find(filter).select('colid role menugroup groupname title path access order displaytitle groupdisplaytitle configured2').sort({ menugroup: 1, title: 1, role: 1 }).lean();
+    let data = await menuaccessds.find(filter).select('colid role menugroup groupname title path access order grouporder displaytitle groupdisplaytitle configured2').sort({ menugroup: 1, title: 1, role: 1 }).lean();
     if(access){
       const pages=access.rows.flatMap(row=>row.pages.map(page=>({colid:access.colid,role:access.actor.role,menugroup:row.group,title:page.title,path:page.path,access:'Allow'})));
       const paths=new Set(pages.map(page=>page.path));
@@ -59,11 +64,13 @@ exports.createMenuAccessRule = async (req, res) => {
       role,
       access,
       order: optionalOrder(req.body.order),
+      grouporder: optionalOrder(req.body.grouporder),
       user,
       status1: 'Submitted',
       comments: 'NA'
     });
 
+    await syncGroupOrder(data,req.body.grouporder);
     res.status(201).json({ status: 'Success', data });
   } catch (err) {
     res.status(500).json({ status: 'Failed', message: err.message });
@@ -77,10 +84,14 @@ exports.updateMenuAccessRule = async (req, res) => {
 
     const order = optionalOrder(req.body.order);
     const orderUpdate = req.body.order === undefined ? {} : order === undefined ? { $unset: { order: 1 } } : { order };
+    const grouporder=optionalOrder(req.body.grouporder);
+    const unset={...(orderUpdate.$unset||{}),...(req.body.grouporder!==undefined&&grouporder===undefined?{grouporder:1}:{})};
     const data = await menuaccessds.findByIdAndUpdate(
       id,
       {
-        ...orderUpdate,
+        ...(order===undefined?{}:orderUpdate),
+        ...(Object.keys(unset).length?{$unset:unset}:{}),
+        ...(req.body.grouporder!==undefined&&grouporder!==undefined?{grouporder}:{}),
         colid: Number(colid),
         menugroup,
         groupname: groupname || menugroup,
@@ -98,7 +109,7 @@ exports.updateMenuAccessRule = async (req, res) => {
     if (!data) {
       return res.status(404).json({ status: 'Failed', message: 'Rule not found' });
     }
-
+    await syncGroupOrder(data,req.body.grouporder);
     res.json({ status: 'Success', data });
   } catch (err) {
     res.status(500).json({ status: 'Failed', message: err.message });
