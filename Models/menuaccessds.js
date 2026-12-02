@@ -30,6 +30,9 @@ const menuaccessdsschema = new mongoose.Schema({
     default: 'Allow'
   },
   order: { type: Number },
+  displaytitle: { type: String, default: '' },
+  groupdisplaytitle: { type: String, default: '' },
+  configured2: { type: Boolean, default: false },
   user: {
     type: String
   },
@@ -42,4 +45,5 @@ const menuaccessdsschema = new mongoose.Schema({
 }, { timestamps: true });
 
 menuaccessdsschema.index({colid:1,role:1});
+menuaccessdsschema.index({colid:1,path:1,role:1});
 module.exports = mongoose.model('menuaccessds', menuaccessdsschema);

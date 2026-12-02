@@ -5,7 +5,7 @@ const Role=mongoose.models.usermanagementrole||mongoose.model('usermanagementrol
 Role.schema.index({colid:1,name:1},{unique:true});
 const text=v=>typeof v==='string'?v.trim():'';
 const exact=v=>new RegExp('^'+text(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i');
-const paths={manage:'/manage-all-users',access:'/manage-access',roles:'/role-master',users:'/mbuser',users2:'/non-student-user-2'};
+const paths={manage:'/manage-all-users',access:'/manage-access',roles:'/role-master',users:'/mbuser',users2:'/non-student-user-2',menu2:'/menu-access-control-2'};
 const auth=(pages,fn)=>async(req,res)=>{try{
  let identity;try{identity=jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return res.sendStatus(401);}
  if(!identity.user||!Number(identity.colid))return res.sendStatus(401);
@@ -25,7 +25,51 @@ async function roles(colid){
  }
  return Role.find({colid}).sort({name:1}).lean();
 }
-router.get('/roles',auth(['manage','roles','users','users2'],async(req,res,a)=>res.json(await roles(a.colid))));
+router.get('/roles',auth(['manage','roles','users','users2','menu2'],async(req,res,a)=>res.json(await roles(a.colid))));
+const menu2Role = value => { const role=text(value);if(!role||role.length>100)throw Error('Select a valid role');return role; };
+const menu2UserFields = ['name','phone','password','designation','department','institution','address','city','state','country','pincode','gender','dob','biometricid','regno','rollno','academicyear','regulation','program','programcode','semester','section','admissionyear','status'];
+const menu2UserProjection = ['email','role',...menu2UserFields].join(' ');
+router.get('/menu2/users',auth('menu2',async(req,res,a)=>{
+ res.json(await User.find({colid:a.colid,role:exact(menu2Role(req.query.role))}).select(menu2UserProjection).sort({name:1,_id:1}).lean());
+}));
+router.post('/menu2/users/update',auth('menu2',async(req,res,a)=>{
+ const changes=req.body.changes;
+ if(!changes||typeof changes!=='object'||Array.isArray(changes)||!Object.keys(changes).length)throw Error('No changed user details to save');
+ if(Object.keys(changes).some(field=>!menu2UserFields.includes(field)))throw Error('Email, role and account identity cannot be changed here');
+ const update={};
+ for(const [field,value] of Object.entries(changes)){
+  if(field==='status'){if(value===''||value==null||!Number.isFinite(Number(value)))throw Error('Enter a valid numeric status');update.status=Number(value);}
+  else if(field==='dob'){
+   if(value==='')update.dob=null;
+   else{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value)))throw Error('Enter a valid date of birth');update.dob=new Date(value);}
+  }else{
+   if(typeof value!=='string'||value.length>(field==='password'?256:4000))throw Error('Enter valid user details');
+   if(['name','phone','password'].includes(field)&&!value.trim())throw Error(`${field} cannot be empty`);
+   update[field]=field==='password'?value:value.trim();
+  }
+ }
+ const row=await User.findOneAndUpdate({_id:req.body.id,colid:a.colid,role:exact(menu2Role(req.body.role))},{$set:update},{new:true,runValidators:true}).select(menu2UserProjection).lean();
+ if(!row)return res.status(404).json({message:'User not found for the selected role'});
+ res.json(row);
+}));
+router.get('/menu2/roles',auth('menu2',async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid}),...await Menu.distinct('role',{colid:a.colid})])].filter(Boolean).sort())));
+router.get('/menu2',auth('menu2',async(req,res,a)=>{
+ const role=menu2Role(req.query.role);
+ res.json(await Menu.find({colid:a.colid,role:exact(role)}).select('role menugroup groupname title path access displaytitle groupdisplaytitle configured2 order').sort({updatedAt:1}).lean());
+}));
+router.post('/menu2',auth('menu2',async(req,res,a)=>{
+ const role=menu2Role(req.body.role),pages=req.body.pages;
+ if(!Array.isArray(pages)||!pages.length||pages.length>5000)throw Error('Select valid menu pages');
+ const seen=new Set();
+ const operations=pages.map(page=>{
+  if(!text(page.menugroup)||!text(page.title)||!/^\/(?!\/)[^\s\\]*$/.test(text(page.path))||!['Allow','Deny'].includes(page.access)||seen.has(page.path))throw Error('Menu pages must be valid and unique');
+  seen.add(page.path);
+  for(const key of ['displaytitle','groupdisplaytitle','groupname'])if(text(page[key]).length>200)throw Error('Display names cannot exceed 200 characters');
+  const allowed=page.access==='Allow';
+  return {updateMany:{filter:{colid:a.colid,role:exact(role),path:page.path},update:{$set:{colid:a.colid,role,menugroup:text(page.menugroup),groupname:allowed?(text(page.groupname)||text(page.menugroup)):text(page.menugroup),title:text(page.title),path:text(page.path),access:page.access,displaytitle:allowed?text(page.displaytitle):'',groupdisplaytitle:allowed?text(page.groupdisplaytitle):'',configured2:true,user:a.email}},upsert:true}};
+ });
+ await Menu.bulkWrite(operations,{ordered:false});res.json({message:'Role menu access and display titles saved'});
+}));
 router.get('/role-options',auth(['manage','access'],async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid})])].filter(name=>text(name)&&!/^Student$/i.test(name)).sort())));
 router.post('/roles',auth('roles',async(req,res,a)=>{
  const name=roleName(req.body.name),description=text(req.body.description).slice(0,3000);

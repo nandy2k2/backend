@@ -3,6 +3,49 @@ const router=require('../controllers/manageAllUsers'),User=require('../Models/us
 const mongoose=require('mongoose'),Exclusion=require('../Models/userPageExclusion');
 const chain=value=>({select(){return this;},sort(){return this;},lean:async()=>value});
 const setup=t=>{t.mock.method(jwt,'verify',()=>({colid:42,user:'admin@example.com'}));t.mock.method(User,'findOne',()=>chain({colid:42,email:'admin@example.com',role:'All'}));};
+test('menu2 users are role/colid scoped and do not expose authenticator secrets',async t=>{
+ setup(t);const find=t.mock.method(User,'find',()=>chain([{name:'User',email:'u@example.com',password:'visible'}]));
+ const result=await call('/menu2/users','get',{role:'Faculty',colid:99});assert.equal(result.status,200);assert.equal(result.data[0].password,'visible');
+ const query=find.mock.calls[0].arguments[0];assert.equal(query.colid,42);assert.ok(query.role.test('Faculty'));assert.ok(!query.role.test('Student'));
+});
+test('menu2 user edits preserve email and role, update latest fields and scope target user',async t=>{
+ setup(t);const save=t.mock.method(User,'findOneAndUpdate',()=>chain({_id:'u1',name:'New',email:'old@example.com',password:'new-password'}));
+ const result=await call('/menu2/users/update','post',{role:'Faculty',id:'u1',colid:99,changes:{name:'New',password:'new-password'}});
+ assert.equal(result.status,200);const [filter,update]=save.mock.calls[0].arguments;
+ assert.equal(filter.colid,42);assert.equal(filter._id,'u1');assert.ok(filter.role.test('Faculty'));assert.deepEqual(update,{$set:{name:'New',password:'new-password'}});
+ for(const field of ['email','role','colid','authenticatorsecret'])assert.equal((await call('/menu2/users/update','post',{role:'Faculty',id:'u1',changes:{[field]:'changed'}})).status,400);
+ assert.equal(save.mock.calls.length,1);
+});
+test('menu2 display names preserve canonical route/title and stay scoped to selected role and actor colid',async t=>{
+ setup(t);const bulk=t.mock.method(Menu,'bulkWrite',async()=>({}));
+ const result=await call('/menu2','post',{colid:99,role:'Faculty',pages:[{menugroup:'Academic configuration',groupname:'Tools',groupdisplaytitle:'My tools',title:'Programs',displaytitle:'My programs',path:'/programmanagement',access:'Allow'}]});
+ assert.equal(result.status,200);const operation=bulk.mock.calls[0].arguments[0][0].updateMany;
+ assert.equal(operation.filter.colid,42);assert.ok(operation.filter.role.test('Faculty'));assert.ok(!operation.filter.role.test('Accounts'));
+ assert.equal(operation.update.$set.title,'Programs');assert.equal(operation.update.$set.path,'/programmanagement');assert.equal(operation.update.$set.displaytitle,'My programs');assert.equal(operation.update.$set.groupdisplaytitle,'My tools');assert.equal(operation.update.$set.configured2,true);
+});
+test('menu2 rejects duplicate or external paths before writing any rules',async t=>{
+ setup(t);const bulk=t.mock.method(Menu,'bulkWrite',async()=>({}));
+ const page={menugroup:'Group',title:'Page',path:'/one',access:'Allow'};
+ assert.equal((await call('/menu2','post',{role:'Faculty',pages:[page,page]})).status,400);
+ assert.equal((await call('/menu2','post',{role:'Faculty',pages:[{...page,path:'//external.test'}]})).status,400);
+ assert.equal(bulk.mock.calls.length,0);
+});
+test('menu2 strips display overrides from unchecked pages without affecting another role',async t=>{
+ setup(t);const bulk=t.mock.method(Menu,'bulkWrite',async()=>({}));
+ const result=await call('/menu2','post',{role:'Faculty',pages:[{menugroup:'Academic configuration',groupname:'Custom',groupdisplaytitle:'Custom display',title:'Programs',displaytitle:'Custom page',path:'/programmanagement',access:'Deny'}]});
+ assert.equal(result.status,200);const operation=bulk.mock.calls[0].arguments[0][0].updateMany;
+ assert.equal(operation.update.$set.displaytitle,'');assert.equal(operation.update.$set.groupdisplaytitle,'');assert.equal(operation.update.$set.groupname,'Academic configuration');
+ assert.ok(operation.filter.role.test('Faculty'));assert.ok(!operation.filter.role.test('Accounts'));assert.equal(operation.filter.colid,42);
+});
+test('menu2 role loading is scoped and can configure Student without permitting Student admin access',async t=>{
+ setup(t);const find=t.mock.method(Menu,'find',()=>chain([]));
+ assert.equal((await call('/menu2','get',{role:'Student',colid:99})).status,200);
+ const query=find.mock.calls[0].arguments[0];assert.equal(query.colid,42);assert.ok(query.role.test('student'));assert.ok(!query.role.test('All'));
+});
+test('Student cannot call menu2 administrative save APIs',async t=>{
+ t.mock.method(jwt,'verify',()=>({colid:42,user:'student@example.com'}));t.mock.method(User,'findOne',()=>chain({colid:42,email:'student@example.com',role:'Student'}));
+ const bulk=t.mock.method(Menu,'bulkWrite',async()=>({}));assert.equal((await call('/menu2','post',{role:'Faculty',pages:[]})).status,403);assert.equal(bulk.mock.calls.length,0);
+});
 test('institution options are distinct only within authenticated colid',async t=>{
  setup(t);const distinct=t.mock.method(User,'distinct',async()=>['College A','College A ','college a',null,'']);
  const result=await call('/access-institutions','get',{sessioncolid:'42'});
@@ -85,4 +128,10 @@ test('effective menu applies user exclusions after additional grants',async t=>{
  assert.ok(data.data.filter(row=>row.path==='/blocked').every(row=>row.access==='Deny'&&row.userDenied));
  assert.equal(data.data.find(row=>row.path==='/allowed').access,'Allow');
  assert.deepEqual(lookup.mock.calls[0].arguments[0],{colid:42,userid:id,role:'Faculty'});
+});
+test('login menu only queries the actual role, not shared All role assignments',async t=>{
+ t.mock.method(require('../services/additionalAccess'),'grantsForRequest',async()=>({colid:42,actor:{_id:'u1',role:'Faculty'},rows:[]}));
+ const find=t.mock.method(Menu,'find',()=>chain([]));t.mock.method(Exclusion,'findOne',()=>chain(null));
+ await require('../controllers/menuaccessctlrds').getMenuAccessRules({query:{colid:'42',effective:'1'}},{json(){},status(){return this;}});
+ const query=find.mock.calls[0].arguments[0];assert.equal(query.colid,42);assert.ok(query.role.test('faculty'));assert.ok(!query.role.test('All'));assert.ok(!query.role.test('Accounts'));
 });
