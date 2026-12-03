@@ -6230,6 +6230,11 @@ app.post("/api/v2/conductexam/student-programwise-exam-form-2-submit", (req, res
   req.programwiseExamFine = true;
   return conductexamformctlrds.submitStudentExamForm(req, res);
 });
+app.post('/api/v2/conductexam/student-programwise-exam-form-2a-submit', (req,res)=>{
+  req.programwiseExamFine=true;
+  req.singleSubmissionLock=true;
+  return conductexamformctlrds.submitStudentExamForm(req,res);
+});
 app.post('/api/v2/conductexam/examroll-payment-reconcile',require('./controllers/examRollPaymentReconcile').run);
 app.get("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.list);
 app.post("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.save);
@@ -7412,6 +7417,7 @@ app.use('/api/v2/crm2/applications', require('./controllers/crm2applicationsctlr
 app.use('/api/v2/lead-portal', require('./controllers/crm2leadportalctlrds').router);
 app.use('/api/v2/crm2-counselor-dashboard', require('./controllers/crm2counselordashboardctlrds').router);
 app.use('/api/v2/crm2-my-followups',require('./controllers/crm2myfollowupsctlrds'));
+app.use('/api/v2/crm2-admin-followups',require('./controllers/crm2myfollowupsctlrds').createRouter({admin:true}));
 app.use('/api/v2/crm2-telecaller-dashboard', (req, res, next) => { req.telecallerDashboard = true; next(); }, require('./controllers/crm2counselordashboardctlrds').router);
 app.use('/api/v2/admission-scholarships', require('./controllers/admissionscholarshipctlrds'));
 app.use('/api/v2/admission-scholarship-apply', require('./controllers/admissionscholarshipapplyctlrds').router);
@@ -7514,6 +7520,7 @@ app.get("/api/v2/counterfee2/pending-ledger", counterfee2ctlrds.getPendingLedger
 app.post("/api/v2/counterfee2/pay", counterfee2ctlrds.postPayment);
 app.get("/api/v2/counterfee2/transactions", counterfee2ctlrds.getTransactions);
 app.get("/api/v2/counterfee2/receipt", counterfee2ctlrds.getReceipt);
+app.use('/api/v2/counter-fee-cancellations', require('./controllers/counterfeecancellationctlrds'));
 app.get("/api/v2/counterfee-edit/options", counterfeeeditctlrds.options);
 app.post("/api/v2/counterfee-edit/list", counterfeeeditctlrds.list);
 app.post("/api/v2/counterfee-edit/create", counterfeeeditctlrds.create);

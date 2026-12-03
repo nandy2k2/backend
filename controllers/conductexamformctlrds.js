@@ -581,8 +581,9 @@ exports.studentContext = async (req, res) => {
     const examFineRules = req.query.examFine === 'Yes' ? await ExamFine.find({ colid, academicyear, examcode, program: clean(student.program), programcode: clean(student.programcode) }).lean() : [];
     const examScholarship = req.query.examFine === 'Yes' ? !!await ExamScholarship.findOne({ colid, academicyear, regulation, examcode, programcode: clean(student.programcode), semester, regno, status: { $not: /^Inactive$/i } }).lean() : false;
     const paidSubmissionLocked=req.query.examFine==='Yes'&&await paidExamSubmission({colid,regno,academicyear,examcode:clean(req.query.examcode)});
+    const singleSubmission=req.query.singleSubmission==='Yes' ? await ConductExamFormSubmission.findOne({colid,regno,academicyear,examcode,status:{$ne:'Draft'}}).sort({createdAt:-1}).select('formid data documents courses totalfee status createdAt').lean() : null;
     const fillupDeadline = req.query.examFine === 'Yes' ? examFormDeadline(await FormFillupDates.findOne({ colid, academicyear, examcode, program: student.program, programcode: student.programcode }).lean()) : null;
-    res.json({ data: { student, exam, forms, regularCourses, supplementaryCourses, atktCourses: atktMode ? supplementaryCourses : [], examFeeLedger, maxFee, atktDiagnostics, formOverview, examFineRules, fineDate: fineToday(), examScholarship, paidSubmissionLocked, fillupDeadline } });
+    res.json({ data: { student, exam, forms, regularCourses, supplementaryCourses, atktCourses: atktMode ? supplementaryCourses : [], examFeeLedger, maxFee, atktDiagnostics, formOverview, examFineRules, fineDate: fineToday(), examScholarship, paidSubmissionLocked, fillupDeadline, ...(req.query.singleSubmission==='Yes'?{singleSubmission}:{}) } });
   } catch (err) {
     res.status(500).json({ message: err.message || "Unable to load student exam form context" });
   }
@@ -893,6 +894,10 @@ exports.submitStudentExamForm = async (req, res) => {
     if (!student) return res.status(404).json({ message: "Student not found" });
     const form = await ConductExamForm.findOne({ colid, formid }).lean();
     if (!form) return res.status(404).json({ message: "Exam form not found" });
+    if(req.singleSubmissionLock) {
+      const submission=await ConductExamFormSubmission.findOne({colid,regno,academicyear:clean(req.body.academicyear)||form.academicyear,examcode:clean(req.body.examcode),status:{$ne:'Draft'}}).lean();
+      if(submission) return res.status(409).json({message:'Exam form already submitted. Submit is disabled; pay only if fees remain unpaid.',singleSubmission:submission});
+    }
     if (req.programwiseExamFine) {
       const schedule = await FormFillupDates.findOne({ colid, academicyear: clean(req.body.academicyear) || form.academicyear, examcode: clean(req.body.examcode), program: student.program, programcode: student.programcode }).lean();
       const fillupDeadline = examFormDeadline(schedule);
@@ -951,6 +956,7 @@ exports.submitStudentExamForm = async (req, res) => {
       deficiencies.push(`Exam scholarship applied. Exam fee set to zero${clean(scholarshipRow.note) ? ` (${clean(scholarshipRow.note)})` : ""}.`);
     }
     const submission = await ConductExamFormSubmission.create({
+      ...(req.singleSubmissionLock ? {singleSubmissionKey:JSON.stringify([colid,regno,academicyear,examcode])}:{}),
       colid,
       formid,
       formname: form.formname,
@@ -1127,6 +1133,7 @@ exports.submitStudentExamForm = async (req, res) => {
     await require('../services/examRollPayments').reconcile({colid,regno,academicyear,examcode});
     res.json({ data: submission, ledgerCreated, examRollCreated, barred: barredRows, scholarship: scholarshipRow, scholarshipApplied: !!scholarshipRow, deficiencies, examFeeLedger, rawtotalfee, maxFee, totalfee, basefee, fineamount, fine });
   } catch (err) {
+    if(req.singleSubmissionLock && err.code===11000) return res.status(409).json({message:'This exam form has already been submitted. Reload the form to view its payment status.',singleSubmissionLocked:true});
     res.status(500).json({ message: err.message || "Unable to submit exam form" });
   }
 };

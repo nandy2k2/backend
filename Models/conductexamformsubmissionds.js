@@ -27,6 +27,7 @@ const selectedCourseSchema = new mongoose.Schema(
 const conductExamFormSubmissionSchema = new mongoose.Schema(
   {
     colid: { type: Number, required: true, index: true },
+    singleSubmissionKey: { type: String },
     formid: { type: String, required: true, trim: true },
     formname: { type: String, trim: true, default: "" },
     academicyear: { type: String, required: true, trim: true },
@@ -59,5 +60,6 @@ const conductExamFormSubmissionSchema = new mongoose.Schema(
 );
 
 conductExamFormSubmissionSchema.index({ colid: 1, formid: 1, examcode: 1, regno: 1, examtype: 1 });
+conductExamFormSubmissionSchema.index({ singleSubmissionKey: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("conductexamformsubmissionds", conductExamFormSubmissionSchema);

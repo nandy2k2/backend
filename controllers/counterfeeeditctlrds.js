@@ -239,7 +239,7 @@ exports.update = async (req, res) => {
     const id = text(req.body.id || req.body._id);
     if (colid === undefined || !id) return res.status(400).json({ success: false, message: "colid and id are required" });
     const payload = cleanPayload(req.body);
-    const data = await CounterFee2Transaction.findOneAndUpdate({ _id: id, colid }, { $set: payload }, { new: true, runValidators: true });
+    const data = await CounterFee2Transaction.findOneAndUpdate({ _id: id, colid, cancelled: {$ne: true} }, { $set: payload }, { new: true, runValidators: true });
     if (!data) return res.status(404).json({ success: false, message: "Receipt not found" });
     res.json({ success: true, data });
   } catch (error) {
@@ -253,7 +253,7 @@ exports.remove = async (req, res) => {
     const colid = toNumber(req.body.colid);
     const id = text(req.body.id || req.body._id);
     if (colid === undefined || !id) return res.status(400).json({ success: false, message: "colid and id are required" });
-    const data = await CounterFee2Transaction.findOneAndDelete({ _id: id, colid });
+    const data = await CounterFee2Transaction.findOneAndDelete({ _id: id, colid, cancelled: {$ne: true} });
     if (!data) return res.status(404).json({ success: false, message: "Receipt not found" });
     res.json({ success: true, data });
   } catch (error) {
