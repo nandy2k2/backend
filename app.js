@@ -1555,6 +1555,7 @@ app.post('/api/v2/admission-cancellation/paid-fees', admissionCancellationContro
 app.post('/api/v2/admission-cancellation/save', admissionCancellationController.saveCancellation);
 app.get('/api/v2/admission-cancellation/refund-options', admissionCancellationController.getRefundOptions);
 app.post('/api/v2/admission-cancellation/refunds', admissionCancellationController.searchRefunds);
+app.use('/api/v2/cancelled-students-report',require('./controllers/cancelledstudentsreportctlrds'));
 app.get('/api/v2/mooc-value-added/options', moocValueAddedController.options);
 app.get('/api/v2/mooc-value-added/courses', moocValueAddedController.listCourses);
 app.post('/api/v2/mooc-value-added/courses', moocValueAddedController.saveCourse);
@@ -6330,6 +6331,7 @@ app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervi
 app.use("/api/v2/conductexam/daba-report", require("./controllers/dabareportctlrds"));
 app.use("/api/v2/roll-list-generator", require("./controllers/rolllistctlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
+app.use('/api/v2/conductexam/supervisor-sheet-2b', require('./controllers/supervisorsheet2bctlrds'));
 app.use("/api/v2/role-signatures", require("./controllers/rolewisesignaturectlrds"));
 app.post("/api/v2/conductexam/hallticket-blockchain-store", conductexamhallticketctlrds.storeHallTicketBlockchain);
 app.get("/api/v2/public/hallticket-blockchain-verify", conductexamhallticketctlrds.verifyHallTicketBlockchain);
