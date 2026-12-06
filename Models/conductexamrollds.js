@@ -45,6 +45,7 @@ const conductExamRollSchema = new mongoose.Schema({
   seatno: { type: String, trim: true },
   examseatno: { type: String, trim: true },
   answerbooklink: { type: String, trim: true, default: "" },
+  answerbookhistory: [{oldlink:String,newlink:String,updatedby:String,updatedat:Date}],
   user: { type: String, trim: true }
 }, { timestamps: true });
 

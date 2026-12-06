@@ -6350,6 +6350,7 @@ app.use("/api/v2/conductexam/manual-seat-allocation", require("./controllers/man
 app.use("/api/v2/conductexam/block-assignment", require("./controllers/examblockassignmentctlrds"));
 app.post("/api/v2/conductexam/barcode-ai-format", require("./controllers/exambarcodedynamicctlrds").format);
 app.get("/api/v2/conductexam/scanning-options", conductexamscanningctlrds.options);
+app.use('/api/v2/conductexam/scan-answerbook',require('./controllers/scananswerbookctlrds'));
 app.get("/api/v2/conductexam/scanning-attended-students", conductexamscanningctlrds.attendedStudents);
 app.post("/api/v2/conductexam/scanning-assign", conductexamscanningctlrds.assign);
 app.get("/api/v2/conductexam/scanning-my-assignments", conductexamscanningctlrds.myAssignments);
