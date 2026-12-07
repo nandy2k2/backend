@@ -163,6 +163,11 @@ test('Balance accounts for previous scholarship credits without modifying the or
   const data=await service.preview({colid:42,studentids:[U],scholarshipids:[S2]});assert.equal(data.rows[0].balance,500);assert.equal(data.rows[0].base,500);assert.equal(data.rows[0].calculatedamount,50);
   assert.equal(f.state.ledgers[0].balance,600);
 });
+test('application audit freezes master value type and percentage even when the award is manually adjusted',async()=>{
+ const f=fixture(),rows=(await f.preview()).rows;
+ await service.apply({colid:42,actor:'faculty@test.com',source:'Confirm admission',details:{reference:'Ref 12'},selections:rows.map(row=>({...row,scholarshipamount:75}))});
+ const saved=f.state.applications[0];assert.equal(saved.valuetype,'Percentage');assert.equal(saved.percentage,10);assert.equal(saved.scholarshipvalue,10);assert.equal(saved.ruleamount,100);assert.equal(saved.amount,75);assert.equal(saved.reference,'Ref 12');assert.equal(saved.source,'Confirm admission');
+});
 test('changed payments invalidate the preview and cannot create stale or forged credits',async()=>{
   const f=fixture();f.state.rules[0].scholarshiptype='Paid';const data=await f.preview();f.state.ledgers[0].paid=500;f.state.ledgers[0].balance=500;
   await assert.rejects(()=>f.apply(data.rows),/changed/);assert.equal(f.state.applications.length,0);assert.equal(f.state.ledgers.length,1);

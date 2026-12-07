@@ -73,6 +73,34 @@ const ledgerstudschema = new mongoose.Schema({
     refundcomments: {
         type: String
     },
+    refundaccount: String,
+    refundbankname: String,
+    refundchequeno: String,
+    refundchequedate: Date,
+    refundlastamount: Number,
+    feeRefundSyncedPaise: { type: Number, default: 0 },
+    refundMetadataBaseline: mongoose.Schema.Types.Mixed,
+    refundpaymenthistory: [{
+        _id: false,
+        action: String,
+        reversesPaymentId: String,
+        reason: String,
+        paymentid: String,
+        requestid: String,
+        requestno: String,
+        amount: Number,
+        date: Date,
+        mode: String,
+        reference: String,
+        account: String,
+        bankname: String,
+        chequeno: String,
+        chequedate: Date,
+        remarks: String,
+        recordedby: String,
+        recordedname: String,
+        recordedAt: Date
+    }],
      cash: {
         type: Number
     },

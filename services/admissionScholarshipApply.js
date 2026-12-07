@@ -152,6 +152,7 @@ async function applyInSession({colid,actor,selections,session,source='Apply scho
     const student=context.students.find(item=>String(item._id)===row.studentid);if(!student)throw Error('Student no longer exists');
     const creditid=new mongoose.Types.ObjectId();
     audit.push({colid,studentid:student._id,regno:row.regno,scholarshipid:row.scholarshipid,sourceledgerid:row.sourceledgerid,ledgerid:creditid,scholarship:row.scholarship,scholarshiptype:row.scholarshiptype,semester:row.semester,academicyear:row.academicyear,programcode:row.programcode,sourcefeeitem:row.sourcefeeitem,base:row.base,amount:row.calculatedamount,user:actor,source});
+    Object.assign(audit[audit.length-1], { valuetype: row.type, scholarshipvalue: row.value, ...(row.type === 'Percentage' ? { percentage: Number(row.value) } : {}), ...ledgerDetails });
     audit[audit.length-1].ruleamount=row.ruleamount ?? row.calculatedamount;
     Object.assign(audit[audit.length-1],{sourcekind:row.sourcekind,sourceconfigurationid:row.sourceconfigurationid,sourcefeecategory:row.sourcefeecategory});
     credits.push({_id:creditid,...ledgerPayload(student,row,actor,now),program:row.program,programcode:row.programcode,...ledgerDetails});

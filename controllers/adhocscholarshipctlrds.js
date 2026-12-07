@@ -38,7 +38,19 @@ function feeQuery(colid, filters = []) {
   return query;
 }
 
-function calculateAdjustment(ledger, requested) {
+function scholarshipTerms(value) {
+  if (value == null) return { scholarshipname: 'Ad-hoc scholarship', valuetype: 'Amount' };
+  const scholarshipname = text(value.scholarshipname), valuetype = value.valuetype;
+  if (!scholarshipname || scholarshipname.length > 250) throw Error('Enter a scholarship name (maximum 250 characters)');
+  if (!['Amount', 'Percentage'].includes(valuetype)) throw Error('Select Amount or Percentage');
+  if (valuetype === 'Amount') return { scholarshipname, valuetype };
+  const percentage = Number(value.percentage);
+  if (value.percentage == null || String(value.percentage).trim() === '' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100) throw Error('Enter a percentage between 0 and 100');
+  return { scholarshipname, valuetype, percentage };
+}
+
+function calculateAdjustment(ledger, requested, terms) {
+  if (terms?.valuetype === 'Percentage') requested = money(ledger.amount) * terms.percentage / 100;
   const concession = money(requested), amount = money(ledger.amount), paid = money(ledger.paid), maximum = money(Math.max(0, amount - paid));
   if (!Number.isFinite(Number(requested)) || concession < 0 || concession > maximum) throw Error(`Concession for ${ledger.feeitem} must be between 0 and ${maximum.toFixed(2)}`);
   return { concession, amount, paid, maximum, balance: money(Math.max(0, amount - paid - concession)) };
@@ -137,6 +149,7 @@ router.post('/apply', wrap(async (req, res) => {
   const selections = Array.isArray(req.body.selections) ? req.body.selections : [];
   if (!selections.length || selections.length > 1000) throw Error('Select between 1 and 1,000 fee items');
   const details = req.body.details || {};
+  const terms = scholarshipTerms(req.body.scholarship);
   const student = await User.findOne({ _id: req.body.studentid, colid: req.colid, role: /^Student$/i }).select('name regno colid institution academicyear admissionyear program programcode regulation semester Major Minor').lean();
   if (!student?.regno) throw Error('Student not found or registration number is missing');
   const ledgerIds = selections.map(row => row.ledgerid).filter(mongoose.isValidObjectId).map(String);
@@ -164,14 +177,14 @@ router.post('/apply', wrap(async (req, res) => {
           ledger = new Ledger(ledgerEntryFromFee(student, fee, req.actor));
           created = true;
         }
-        const { concession, amount, paid, balance } = calculateAdjustment(ledger, selection.concession);
+        const { concession, amount, paid, balance } = calculateAdjustment(ledger, selection.concession, terms);
         const oldconcession = money(ledger.concession), oldbalance = money(ledger.balance);
         const history = Array.isArray(ledger.approvalhistory) ? ledger.approvalhistory : [];
-        history.push({ action: 'Ad-hoc Scholarship Concession', user: req.actor, date: new Date(), oldconcession, newconcession: concession, oldbalance, newbalance: balance, careofname: text(details.careofname), careofemail: text(details.careofemail), reference: text(details.reference), documentlink: text(details.documentlink) });
+        history.push({ ...terms, action: 'Ad-hoc Scholarship Concession', user: req.actor, date: new Date(), oldconcession, newconcession: concession, oldbalance, newbalance: balance, careofname: text(details.careofname), careofemail: text(details.careofemail), reference: text(details.reference), documentlink: text(details.documentlink) });
         ledger.concession = concession; ledger.balance = balance; ledger.status = concession > 0 ? 'Added' : ledger.status; ledger.approvalhistory = history;
         ledger.careofname = text(details.careofname); ledger.careofemail = text(details.careofemail); ledger.reference = text(details.reference); ledger.documentlink = text(details.documentlink);
         await ledger.save({ session });
-        audits.push({ colid: req.colid, studentid: student._id, ledgerid: ledger._id, feeconfigurationid: mongoose.isValidObjectId(selection.feeconfigurationid) ? selection.feeconfigurationid : undefined, student: student.name, regno: student.regno, academicyear: ledger.academicyear, program: ledger.program, programcode: ledger.programcode, semester: ledger.semester, feegroup: ledger.feegroup, feecategory: ledger.feecategory, feeitem: ledger.feeitem, amount, paid, oldconcession, newconcession: concession, oldbalance, newbalance: balance, careofname: text(details.careofname), careofemail: text(details.careofemail), reference: text(details.reference), documentlink: text(details.documentlink), actor: req.actor, createdledger: created });
+        audits.push({ ...terms, colid: req.colid, studentid: student._id, ledgerid: ledger._id, feeconfigurationid: mongoose.isValidObjectId(selection.feeconfigurationid) ? selection.feeconfigurationid : undefined, student: student.name, regno: student.regno, academicyear: ledger.academicyear, program: ledger.program, programcode: ledger.programcode, semester: ledger.semester, feegroup: ledger.feegroup, feecategory: ledger.feecategory, feeitem: ledger.feeitem, amount, paid, oldconcession, newconcession: concession, oldbalance, newbalance: balance, careofname: text(details.careofname), careofemail: text(details.careofemail), reference: text(details.reference), documentlink: text(details.documentlink), actor: req.actor, createdledger: created });
       }
       await Audit.insertMany(audits, { session });
       result = { updated: audits.length, created: audits.filter(row => row.createdledger).length, totalconcession: money(audits.reduce((sum, row) => sum + row.newconcession, 0)) };
@@ -181,4 +194,4 @@ router.post('/apply', wrap(async (req, res) => {
 }));
 
 module.exports = router;
-router._test = { feeQuery, calculateAdjustment, ledgerEntryFromFee, money };
+router._test = { feeQuery, calculateAdjustment, ledgerEntryFromFee, money, scholarshipTerms };

@@ -6351,6 +6351,8 @@ app.use("/api/v2/conductexam/block-assignment", require("./controllers/examblock
 app.post("/api/v2/conductexam/barcode-ai-format", require("./controllers/exambarcodedynamicctlrds").format);
 app.get("/api/v2/conductexam/scanning-options", conductexamscanningctlrds.options);
 app.use('/api/v2/conductexam/scan-answerbook',require('./controllers/scananswerbookctlrds'));
+app.use('/api/v2/fee-refund',require('./controllers/standaloneFeeRefund'));
+app.use('/api/v2/counter-fee-format',require('./controllers/counterFeeFormat'));
 app.get("/api/v2/conductexam/scanning-attended-students", conductexamscanningctlrds.attendedStudents);
 app.post("/api/v2/conductexam/scanning-assign", conductexamscanningctlrds.assign);
 app.get("/api/v2/conductexam/scanning-my-assignments", conductexamscanningctlrds.myAssignments);
@@ -7425,6 +7427,9 @@ app.use('/api/v2/crm2-telecaller-dashboard', (req, res, next) => { req.telecalle
 app.use('/api/v2/admission-scholarships', require('./controllers/admissionscholarshipctlrds'));
 app.use('/api/v2/admission-scholarship-apply', require('./controllers/admissionscholarshipapplyctlrds').router);
 app.use('/api/v2/admission-scholarship-adhoc', require('./controllers/adhocscholarshipctlrds'));
+app.use('/api/v2/admission-scholarship-adhoc-report', require('./controllers/adhocScholarshipReport'));
+app.use('/api/v2/admission-scholarship-integrated-report', require('./controllers/integratedScholarshipReport'));
+app.use('/api/v2/fees-template-reports', require('./controllers/feesTemplateReports'));
 app.use('/api/v2/crm2-admissions', require('./controllers/crm2admissionctlrds'));
 app.use('/api/v2/crm2-partner-payments', require('./controllers/crm2partnerpaymentsctlrds'));
 app.use('/api/v2/crm2-admin', require('./controllers/crm2admindashboard'));

@@ -1,6 +1,8 @@
 const mongoose=require('mongoose');
 const schema=new mongoose.Schema({
   ruleamount:Number,
+  valuetype:String,percentage:Number,scholarshipvalue:Number,
+  careofname:String,careofemail:String,reference:String,documentlink:String,
   sourcekind:String,sourceconfigurationid:mongoose.Schema.Types.ObjectId,sourcefeecategory:String,
   colid:{type:Number,required:true},studentid:{type:mongoose.Schema.Types.ObjectId,required:true},regno:{type:String,required:true},
   scholarshipid:{type:mongoose.Schema.Types.ObjectId,required:true},sourceledgerid:{type:mongoose.Schema.Types.ObjectId,required:true},ledgerid:{type:mongoose.Schema.Types.ObjectId,required:true},
