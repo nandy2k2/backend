@@ -5,6 +5,7 @@ const Attempt = require("../Models/neplmsdescriptiveattemptds");
 const AiConfiguration = require("../Models/aiconfigurationds");
 const Awsconfig = require("../Models/awsconfig");
 const Remedial = require("../Models/neplmsremedialds");
+const {generationOptions,materialPrompt,graphicsDocument}=require('../utils/remedialGeneration');
 
 const text = (value) => String(value || "").trim();
 const number = (value) => {
@@ -29,7 +30,7 @@ const s3Url = (bucket, region, key) => {
 
 const getAiConfig = async (colid, provider) => {
   const providerRegex = new RegExp(`^${escRegex(provider)}$`, "i");
-  return AiConfiguration.findOne({ colid: Number(colid), type: providerRegex, active: /^yes$/i, default: /^yes$/i }).sort({ _id: -1 }).lean()
+  return await AiConfiguration.findOne({ colid: Number(colid), type: providerRegex, active: /^yes$/i, default: /^yes$/i }).sort({ _id: -1 }).lean()
     || AiConfiguration.findOne({ colid: Number(colid), type: providerRegex, active: /^yes$/i }).sort({ _id: -1 }).lean();
 };
 
@@ -62,8 +63,8 @@ const callChatGpt = async (apikey, prompt, json = true) => {
   return data.choices?.[0]?.message?.content || "";
 };
 
-const callGemini = async (apikey, prompt, json = true) => {
-  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const callGemini = async (apikey, prompt, json = true, selectedModel = '') => {
+  const models = selectedModel ? [selectedModel] : ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
   let lastError = "";
   for (const model of models) {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apikey)}`, {
@@ -101,9 +102,9 @@ const callClaude = async (apikey, prompt) => {
   return data.content?.map((part) => part.text || "").join("\n") || "";
 };
 
-const callAi = async (provider, apikey, prompt, json = true) => {
+const callAi = async (provider, apikey, prompt, json = true, model = '') => {
   const normalized = text(provider).toLowerCase();
-  if (normalized === "gemini") return callGemini(apikey, prompt, json);
+  if (normalized === "gemini") return callGemini(apikey, prompt, json, model);
   if (normalized === "claude") return callClaude(apikey, prompt);
   return callChatGpt(apikey, prompt, json);
 };
@@ -127,6 +128,9 @@ const remedialBaseFromItem = (item, contenttype, link, extra = {}) => ({
   description: text(extra.description),
   link: text(link),
   provider: text(extra.provider),
+  model: text(extra.model),
+  additionalprompt: text(extra.additionalprompt),
+  graphics: extra.graphics === true,
   marks: number(item.marks),
   maxmarks: number(item.maxmarks),
   percentage: number(item.percentage),
@@ -135,20 +139,21 @@ const remedialBaseFromItem = (item, contenttype, link, extra = {}) => ({
   user: text(item.user)
 });
 
-const identifyQuestionConcept = async (provider, apikey, item) => {
+const identifyQuestionConcept = async (provider, apikey, item, options = {}) => {
   const prompt = `Analyze the assessment question and identify the exact academic concept the student needs remedial support for.
 
 Course: ${item.course} (${item.coursecode})
 Assessment topic/section: ${item.topic}
 Question: ${item.question}
 Student score: ${item.marks}/${item.maxmarks}
+${options.additionalprompt ? `Faculty guidance (retain the question's academic concept): ${options.additionalprompt}` : ''}
 
 Return only JSON:
 {
   "concept": "short searchable concept phrase, not a sentence",
   "reason": "one short reason why this is the concept"
 }`;
-  const parsed = parseJson(await callAi(provider, apikey, prompt, true));
+  const parsed = parseJson(await callAi(provider, apikey, prompt, true, options.model));
   return {
     concept: text(parsed.concept || parsed.topic || item.topic || item.question).slice(0, 160),
     reason: text(parsed.reason || parsed.description)
@@ -206,6 +211,35 @@ exports.getCandidates = async (req, res) => {
   }
 };
 
+exports.getGeminiModels = async (req, res) => {
+  let identity;
+  try {
+    identity = require('jsonwebtoken').verify(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET);
+    if (!identity.user || !Number(identity.colid)) throw Error('Invalid login');
+  } catch { return res.status(401).json({success:false,message:'Please log in again'}); }
+  try {
+    const colid = Number(identity.colid);
+    const staff = await require('../Models/user').exists({colid,email:identity.user,role:{$not:/^Student$/i}});
+    if (!staff) return res.status(403).json({success:false,message:'Staff login required'});
+    const config = await getAiConfig(colid, 'Gemini');
+    if (!config?.apikey) return res.status(400).json({success:false,message:'Active Gemini AI configuration was not found'});
+    const models = new Set();
+    let pageToken = '', pages = 0;
+    do {
+      const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+      url.searchParams.set('key', config.apikey);url.searchParams.set('pageSize', '1000');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const response = await fetch(url, {signal:AbortSignal.timeout(15000)});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error?.message || 'Unable to load Gemini models');
+      for (const row of data.models || []) if (row.supportedGenerationMethods?.includes('generateContent') && /^models\/gemini-[\w.-]+$/.test(row.name)) models.add(row.name.replace(/^models\//, ''));
+      pageToken = data.nextPageToken || '';
+      if (++pages >= 10 && pageToken) throw Error('Gemini returned too many model pages. Try again later.');
+    } while (pageToken);
+    res.json({success:true,models:[...models].sort()});
+  } catch (error) { res.status(400).json({success:false,message:error.message}); }
+};
+
 exports.generateVideos = async (req, res) => {
   try {
     const colid = Number(req.body.colid);
@@ -213,19 +247,20 @@ exports.generateVideos = async (req, res) => {
     if (!colid) return res.status(400).json({ success: false, message: "colid is required" });
     if (!items.length) return res.status(400).json({ success: false, message: "Please select remedial rows" });
     const provider = text(req.body.provider) || "Gemini";
+    const options = generationOptions(req.body);
     const aiConfig = await getAiConfig(colid, provider);
     if (!aiConfig?.apikey) return res.status(400).json({ success: false, message: `Active ${provider} AI configuration was not found` });
     const created = [];
     for (const rawItem of items) {
       const item = { ...rawItem, colid, user: text(req.body.user) };
-      const conceptInfo = await identifyQuestionConcept(provider, aiConfig.apikey, item);
+      const conceptInfo = await identifyQuestionConcept(provider, aiConfig.apikey, item, options);
       const content = conceptInfo.concept || `${item.course} ${item.topic}`;
       const link = `https://www.youtube.com/results?search_query=${encodeURIComponent(content)}`;
       created.push(await Remedial.create(remedialBaseFromItem(item, "Video", link, {
         title: `Video Search - ${content}`,
         topic: content,
         description: conceptInfo.reason || `AI identified concept from question: ${text(item.question).slice(0, 180)}`,
-        provider
+        provider, ...options
       })));
     }
     res.json({ success: true, inserted: created.length, data: created });
@@ -241,6 +276,7 @@ exports.generateMaterial = async (req, res) => {
     if (!colid) return res.status(400).json({ success: false, message: "colid is required" });
     if (!items.length) return res.status(400).json({ success: false, message: "Please select remedial rows" });
     const provider = text(req.body.provider) || "Gemini";
+    const options = generationOptions(req.body);
     const aiConfig = await getAiConfig(colid, provider);
     if (!aiConfig?.apikey) return res.status(400).json({ success: false, message: `Active ${provider} AI configuration was not found` });
     const awsConfig = await getDefaultAwsConfig(colid);
@@ -251,17 +287,13 @@ exports.generateMaterial = async (req, res) => {
     const created = [];
     for (const rawItem of items) {
       const item = { ...rawItem, colid, user: text(req.body.user) };
-      const conceptInfo = await identifyQuestionConcept(provider, aiConfig.apikey, item);
+      const conceptInfo = await identifyQuestionConcept(provider, aiConfig.apikey, item, options);
       const concept = conceptInfo.concept || text(item.topic || item.question);
-      const prompt = `Create compact HTML remedial course material for the academic concept identified from the question.
-Course: ${item.course} (${item.coursecode})
-Identified concept: ${concept}
-Original question where student scored low: ${item.question}
-Student score: ${item.marks}/${item.maxmarks}
-Focus the content on the identified concept, not merely on the wording of the question.
-Include: simple explanation, prerequisites, worked examples, practical applications, practice questions, and common mistakes. Return HTML only, no markdown fences.`;
-      const generated = stripCodeFence(await callAi(provider, aiConfig.apikey, prompt, false));
-      const html = /<!doctype html|<html[\s>]/i.test(generated) ? generated : `<!doctype html>
+      const prompt = materialPrompt(item, concept, options);
+      const generated = stripCodeFence(await callAi(provider, aiConfig.apikey, prompt, false, options.model));
+      if (!generated) throw Error('AI returned empty remedial content. No material was uploaded.');
+      if (options.graphics && !/<svg[\s>]/i.test(generated)) throw Error('AI did not return the requested diagrams. Try another model or regenerate. No material was uploaded.');
+      const html = options.graphics ? graphicsDocument(`<header><h1>Remedial Course Material</h1><p><strong>Student:</strong> ${safeHtml(item.student)} (${safeHtml(item.regno)})<br><strong>Course:</strong> ${safeHtml(item.course)} (${safeHtml(item.coursecode)})<br><strong>Concept:</strong> ${safeHtml(concept)}</p></header>${generated}`, `${item.course} - ${concept}`) : /<!doctype html|<html[\s>]/i.test(generated) ? generated : `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
@@ -295,10 +327,10 @@ Include: simple explanation, prerequisites, worked examples, practical applicati
       }).promise();
       const link = s3Url(awsConfig.bucket, awsConfig.region, key);
       created.push(await Remedial.create(remedialBaseFromItem(item, "Course Material", link, {
-        title: `Remedial Material - ${concept}`,
+        title: `${options.graphics ? 'Graphics-rich Remedial Material' : 'Remedial Material'} - ${concept}`,
         topic: concept,
         description: conceptInfo.reason || `Generated using ${provider} after concept identification`,
-        provider
+        provider, ...options
       })));
     }
     res.json({ success: true, inserted: created.length, data: created });

@@ -6685,6 +6685,7 @@ app.post("/api/v2/neplms/assessments/attempts/ai-evaluate", neplmsdescriptiveass
 app.get("/api/v2/neplms/co-attainment", neplmscoattainmentctlrds.getCoAttainment);
 app.post("/api/v2/neplms/co-attainment/process", neplmscoattainmentctlrds.processCoAttainment);
 app.get("/api/v2/neplms/remedial/candidates", neplmsremedialctlrds.getCandidates);
+app.get("/api/v2/neplms/remedial/models", neplmsremedialctlrds.getGeminiModels);
 app.post("/api/v2/neplms/remedial/videos", neplmsremedialctlrds.generateVideos);
 app.post("/api/v2/neplms/remedial/material", neplmsremedialctlrds.generateMaterial);
 app.get("/api/v2/neplms/remedial", neplmsremedialctlrds.getRemedial);
