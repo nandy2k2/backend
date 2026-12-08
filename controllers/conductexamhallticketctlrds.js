@@ -199,6 +199,7 @@ exports.getHallTicket = async (req, res) => {
       requireControl: text(req.query.requireControl).toLowerCase() === "yes"
     });
     if (payload.error) return res.status(400).json({ success: false, message: payload.error });
+    if (req.query.variant === '2b') payload.institutionMaster = await require('../services/hallTicketInstitution').resolve(colid, payload);
     res.json({ success: true, data: payload });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

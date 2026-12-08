@@ -16,3 +16,19 @@ test('rejects incomplete selections, unchanged values, expired login, exclusions
  for(const config of [{invalid:true},{excluded:true},{allow:false}])assert.notEqual((await fixture(config).call('/rename',{})).code,200);
 });
 test('dropdowns come from institution-scoped examroll values, not other users or course masters',async()=>{const f=fixture(),res=await f.call('/options',{colid:99});assert.equal(res.code,200);assert.ok(f.queries.every(query=>query.colid===42));assert.equal(res.data.rows[0].coursecode,'M1');});
+test('classification updates only chosen fields across selected courses with authenticated colid and audit',async()=>{
+ const f=fixture(),courses=[{course:'Maths',coursecode:'M1'},{course:'Science',coursecode:'S1'}];
+ const res=await f.call('/classification',{...selected,colid:99,courses,fields:['papertype','coursetype','subjecttype'],value:'Lab'});
+ assert.equal(res.code,200);assert.equal(res.data.modified,650);
+ const write=JSON.parse(JSON.stringify(f.writes[0]));
+ assert.deepEqual(write.filter,{academicyear:'2026',exam:'Final',examcode:'E1',program:'Science',programcode:'P1',colid:42,$or:courses});
+ assert.deepEqual(write.update,{$set:{papertype:'Lab',coursetype:'Lab',subjecttype:'Lab'}});
+ assert.equal(f.audits[0].operation,'classification');assert.equal(f.audits[0].classificationvalue,'Lab');
+});
+test('classification rejects missing context, courses, invalid fields and invalid type and rolls back audit failures',async()=>{
+ const body={...selected,courses:[{course:'Maths',coursecode:'M1'}],fields:['papertype'],value:'Practical'};
+ for(const patch of [{academicyear:''},{courses:[]},{courses:[{course:'Maths'}]},{fields:['type']},{fields:[]},{value:'Other'}]){
+  const f=fixture();assert.equal((await f.call('/classification',{...body,...patch})).code,400);assert.equal(f.writes.length,0);
+ }
+ const f=fixture({auditFailure:true});assert.equal((await f.call('/classification',body)).code,400);assert.equal(f.writes.length,0);
+});

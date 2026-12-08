@@ -30,5 +30,24 @@ router.post('/rename',handle(async(req,res)=>{
  });}finally{await session.endSession();}
  res.json({matched:result.matchedCount,modified:result.modifiedCount,message:`${result.modifiedCount} examroll entries updated`});
 }));
+router.post('/classification',handle(async(req,res)=>{
+ const selected={};
+ for(const field of fields.slice(0,5)){
+  if(!text(req.body[field]))throw Error('Select academic year, exam and program');
+  selected[field]=text(req.body[field]);
+ }
+ const courses=req.body.courses,chosen=req.body.fields,value=req.body.value;
+ if(!Array.isArray(courses)||!courses.length||courses.some(row=>!text(row?.course)||!text(row?.coursecode)))throw Error('Select one or more courses');
+ if(!Array.isArray(chosen)||!chosen.length||chosen.some(field=>!['papertype','coursetype','subjecttype'].includes(field)))throw Error('Select valid fields to update');
+ if(!['Theory','Practical','Lab'].includes(value))throw Error('Select Theory, Practical or Lab');
+ const courseFilters=courses.map(row=>({course:text(row.course),coursecode:text(row.coursecode)}));
+ const filter={...selected,colid:req.actor.colid,$or:courseFilters},session=await mongoose.startSession();let result;
+ try{await session.withTransaction(async()=>{
+  result=await Roll.updateMany(filter,{$set:Object.fromEntries(chosen.map(field=>[field,value]))},{session,runValidators:true});
+  if(!result.matchedCount)throw Error('No matching examroll entries remain. Refresh your selections.');
+  await Audit.create([{colid:req.actor.colid,actor:req.actor.email,operation:'classification',selection:selected,courses:courseFilters,classificationfields:chosen,classificationvalue:value,matched:result.matchedCount,modified:result.modifiedCount}],{session});
+ });}finally{await session.endSession();}
+ res.json({matched:result.matchedCount,modified:result.modifiedCount,message:`${result.modifiedCount} of ${result.matchedCount} matching examroll entries updated`});
+}));
 router._test={selection};
 module.exports=router;
