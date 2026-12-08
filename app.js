@@ -6331,6 +6331,9 @@ app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervi
 app.use("/api/v2/conductexam/daba-report", require("./controllers/dabareportctlrds"));
 app.use("/api/v2/roll-list-generator", require("./controllers/rolllistctlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
+app.use("/api/v2/conductexam/supervisor-sheet-practical", require("./controllers/supervisorsheetpracticalctlrds"));
+app.use('/api/v2/conductexam/examroll-edit',require('./controllers/examrollCourseEdit'));
+app.use('/api/v2/conductexam/examination-centers',require('./controllers/examinationCenter'));
 app.use('/api/v2/conductexam/supervisor-sheet-2b', require('./controllers/supervisorsheet2bctlrds'));
 app.use("/api/v2/role-signatures", require("./controllers/rolewisesignaturectlrds"));
 app.post("/api/v2/conductexam/hallticket-blockchain-store", conductexamhallticketctlrds.storeHallTicketBlockchain);
