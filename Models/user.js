@@ -1,6 +1,7 @@
 const mongoose=require('mongoose');
 
 const userschema = new mongoose.Schema({
+    uilanguage:{type:String,enum:['en','hi','kn','bn','gu']},
     scholarshipapplicationrevision: Number,
     email: {
         type: String,

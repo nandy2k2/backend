@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const InstitutionSchema = new mongoose.Schema({
   colid: Number,
   institutionname: String,
+  university: {type:String,trim:true},
   logolink: String,
   address: String,
   presidentname: String,

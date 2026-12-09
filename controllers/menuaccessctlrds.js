@@ -25,6 +25,7 @@ exports.getMenuAccessRules = async (req, res) => {
     if(req.query.effective==='1'){
       access=await require('../services/additionalAccess').grantsForRequest(req);
       if(!access||access.colid!==Number(colid))return res.status(401).json({message:'Sign in to load effective access'});
+      if(/^sysadmin$/i.test(String(access.actor.role||'').trim()))return res.json({status:'Success',data:[],fullCatalog:true});
       const escape=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
       filter.role=new RegExp('^'+escape(access.actor.role)+'$','i');
     }
@@ -148,7 +149,7 @@ exports.getMenuAccessRoleOptions = async (req, res) => {
     }
 
     const roles = await User.distinct('role', filter);
-    res.json({ status: 'Success', data: roles.filter(Boolean).sort() });
+    res.json({ status: 'Success', data: [...new Set([...roles.filter(Boolean),'Sysadmin'])].sort() });
   } catch (err) {
     res.status(500).json({ status: 'Failed', message: err.message });
   }

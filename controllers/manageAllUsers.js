@@ -13,16 +13,17 @@ const auth=(pages,fn)=>async(req,res)=>{try{
  const a=await User.findOne({colid:Number(identity.colid),email:exact(identity.user)}).select('colid name email role').lean();
  if(!a||/^Student$/i.test(a.role))return res.sendStatus(403);
  if(Number(a.colid)!==Number(identity.colid))return res.sendStatus(403);
- if(!/^All$/i.test(a.role)){let allowed=false;for(const page of [].concat(pages))if(await Menu.exists({colid:a.colid,role:a.role,path:paths[page],access:'Allow'})||await require('../services/additionalAccess').hasPage(a,paths[page])){allowed=true;break;}if(!allowed)return res.sendStatus(403);}
+ if(!/^(All|Sysadmin)$/i.test(a.role)){let allowed=false;for(const page of [].concat(pages))if(await Menu.exists({colid:a.colid,role:a.role,path:paths[page],access:'Allow'})||await require('../services/additionalAccess').hasPage(a,paths[page])){allowed=true;break;}if(!allowed)return res.sendStatus(403);}
  res.set('Cache-Control','no-store');await fn(req,res,a);
 }catch(e){res.status(e.code===11000?409:400).json({message:e.code===11000?'This role already exists':e.message});}};
 const selected=value=>{if(!Array.isArray(value)||!value.length||value.length>1000||value.some(id=>!mongoose.isValidObjectId(id)))throw Error('Select valid records');return [...new Set(value)];};
 const roleName=value=>{const role=text(value);if(!role||role.length>100||/^Student$/i.test(role))throw Error('Select a non-student role');return role;};
 async function roles(colid){
  if(!await Role.exists({colid})){
-  const names=[...new Set(['Admin','Faculty','HOD','REGISTRAR','ACCOUNTS','MANAGEMENT','HOI',...await User.distinct('role',{colid}),...await Menu.distinct('role',{colid})].filter(name=>text(name)&&!/^Student$/i.test(name)))];
+  const names=[...new Set(['Sysadmin','Admin','Faculty','HOD','REGISTRAR','ACCOUNTS','MANAGEMENT','HOI',...await User.distinct('role',{colid}),...await Menu.distinct('role',{colid})].filter(name=>text(name)&&!/^Student$/i.test(name)))];
   await Role.bulkWrite(names.map(name=>({updateOne:{filter:{colid,name},update:{$setOnInsert:{colid,name,description:''}},upsert:true}})));
  }
+ if(!await Role.exists({colid,name:/^Sysadmin$/i}))await Role.bulkWrite([{updateOne:{filter:{colid,name:'Sysadmin'},update:{$setOnInsert:{colid,name:'Sysadmin',description:'Full menu access by default'}},upsert:true}}]);
  return Role.find({colid}).sort({name:1}).lean();
 }
 router.get('/roles',auth(['manage','roles','users','users2','menu2'],async(req,res,a)=>res.json(await roles(a.colid))));
@@ -138,10 +139,12 @@ async function roleAccess(colid,role){
 }
 router.get('/user-access',auth('access',async(req,res,a)=>{
  const user=await targetUser(a,req.query),role=user.role;
+ if(/^sysadmin$/i.test(role))return res.json({rules:[],fullCatalog:true,denied:[],unrestricted:true});
  const [rules,override]=await Promise.all([roleAccess(a.colid,role),Exclusion.findOne({colid:a.colid,userid:user._id,role}).lean()]);res.json({rules,fullCatalog:/^(all|admin)$/i.test(role),denied:override?.denied||[]});
 }));
 router.post('/user-access',auth('access',async(req,res,a)=>{
  const user=await targetUser(a,req.body),denied=req.body.denied;
+ if(/^sysadmin$/i.test(user.role))throw Error('Sysadmin has full menu access and cannot be restricted');
  if(!Array.isArray(denied)||denied.some(p=>typeof p!=='string'))throw Error('Select valid pages');
  const allowed=(await roleAccess(a.colid,user.role)).map(row=>row.path);
  if(denied.some(p=>!/^\/(?!\/)[\w\-/]*$/.test(p)||(!/^(all|admin)$/i.test(user.role)&&!allowed.includes(p))))throw Error('Only pages assigned to this role can be restricted');

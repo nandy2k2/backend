@@ -7,7 +7,8 @@ async function grantsForRequest(req){
   if(!colid||!identity.user)return null;
   const actor=await require('../Models/user').findOne({colid,email:identity.user}).select('role email').lean();
   if(!actor)return null;
-  return {actor,colid,rows:await active(actor,colid)};
+  actor.colid=colid;
+  return {actor,colid,rows:/^sysadmin$/i.test(String(actor.role||'').trim())?[]:await active(actor,colid)};
 }
 async function active(actor,colid){
   const Model=mongoose.models.temporaryaccessrequest;
@@ -16,6 +17,9 @@ async function active(actor,colid){
   return Model.find({colid,ownerid:String(actor._id),status:'Approved',start:{$lte:day},$or:[{permanent:true},{permanent:{$ne:true},end:{$gte:day}}]}).select('group pages').lean();
 }
 async function hasPage(actor,path){
+  if(/^sysadmin$/i.test(String(actor?.role||'').trim())&&actor._id&&actor.colid){
+    return !!await require('../Models/user').exists({_id:actor._id,colid:actor.colid,role:/^Sysadmin$/i});
+  }
   const paths=Array.isArray(path)?path:[path];
   const rows=await active(actor,actor.colid);
   return rows.some(row=>row.pages.some(page=>paths.includes(page.path)));
