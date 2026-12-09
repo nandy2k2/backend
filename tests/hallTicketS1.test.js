@@ -1,0 +1,12 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const controller=require('../controllers/conductexamhallticketctlrds'),Roll=require('../Models/conductexamrollds'),Institution=require('../Models/insdetails'),User=require('../Models/user'),Exam=require('../Models/conductexamds'),master=require('../services/hallTicketInstitution');
+const chain=value=>({select(){return this;},sort(){return this;},lean:async()=>value});
+function fixture(t,rows){const lookup=t.mock.method(Roll,'find',()=>chain(rows));t.mock.method(Institution,'findOne',()=>chain({institutionname:'College',university:'University'}));t.mock.method(User,'findOne',()=>chain({name:'Student',regno:'R1',institution:'COL'}));const school=t.mock.method(master,'resolve',async()=>({institution:'School'}));const exam=t.mock.method(Exam,'findOne',()=>chain({examname:'Final',type:'Regular'}));return {lookup,school,exam};}
+const row={regno:'R1',academicyear:'2026',examcode:'E1',exam:'Final',program:'MBA',programcode:'MBA',semester:'1'};
+async function call(variant){let data,code=200;await controller.getHallTicket({query:{colid:42,academicyear:'2026',examcode:'E1',regno:'R1',variant}},{json(value){data=value;},status(value){code=value;return this;}});return {data,code};}
+test('S1 adds scoped institution and exam metadata while retaining existing eligibility query',async t=>{
+ const f=fixture(t,[row]),res=await call('s1');assert.equal(res.code,200);assert.equal(res.data.data.examMaster.type,'Regular');assert.equal(res.data.data.institutionMaster.institution,'School');assert.equal(f.school.mock.calls[0].arguments[0],42);assert.equal(f.school.mock.calls[0].arguments[2],true);
+ assert.deepEqual(f.exam.mock.calls[0].arguments[0],{colid:42,academicyear:'2026',examcode:'E1'});const query=f.lookup.mock.calls[0].arguments[0];assert.equal(query.regno,'R1');assert.equal(query.colid,42);assert.ok(query.fees.$in.includes('Yes'));assert.ok(query.atkt.$in.includes('Yes'));assert.ok(query.disciplinary.$in.includes('Yes'));
+});
+test('S1 cannot print a student without eligible examroll entries',async t=>{const f=fixture(t,[]),res=await call('s1');assert.equal(res.code,400);assert.equal(f.school.mock.calls.length,0);assert.equal(f.exam.mock.calls.length,0);});
+test('2b keeps its existing payload and does not request S1-only exam metadata',async t=>{const f=fixture(t,[row]),res=await call('2b');assert.equal(res.code,200);assert.equal(res.data.data.examMaster,undefined);assert.equal(f.exam.mock.calls.length,0);assert.equal(f.school.mock.calls[0].arguments.length,2);});

@@ -1016,6 +1016,7 @@ app.get('/api/v2/authenticator/admin-global-email', authenticatorController.admi
 app.post('/api/v2/authenticator/admin-global-email', authenticatorController.adminGlobalEmailUpdate);
 app.get('/api/v2/student-data-upload', studentDataUploadController.getStudents);
 app.use('/api/v2/student-data-upload-format-1', require('./controllers/studentuploadformat1ctlrds'));
+app.use('/api/v2/student-data-upload-3', require('./controllers/studentupload3'));
 app.post('/api/v2/student-data-upload', studentDataUploadController.createStudent);
 app.post('/api/v2/student-data-upload-update', studentDataUploadController.updateStudent);
 app.post('/api/v2/student-data-upload-delete', studentDataUploadController.deleteStudent);

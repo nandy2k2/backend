@@ -196,6 +196,8 @@ const userschema = new mongoose.Schema({
     mothername: {
         type: String
     },
+    fathermobile: { type: String },
+    mothermobile: { type: String },
     dob: {
         type: String
     },

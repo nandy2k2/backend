@@ -200,6 +200,13 @@ exports.getHallTicket = async (req, res) => {
     });
     if (payload.error) return res.status(400).json({ success: false, message: payload.error });
     if (req.query.variant === '2b') payload.institutionMaster = await require('../services/hallTicketInstitution').resolve(colid, payload);
+    if(req.query.variant==='s1'){
+      const [institutionMaster,examMaster]=await Promise.all([
+        require('../services/hallTicketInstitution').resolve(colid,payload,true),
+        ExamMaster.findOne({colid,academicyear:payload.exam.academicyear,examcode:payload.exam.examcode}).select('examname type semester').lean()
+      ]);
+      payload.institutionMaster=institutionMaster;payload.examMaster=examMaster;
+    }
     res.json({ success: true, data: payload });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
