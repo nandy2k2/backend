@@ -251,7 +251,8 @@ exports.getAllInstitutionTickets = async (req, res) => {
       filter.$or = [{ ticketno: regex }, { title: regex }, { details: regex }, { raisedby: regex }, { raisedbyemail: regex }, { assignedtoemail: regex }, { category: regex }];
     }
     const rows = await CentralTicket.find(filter).sort({ createdAt: -1 }).limit(2000).lean();
-    res.json({ success: true, data: await enrichInstitution(await attachLatestAiResponses(rows)) });
+    const enriched=await enrichInstitution(await attachLatestAiResponses(rows));
+    res.json({success:true,data:String(req.query.includeUserDetails)==='1'?await require('../services/centralTicketUsers').attachTicketUsers(enriched):enriched});
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

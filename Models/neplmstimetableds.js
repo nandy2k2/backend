@@ -4,6 +4,7 @@ const nepLmsTimetableSchema = new mongoose.Schema(
   {
     academicyear: { type: String, trim: true },
     regulation: { type: String, trim: true },
+    coursemapid: {type: mongoose.Schema.Types.ObjectId},
     program: { type: String, trim: true },
     programcode: { type: String, trim: true },
     faculty: { type: String, trim: true },

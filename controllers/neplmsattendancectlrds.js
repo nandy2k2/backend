@@ -550,13 +550,15 @@ exports.getClassGroupStudentsForAttendance = async (req, res) => {
 exports.saveAttendance = async (req, res) => {
   try {
     const colid = number(req.body.colid);
-    const classInfo = req.body.classInfo || {};
+    let classInfo = req.body.classInfo || {};
     const students = Array.isArray(req.body.students) ? req.body.students : [];
     const attendanceType = text(req.body.type) || "Regular";
     const comments = text(req.body.comments);
     if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
     if (!classInfo._id && !classInfo.classid) return res.status(400).json({ success: false, message: "Class is required" });
     if (!students.length) return res.status(400).json({ success: false, message: "Select at least one student" });
+
+    if(attendanceType==='Enrollment')classInfo=await require('../services/enrollmentCourseMapping').enrollmentClass(colid,classInfo);
 
     const classid = classInfo._id || classInfo.classid;
     const localclassdate = classLocalDate(classInfo);
@@ -576,10 +578,10 @@ exports.saveAttendance = async (req, res) => {
         studentphone: text(item.studentphone || item.phone),
         regno: text(item.regno),
         rollno: text(item.rollno),
-        program: text(classInfo.program),
-        programcode: text(classInfo.programcode || item.programcode),
+        program: text(attendanceType==='Enrollment'?(item.program||classInfo.program):classInfo.program),
+        programcode: text(attendanceType==='Enrollment'?(item.programcode||classInfo.programcode):(classInfo.programcode||item.programcode)),
         academicyear: text(classInfo.academicyear),
-        semester: text(classInfo.semester || item.semester),
+        semester: text(attendanceType==='Enrollment'?(item.semester||classInfo.semester):(classInfo.semester||item.semester)),
         section: text(classInfo.section || item.section),
         classgroup: text(classInfo.classgroup || item.groupname),
         enrollmentgroup: text(classInfo.enrollmentgroup || item.enrollmentgroup),
@@ -647,7 +649,7 @@ exports.saveAttendance = async (req, res) => {
 
     res.json({ success: true, saved: saved.length, data: saved, auditEmail });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status||500).json({ success: false, message: error.message });
   }
 };
 
@@ -884,7 +886,8 @@ exports.submitStudentOtps = async (req, res) => {
 exports.createEnrollmentAttendanceOtp = async (req, res) => {
   try {
     const colid = number(req.body.colid);
-    const classInfo = req.body.classInfo || {};
+    let classInfo = req.body.classInfo || {};
+    if(colid!==undefined)classInfo=await require('../services/enrollmentCourseMapping').enrollmentClass(colid,classInfo);
     const attendanceType = text(req.body.type) || "Enrollment";
     const classid = classInfo._id || classInfo.classid;
     const enrollmentgroupid = classInfo.enrollmentgroupid || classInfo.groupid;
@@ -925,6 +928,8 @@ exports.createEnrollmentAttendanceOtp = async (req, res) => {
       facultyemail: text(classInfo.facultyemail),
       enrollmentgroup: text(classInfo.enrollmentgroup || classInfo.groupname),
       enrollmentgroupid,
+      course:text(classInfo.course),
+      coursecode:text(classInfo.coursecode),
       timezone,
       localclassdate,
       localclasstime,
@@ -943,7 +948,7 @@ exports.createEnrollmentAttendanceOtp = async (req, res) => {
     });
     res.json({ success: true, data, otps: [otp], requiredotpcount: 1, validfrom, validtill });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status||500).json({ success: false, message: error.message });
   }
 };
 
@@ -997,7 +1002,7 @@ exports.submitStudentEnrollmentOtp = async (req, res) => {
     if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
     if (!sessionid) return res.status(400).json({ success: false, message: "OTP session is required" });
     if (!/^\d{6}$/.test(otp)) return res.status(400).json({ success: false, message: "Enter one valid 6 digit OTP" });
-    const session = await NepLmsAttendanceOtp.findOne({ _id: sessionid, colid, status: "Active", type: "Enrollment" }).lean();
+    let session = await NepLmsAttendanceOtp.findOne({ _id: sessionid, colid, status: "Active", type: "Enrollment" }).lean();
     if (!session) return res.status(404).json({ success: false, message: "Active enrollment OTP session not found" });
     const now = new Date();
     if (session.validfrom && now < new Date(session.validfrom)) return res.status(400).json({ success: false, message: `OTP is valid only from ${formatValidity(new Date(session.validfrom))}.` });
@@ -1022,6 +1027,7 @@ exports.submitStudentEnrollmentOtp = async (req, res) => {
       ]
     }).lean();
     if (!membership) return res.status(400).json({ success: false, message: "This OTP session is not assigned to the student enrollment group" });
+    if(!session.coursecode){const mapped=await require('../services/enrollmentCourseMapping').enrollmentClass(colid,{_id:session.classid});session={...session,course:mapped.course,coursecode:mapped.coursecode};}
     const classInfo = {
       _id: session.classid,
       academicyear: session.academicyear || membership.academicyear,
@@ -1033,6 +1039,8 @@ exports.submitStudentEnrollmentOtp = async (req, res) => {
       major: membership.major,
       faculty: session.faculty,
       facultyemail: session.facultyemail,
+      course:session.course||'',
+      coursecode:session.coursecode||'',
       enrollmentgroup: session.enrollmentgroup || membership.groupname,
       enrollmentgroupid: session.enrollmentgroupid,
       timezone: session.timezone,
@@ -1058,7 +1066,7 @@ exports.submitStudentEnrollmentOtp = async (req, res) => {
     await completeAttendanceTask({ colid, classid: session.classid, completedBy: email || regno });
     res.json({ success: true, message: "Enrollment attendance marked present", data });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status||500).json({ success: false, message: error.message });
   }
 };
 

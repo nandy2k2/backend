@@ -129,6 +129,7 @@ const timetablePayload = (body = {}) => {
     classgroup: text(body.classgroup),
     enrollmentgroup: text(body.enrollmentgroup),
     enrollmentgroupid: body.enrollmentgroupid || undefined,
+    coursemapid: body.coursemapid || undefined,
     specialization: text(body.specialization),
     timezone,
     localclassdate,
@@ -1072,12 +1073,13 @@ exports.bulkCreateTimetable = async (req, res) => {
     let saved = 0;
     for (let index = 0; index < items.length; index += 1) {
       const rowNumber = items[index].rowNumber || index + 2;
-      const payload = timetablePayload({ ...items[index], colid, user: req.body.user || items[index].user });
+      let payload = timetablePayload({ ...items[index], colid, user: req.body.user || items[index].user });
       if ((!payload.coursecode && !payload.enrollmentgroupid) || !payload.classdate || !payload.classtime) {
         errors.push({ rowNumber, message: "Course code or enrollment group, class date and class time are required" });
         continue;
       }
       try {
+        payload=await require('../services/enrollmentCourseMapping').mapEnrollmentCourse(payload);
         await NepLmsTimetable.create(payload);
         saved += 1;
       } catch (error) {
@@ -1092,14 +1094,15 @@ exports.bulkCreateTimetable = async (req, res) => {
 
 exports.createTimetable = async (req, res) => {
   try {
-    const payload = timetablePayload(req.body);
+    let payload = timetablePayload(req.body);
     if (!payload.colid || (!payload.coursecode && !payload.enrollmentgroupid) || !payload.classdate || !payload.classtime) {
       return res.status(400).json({ success: false, message: "Course or enrollment group, class date and class time are required" });
     }
+    payload=await require('../services/enrollmentCourseMapping').mapEnrollmentCourse(payload);
     const data = await NepLmsTimetable.create(payload);
     res.json({ success: true, data });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status||500).json({ success: false, message: error.message });
   }
 };
 

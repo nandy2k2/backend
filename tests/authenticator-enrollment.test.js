@@ -32,3 +32,12 @@ test('setup is bound to login identity and concurrent secret creation reuses the
   const denied = response(); await auth.setup({ body: { email: user.email, colid: 42 }, get: () => 'Bearer token' }, denied);
   assert.equal(denied.statusCode, 403); assert.equal(denied.data.secret, undefined);
 });
+test('linked institution authenticator setup uses the parent account while validating target scope',async t=>{
+ const Linked=require('../Models/linkedinstitutionds');
+ t.mock.method(jwt,'verify',()=>({user:user.email,colid:99,parentcolid:42,linkedInstitutionId:'507f1f77bcf86cd799439011'}));
+ t.mock.method(Linked,'exists',async()=>true);
+ const lookup=t.mock.method(User,'findOne',async()=>({...user}));
+ const res=response();await auth.setup({body:{email:user.email,colid:99},get:()=> 'Bearer linked'},res);
+ assert.equal(res.statusCode,200);assert.equal(res.data.secret,secret);assert.equal(lookup.mock.calls[0].arguments[0].colid,42);
+ const denied=response();await auth.setup({body:{email:user.email,colid:77},get:()=> 'Bearer linked'},denied);assert.equal(denied.statusCode,403);assert.equal(denied.data.secret,undefined);
+});

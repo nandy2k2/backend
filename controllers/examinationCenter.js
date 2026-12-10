@@ -6,7 +6,7 @@ router.use(async(req,res,next)=>{try{
  const identity=jwt.verify(String(req.get('authorization')||'').replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);if(!identity.user||!Number(identity.colid))throw Error('Invalid login');
  const actor=await User.findOne({colid:Number(identity.colid),email:identity.user,role:{$not:/^Student$/i}}).select('colid email role name').lean();if(!actor)return res.status(403).json({message:'Staff login required'});
  const path=req.path==='/choices'?(req.query?.page||'/conduct-exam-hall-ticket-2b'):'/conduct-exam-examination-center-master';
- if(!['/conduct-exam-hall-ticket-2b','/conduct-exam-daba-report-new-2','/conduct-exam-examination-center-master'].includes(path))return res.status(400).json({message:'Invalid examination center page'});
+ if(!['/conduct-exam-hall-ticket-2b','/conduct-exam-daba-report-new-2','/conduct-exam-daba-report-new-2a','/conduct-exam-examination-center-master'].includes(path))return res.status(400).json({message:'Invalid examination center page'});
  const excluded=await require('../Models/userPageExclusion').exists({colid:actor.colid,userid:actor._id,role:actor.role,denied:path});
  if(excluded||!/^All$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,path))return res.status(403).json({message:'Examination center access required'});
  req.actor=actor;next();

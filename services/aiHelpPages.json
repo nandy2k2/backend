@@ -1,0 +1,3082 @@
+[
+  {
+    "group": "Fee Refund",
+    "title": "Refund book mapping",
+    "path": "/fee-refund-books"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund approval workflow",
+    "path": "/fee-refund-workflow"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund requests",
+    "path": "/fee-refund-requests"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund approvals",
+    "path": "/fee-refund-approvals"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund payments",
+    "path": "/fee-refund-payments"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund report",
+    "path": "/fee-refund-report"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund payment receipts",
+    "path": "/fee-refund-receipts"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund cancellation",
+    "path": "/fee-refund-cancellation"
+  },
+  {
+    "group": "Fee Refund",
+    "title": "Refund cancellation report",
+    "path": "/fee-refund-cancellation-report"
+  },
+  {
+    "group": "Dashboard",
+    "title": "CRM 2 Admin Dashboard",
+    "path": "/crm2-admin-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Purchase 2 Manager Dashboard",
+    "path": "/purchase2-manager-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Counsellor dashboard",
+    "path": "/counsellor-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Telecaller dashboard",
+    "path": "/telecaller-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Purchase 2 dashboard",
+    "path": "/purchase2-dashboard"
+  },
+  {
+    "group": "Quick setup wizard",
+    "title": "Internal Questionwise Wizard",
+    "path": "/internal-questionwise-wizard"
+  },
+  {
+    "group": "Quick setup wizard",
+    "title": "Internal marks entry wizard",
+    "path": "/internal-marks-entry-wizard"
+  },
+  {
+    "group": "Quick setup wizard",
+    "title": "CRM 2 Setup Wizard",
+    "path": "/crm2-setup-wizard"
+  },
+  {
+    "group": "Course design",
+    "title": "Workload design",
+    "path": "/workload-design"
+  },
+  {
+    "group": "Course design",
+    "title": "Approval workflow",
+    "path": "/course-design-workflow"
+  },
+  {
+    "group": "Course design",
+    "title": "Course design",
+    "path": "/course-design"
+  },
+  {
+    "group": "Course design",
+    "title": "Review course designs",
+    "path": "/course-design-approvals"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Faculty wizard",
+    "path": "/facultyacademicwizard"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Master institution list",
+    "path": "/academic-master-institutions"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Master faculty list",
+    "path": "/academic-master-faculties"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Designation master",
+    "path": "/academic-designations"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Department faculty",
+    "path": "/academic-master-departments"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Semester Master",
+    "path": "/semester-master"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Program Management",
+    "path": "/programmanagement"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "My Program students",
+    "path": "/my-program-students"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Regulation",
+    "path": "/regulationmaster"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Regulation Group",
+    "path": "/regulationsubjects"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Regulation Seat Matrix",
+    "path": "/regulationseats"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Regulation Course Map",
+    "path": "/regulationcoursemap"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Combined Course Assessment",
+    "path": "/combined-course-assessment"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Regulation Report",
+    "path": "/regulationreport"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Grouped Regulation Report",
+    "path": "/regulationgroupedreport"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Configuration Doctor",
+    "path": "/configurationdoctor"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Specialization",
+    "path": "/specialization"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Course Assessment",
+    "path": "/courseassessment"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Assessment component",
+    "path": "/assessmentcomponent"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Programwise assessment components",
+    "path": "/programwise-assessment-components"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Templates",
+    "path": "/academic-templates"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Passmarks configuration",
+    "path": "/passmarksconfiguration"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Syllabus Ayurveda",
+    "path": "/syllabus-ayurveda"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Syllabus",
+    "path": "/syllabus"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "My Syllabus",
+    "path": "/mysyllabus"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "CO list",
+    "path": "/colist"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "PO",
+    "path": "/program-outcomes"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "My CO",
+    "path": "/myco"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Grade configuration",
+    "path": "/gradeconfiguration"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Relative grading configuration",
+    "path": "/relativegradingconfiguration"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Z score configuration",
+    "path": "/zscoreconfiguration"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Admission configuration",
+    "path": "/academicsubjects"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Academic Calendar",
+    "path": "/academiccalendar"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Academic Calendar AI",
+    "path": "/academiccalendar-ai"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Accreditation Status",
+    "path": "/accreditationstatus"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Grace marks policy",
+    "path": "/gracemarkspolicy"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "ATKT rule",
+    "path": "/atktrules"
+  },
+  {
+    "group": "Academic Configuration",
+    "title": "Programwise marksheet configuration",
+    "path": "/programwise-marksheet-configuration"
+  },
+  {
+    "group": "Admission Scholarship",
+    "title": "Scholarship master",
+    "path": "/admission-scholarship-master"
+  },
+  {
+    "group": "Admission Scholarship",
+    "title": "Apply scholarship",
+    "path": "/admission-scholarship-apply"
+  },
+  {
+    "group": "Admission Scholarship",
+    "title": "Ad-hoc scholarship",
+    "path": "/admission-scholarship-adhoc"
+  },
+  {
+    "group": "Admission Scholarship",
+    "title": "Academic year wise scholarship report",
+    "path": "/admission-scholarship-adhoc-report"
+  },
+  {
+    "group": "Admission Scholarship",
+    "title": "Integrated scholarship report",
+    "path": "/admission-scholarship-integrated-report"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead input history",
+    "path": "/crm2-lead-input-history"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Transfer lead workflow",
+    "path": "/crm2-transfer-lead-workflow"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Transfer lead requests and approvals",
+    "path": "/crm2-transfer-lead-approvals"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Email lead intake",
+    "path": "/crm2-email-lead-intake"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Email lead intake 2",
+    "path": "/crm2-email-lead-intake-2"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Source master",
+    "path": "/crm2-source-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "UTM source master",
+    "path": "/crm2-utmsource-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead form",
+    "path": "/crm2-lead-form"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Campus Visit form",
+    "path": "/crm2-campus-visit-form"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Campus walkin leads",
+    "path": "/crm2-campus-walkin-leads"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Performance report",
+    "path": "/crm2-performance-report"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Programwise seat capacity",
+    "path": "/crm2-seat-capacity"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Pipeline master",
+    "path": "/crm2-pipeline-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Type master",
+    "path": "/crm2-type-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Category master",
+    "path": "/crm2-category-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead rating master",
+    "path": "/crm2-leadrating-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead Group Master",
+    "path": "/crm2-leadgroup-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Case master",
+    "path": "/crm2-case-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Distribution type master",
+    "path": "/crm2-distributiontype-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Medium of Instruction master",
+    "path": "/crm2-mediumofinstruction-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Quota master",
+    "path": "/crm2-quota-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Document master",
+    "path": "/crm2-document-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Admission office master",
+    "path": "/crm2-admissionoffice-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Interaction mode master",
+    "path": "/crm2-interactionmode-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Agent master",
+    "path": "/crm2-agent-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Publisher master",
+    "path": "/crm2-publisher-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Agent payment configuration",
+    "path": "/crm2-agent-payment-configuration"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Publisher payment configuration",
+    "path": "/crm2-publisher-payment-configuration"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Agent payment",
+    "path": "/crm2-agent-payment"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Publisher payment",
+    "path": "/crm2-publisher-payment"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead master",
+    "path": "/crm2-leads"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Update interaction",
+    "path": "/crm2-update-interaction"
+  },
+  {
+    "group": "CRM 2",
+    "title": "My leads",
+    "path": "/crm2-my-leads"
+  },
+  {
+    "group": "CRM 2",
+    "title": "My Follow up",
+    "path": "/crm2-my-followup"
+  },
+  {
+    "group": "CRM 2",
+    "title": "CRM Admin followup",
+    "path": "/crm2-admin-followup"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead tasks",
+    "path": "/crm2-lead-tasks"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead notes",
+    "path": "/crm2-lead-notes"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Program form mapping",
+    "path": "/crm2-program-form-mapping"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Address master",
+    "path": "/crm2-address-master"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Programwise lead search",
+    "path": "/crm2-programwise-lead-search"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Agent lead add",
+    "path": "/crm2-agent-lead-add"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Merge leads",
+    "path": "/crm2-merge-leads"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Merge lead wizard",
+    "path": "/crm2-merge-lead-wizard"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Merge lead approval workflow",
+    "path": "/crm2-merge-approval-workflow"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Approve merge lead",
+    "path": "/crm2-approve-merge-lead"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Confirm admission",
+    "path": "/crm2-confirm-admission"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Counselor program mapping",
+    "path": "/crm2-counselor-program-mapping"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead program assignment",
+    "path": "/crm2-lead-program-assignment"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Interactions",
+    "path": "/crm2-interactions"
+  },
+  {
+    "group": "CRM 2",
+    "title": "Lead report",
+    "path": "/crm2-lead-report"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Campus Queue Management",
+    "path": "/crm2-campus-queue-management"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Queue counter master",
+    "path": "/crm2-queue-counter-master"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Select queue counter",
+    "path": "/crm2-select-queue-counter"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Queue counter admin",
+    "path": "/crm2-queue-counter-admin"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Campus queue",
+    "path": "/crm2-campus-queue"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Queue counsellor",
+    "path": "/crm2-queue-counsellor"
+  },
+  {
+    "group": "CRM 2 Campus Queue",
+    "title": "Campus queue display",
+    "path": "/crm2-campus-queue-display"
+  },
+  {
+    "group": "CRM 2 Lead Query Management",
+    "title": "Lead messages",
+    "path": "/crm2-lead-messages"
+  },
+  {
+    "group": "CRM 2 Lead Query Management",
+    "title": "Lead query report",
+    "path": "/crm2-lead-query-report"
+  },
+  {
+    "group": "CRM 2 Campaign",
+    "title": "Campaign wizard",
+    "path": "/crm2-campaign-wizard"
+  },
+  {
+    "group": "CRM 2 Campaign",
+    "title": "Lead categorywise campaign",
+    "path": "/crm2-lead-categorywise-campaign"
+  },
+  {
+    "group": "CRM 2 Campaign",
+    "title": "My campaigns",
+    "path": "/crm2-my-campaigns"
+  },
+  {
+    "group": "CRM 2 Campaign",
+    "title": "Campaign report",
+    "path": "/crm2-campaign-report"
+  },
+  {
+    "group": "CRM",
+    "title": "Publisher leads",
+    "path": "/crm2-publisher-leads"
+  },
+  {
+    "group": "Admission",
+    "title": "Admit from CRM",
+    "path": "/admit-from-crm"
+  },
+  {
+    "group": "Admission",
+    "title": "Dynamic admission form",
+    "path": "/dynamic-admission-form"
+  },
+  {
+    "group": "Admission",
+    "title": "Inbound API",
+    "path": "/admission-inbound-api"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission AI agents",
+    "path": "/admission-ai-agents"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission AI agent logs",
+    "path": "/admission-ai-agent-logs"
+  },
+  {
+    "group": "Admission",
+    "title": "Address configuration",
+    "path": "/admission-address-configuration"
+  },
+  {
+    "group": "Admission",
+    "title": "Board configuration",
+    "path": "/admission-board-configuration"
+  },
+  {
+    "group": "Admission",
+    "title": "Validation criteria",
+    "path": "/admission-validation-criteria"
+  },
+  {
+    "group": "Admission",
+    "title": "Form documents",
+    "path": "/admission-form-documents"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission applications",
+    "path": "/dynamic-admission-applications"
+  },
+  {
+    "group": "Admission",
+    "title": "Application management",
+    "path": "/admission-application-management"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission to User mapping",
+    "path": "/admission-user-mapping"
+  },
+  {
+    "group": "Admission",
+    "title": "Application management 2",
+    "path": "/admission-application-management-2"
+  },
+  {
+    "group": "Admission",
+    "title": "Application full grid",
+    "path": "/admission-application-full"
+  },
+  {
+    "group": "Admission",
+    "title": "Application comments",
+    "path": "/admission-application-comments"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission datewise summary",
+    "path": "/admission-datewise-summary"
+  },
+  {
+    "group": "Admission",
+    "title": "Dynamic admission report",
+    "path": "/admission-dynamic-report"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission Payments",
+    "path": "/admission-payments"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission fee receipt",
+    "path": "/admission-fee-receipt"
+  },
+  {
+    "group": "Admission",
+    "title": "Subject wise admission",
+    "path": "/subject-wise-admission"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission sort",
+    "path": "/dynamic-admission-sort"
+  },
+  {
+    "group": "Admission",
+    "title": "Admission bulk upload",
+    "path": "/dynamic-admission-bulk-upload"
+  },
+  {
+    "group": "Admission",
+    "title": "Program eligibility",
+    "path": "/program-eligibility"
+  },
+  {
+    "group": "Admission",
+    "title": "Admit application to user",
+    "path": "/dynamic-admission-to-user"
+  },
+  {
+    "group": "Admission",
+    "title": "Generate Provisional Admission letter",
+    "path": "/provisional-admission-letter"
+  },
+  {
+    "group": "Admission",
+    "title": "Generate Offer Letter",
+    "path": "/offer-letter"
+  },
+  {
+    "group": "Workload",
+    "title": "Designation workload hours",
+    "path": "/designation-workload-hours"
+  },
+  {
+    "group": "Workload",
+    "title": "Workload Assignment Semester Master",
+    "path": "/workload-assignment-semester-master"
+  },
+  {
+    "group": "Workload",
+    "title": "Workload assignment",
+    "path": "/workloadassignment"
+  },
+  {
+    "group": "Workload",
+    "title": "Visual workload assignment",
+    "path": "/visual-workload-assignment"
+  },
+  {
+    "group": "Workload",
+    "title": "Workload doctor",
+    "path": "/workload-doctor"
+  },
+  {
+    "group": "Workload",
+    "title": "Faculty qualification",
+    "path": "/facultyqualification"
+  },
+  {
+    "group": "Workload",
+    "title": "Faculty qualification admin",
+    "path": "/facultyqualificationadmin"
+  },
+  {
+    "group": "Workload",
+    "title": "Auto workload",
+    "path": "/autoworkload"
+  },
+  {
+    "group": "Workload",
+    "title": "Module allocation",
+    "path": "/moduleallocation"
+  },
+  {
+    "group": "Workload",
+    "title": "Module allocation report",
+    "path": "/moduleallocationreport"
+  },
+  {
+    "group": "Workload",
+    "title": "Module planner",
+    "path": "/moduleplanner"
+  },
+  {
+    "group": "Workload",
+    "title": "Dynamic workload report",
+    "path": "/workloaddynamicreport"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "My assigned courses",
+    "path": "/neplmsassignedcourses"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Course workspace",
+    "path": "/neplmscourseworkspace"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Assessment question paper",
+    "path": "/assessment-question-paper"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Internal marks entry questionwise",
+    "path": "/internal-marks-entry-questionwise"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Aggregate Internal marks",
+    "path": "/aggregate-internal-marks"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Internal marks entry",
+    "path": "/internal-marks-entry"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Internal marks entry elective",
+    "path": "/internal-marks-entry-elective"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Internal marks entry elective admin",
+    "path": "/internal-marks-entry-elective-admin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Internal marks entry admin",
+    "path": "/internal-marks-entry-admin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "My marks",
+    "path": "/my-marks"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "AI Coding platform",
+    "path": "/neplms-ai-coding-platform"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Course material preview",
+    "path": "/neplmscoursematerialpreview"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Course group workspace",
+    "path": "/neplmscoursegroupworkspace"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Faculty logbook",
+    "path": "/neplmsfacultylogbook"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Mind maps",
+    "path": "/neplmsmindmaps"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Admin mind maps",
+    "path": "/neplmsmindmapsadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Admin lesson and material",
+    "path": "/neplmsadminresources"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "My Course Content",
+    "path": "/neplmsmycoursecontent"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Lesson plan 2",
+    "path": "/neplmslessonplan2"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Lesson plans 2 report",
+    "path": "/neplmslessonplan2report"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Learner progress",
+    "path": "/neplmslearnerprogress"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Quiz score analytics",
+    "path": "/neplmsquizanalytics"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Live quiz",
+    "path": "/neplmslivequiz"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Pre reading material",
+    "path": "/neplmsprereading"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Admin pre reading",
+    "path": "/neplmsprereadingadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Class groups",
+    "path": "/neplmsclassgroups"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Class group admin",
+    "path": "/neplmsclassgroupsadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Elective enrollment",
+    "path": "/neplmselectiveenrollment"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Elective approval",
+    "path": "/neplmselectiveapproval"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Elective application report",
+    "path": "/neplmselectiveapplicationreport"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Elective report",
+    "path": "/neplmselectivereport"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Assessment",
+    "path": "/neplmsassessment"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Remedial",
+    "path": "/neplmsremedial"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "AI course generation",
+    "path": "/neplmsaicoursegeneration"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Create ppt",
+    "path": "/neplmscreateppt"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Timetable manager",
+    "path": "/neplmstimetablemanager"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Timetable Manager 2",
+    "path": "/neplmstimetablemanager2"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Sectionwise timetable",
+    "path": "/neplmssectionwisetimetable"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Classgroupwise Timetable",
+    "path": "/neplmsclassgroupwisetimetable"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Lecture progress report",
+    "path": "/neplmslectureprogressreport"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "LMS doctor",
+    "path": "/neplmslmsdoctor"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "LMS Progress report",
+    "path": "/lms-progress-report"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Timetable creator",
+    "path": "/neplmstimetablecreator"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Filtered timetable creator",
+    "path": "/neplmstimetablecreatorfiltered"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Timetable room creator",
+    "path": "/neplmstimetableroomcreator"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Period configuration",
+    "path": "/periodconfiguration"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Faculty availability",
+    "path": "/facultyavailability"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Employee availability",
+    "path": "/facultyavailabilityadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Master timetable report",
+    "path": "/neplmsmastertimetable"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "My Classes",
+    "path": "/neplmsmyclasses"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Proxy faculty",
+    "path": "/neplmsproxyfaculty"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Attendance",
+    "path": "/neplmsattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Audit email configuration",
+    "path": "/neplmsauditemailconfiguration"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Sectionwise Attendance Semester Master",
+    "path": "/sectionwise-attendance-semester-master"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Sectionwise Attendance",
+    "path": "/neplmssectionwiseattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Proxy attendance",
+    "path": "/neplmsproxyattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Group attendance",
+    "path": "/neplmsgroupattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Class Group Attendance 2",
+    "path": "/neplmsclassgroupattendance2"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment group",
+    "path": "/neplmsenrollmentgroup"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment group students",
+    "path": "/neplmsenrollmentgroupstudents"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment workload",
+    "path": "/neplmsenrollmentworkload"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment timetable",
+    "path": "/neplmsenrollmenttimetable"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment attendance",
+    "path": "/neplmsenrollmentattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment OTP attendance",
+    "path": "/neplmsenrollmentotpattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment group admin",
+    "path": "/neplmsenrollmentgroupadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment group students admin",
+    "path": "/neplmsenrollmentgroupstudentsadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Enrollment timetable admin",
+    "path": "/neplmsenrollmenttimetableadmin"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Photo attendance",
+    "path": "/neplmsphotoattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "OTP attendance",
+    "path": "/neplmsotpattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Sectionwise OTP attendance",
+    "path": "/neplmssectionwiseotpattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "OTP attendance configuration",
+    "path": "/neplmsotpattendanceconfiguration"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Attendance review",
+    "path": "/neplmsattendancereview"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Supplementary attendance workflow",
+    "path": "/neplmssupplementaryattendanceworkflow"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Supplementary attendance",
+    "path": "/neplmssupplementaryattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Supplementary attendance approval",
+    "path": "/neplmssupplementaryattendanceapproval"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Supplementary attendance report",
+    "path": "/neplmssupplementaryattendancereport"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Monthwise theory practical attendance",
+    "path": "/neplmsmonthwisetheorypracticalattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Login based attendance",
+    "path": "/neplmsloginbasedattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Consecutive absence",
+    "path": "/neplmsconsecutiveabsence"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Missing timetable",
+    "path": "/neplmsmissingtimetable"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Course progression",
+    "path": "/neplmscourseprogression"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Studentwise attendance report",
+    "path": "/neplmsstudentwiseattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Student coursewise attendance",
+    "path": "/neplmsstudentcoursewiseattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Student Learning Profile",
+    "path": "/neplmsstudentlearningprofile"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Low attendance report",
+    "path": "/neplmslowattendance"
+  },
+  {
+    "group": "Integrated LMS",
+    "title": "Faculty course low attendance",
+    "path": "/neplmsfacultycourselowattendance"
+  },
+  {
+    "group": "Internal marks approval",
+    "title": "Approval workflow",
+    "path": "/internal-marks-approval-workflow"
+  },
+  {
+    "group": "Internal marks approval",
+    "title": "Internal marks approval",
+    "path": "/internal-marks-approval"
+  },
+  {
+    "group": "User management",
+    "title": "Rolewise dashboard",
+    "path": "/rolewise-dashboard"
+  },
+  {
+    "group": "User management",
+    "title": "Menu access control",
+    "path": "/menuaccesscontrol"
+  },
+  {
+    "group": "User management",
+    "title": "Menu access control 2",
+    "path": "/menu-access-control-2"
+  },
+  {
+    "group": "User management",
+    "title": "Programwise access",
+    "path": "/programwiseaccess"
+  },
+  {
+    "group": "User management",
+    "title": "User signature upload",
+    "path": "/user-signature-upload"
+  },
+  {
+    "group": "User management",
+    "title": "Rolewise signature upload",
+    "path": "/rolewise-signature-upload"
+  },
+  {
+    "group": "User management",
+    "title": "Organization hierarchy",
+    "path": "/organizationhierarchy"
+  },
+  {
+    "group": "User management",
+    "title": "Departmental org chart",
+    "path": "/departmentalorgchart"
+  },
+  {
+    "group": "User management",
+    "title": "Institution Org Chart",
+    "path": "/institutionorgchart"
+  },
+  {
+    "group": "User management",
+    "title": "Employee reporting",
+    "path": "/employeereporting"
+  },
+  {
+    "group": "User management",
+    "title": "User custom fields",
+    "path": "/usercustomfields"
+  },
+  {
+    "group": "User management",
+    "title": "Profile layout",
+    "path": "/userprofilelayout"
+  },
+  {
+    "group": "User management",
+    "title": "Profile display layout",
+    "path": "/userprofiledisplaylayout"
+  },
+  {
+    "group": "User management",
+    "title": "Rolewise profile print",
+    "path": "/userprofilelayoutdisplay"
+  },
+  {
+    "group": "User management",
+    "title": "Custom fields display grid",
+    "path": "/userprofilecustomfieldsgrid"
+  },
+  {
+    "group": "User management",
+    "title": "Profile approval workflow",
+    "path": "/userprofileapprovalworkflow"
+  },
+  {
+    "group": "User management",
+    "title": "Profile edit",
+    "path": "/userprofileedit"
+  },
+  {
+    "group": "User management",
+    "title": "Bank account",
+    "path": "/userbankaccounts"
+  },
+  {
+    "group": "User management",
+    "title": "Profile edit approval",
+    "path": "/userprofileapproval"
+  },
+  {
+    "group": "User management",
+    "title": "User profile approval",
+    "path": "/userprofileapprovalstudent"
+  },
+  {
+    "group": "User management",
+    "title": "Profile edit report",
+    "path": "/userprofileapprovalreport"
+  },
+  {
+    "group": "User management",
+    "title": "Profile audit log",
+    "path": "/userprofileauditlog"
+  },
+  {
+    "group": "User management",
+    "title": "User search",
+    "path": "/userlocationsearch"
+  },
+  {
+    "group": "User management",
+    "title": "My location search",
+    "path": "/mylocationsearch"
+  },
+  {
+    "group": "User management",
+    "title": "Consent form setup",
+    "path": "/userconsentcontent"
+  },
+  {
+    "group": "User management",
+    "title": "Give consent",
+    "path": "/userconsent"
+  },
+  {
+    "group": "User management",
+    "title": "Withdraw consent",
+    "path": "/userconsentwithdraw"
+  },
+  {
+    "group": "User management",
+    "title": "Consent audit log",
+    "path": "/userconsentauditlog"
+  },
+  {
+    "group": "User management",
+    "title": "Profile print",
+    "path": "/userprofileprint"
+  },
+  {
+    "group": "User management",
+    "title": "User data upload",
+    "path": "/userdataupload"
+  },
+  {
+    "group": "User management",
+    "title": "Google email access",
+    "path": "/googleemailmanagement"
+  },
+  {
+    "group": "User management",
+    "title": "Authenticator management",
+    "path": "/authenticator-management"
+  },
+  {
+    "group": "User management",
+    "title": "Staff list",
+    "path": "/staff-list"
+  },
+  {
+    "group": "User management",
+    "title": "Exclude user",
+    "path": "/exclude-user"
+  },
+  {
+    "group": "User management",
+    "title": "Edit joining date",
+    "path": "/usereditjoiningdate"
+  },
+  {
+    "group": "User management",
+    "title": "Rolewise documents",
+    "path": "/userdocumentrequirements"
+  },
+  {
+    "group": "User management",
+    "title": "Upload documents",
+    "path": "/userdocumentupload"
+  },
+  {
+    "group": "User management",
+    "title": "Academic employment documents",
+    "path": "/userprofiledetailrequirements"
+  },
+  {
+    "group": "User management",
+    "title": "Academic details",
+    "path": "/useracademicdetails"
+  },
+  {
+    "group": "User management",
+    "title": "Employment details",
+    "path": "/useremploymentdetails"
+  },
+  {
+    "group": "User management",
+    "title": "Academic employment admin",
+    "path": "/useracademicemploymentadmin"
+  },
+  {
+    "group": "User management",
+    "title": "Employee full profile",
+    "path": "/userfullprofile"
+  },
+  {
+    "group": "User management",
+    "title": "My full profile",
+    "path": "/myfullprofile"
+  },
+  {
+    "group": "User management",
+    "title": "Student data upload",
+    "path": "/studentdataupload"
+  },
+  {
+    "group": "User management",
+    "title": "Student data upload format 1",
+    "path": "/student-data-upload-format-1"
+  },
+  {
+    "group": "User management",
+    "title": "Student data upload 3",
+    "path": "/student-data-upload-3"
+  },
+  {
+    "group": "User management",
+    "title": "Student menu management",
+    "path": "/studentmenumanagement"
+  },
+  {
+    "group": "User management",
+    "title": "Specialization assignment",
+    "path": "/specializationassignment"
+  },
+  {
+    "group": "User management",
+    "title": "Student photo upload",
+    "path": "/studentphotoupload"
+  },
+  {
+    "group": "User management",
+    "title": "Bulk regno update",
+    "path": "/bulk-regno-update"
+  },
+  {
+    "group": "User management",
+    "title": "Bulk rollno update",
+    "path": "/bulk-rollno-update"
+  },
+  {
+    "group": "User management",
+    "title": "Bulk photo update",
+    "path": "/bulk-photo-update"
+  },
+  {
+    "group": "User management",
+    "title": "Student photo bulk upload",
+    "path": "/student-photo-bulk-upload"
+  },
+  {
+    "group": "User management",
+    "title": "User photo upload",
+    "path": "/userphotoupload"
+  },
+  {
+    "group": "User management",
+    "title": "Student details",
+    "path": "/studentdetails"
+  },
+  {
+    "group": "User management",
+    "title": "Faculty cadra requirement",
+    "path": "/faculty-cadra-requirement"
+  },
+  {
+    "group": "User management",
+    "title": "Student promotion",
+    "path": "/studentpromotion"
+  },
+  {
+    "group": "User management",
+    "title": "Program transfer",
+    "path": "/programtransfer"
+  },
+  {
+    "group": "User management",
+    "title": "Program transfer log",
+    "path": "/programtransferlog"
+  },
+  {
+    "group": "User management",
+    "title": "Admission cancellation",
+    "path": "/admissioncancellation"
+  },
+  {
+    "group": "User management",
+    "title": "Refund details",
+    "path": "/admissionrefunddetails"
+  },
+  {
+    "group": "User management",
+    "title": "Cancelled students report",
+    "path": "/cancelled-students-report"
+  },
+  {
+    "group": "User management",
+    "title": "Generate refund letter",
+    "path": "/admissionrefundletter"
+  },
+  {
+    "group": "User management",
+    "title": "Student email message",
+    "path": "/studentemailmessage"
+  },
+  {
+    "group": "User management",
+    "title": "Employee database",
+    "path": "/employeedatabase"
+  },
+  {
+    "group": "User management",
+    "title": "Employee database report",
+    "path": "/employeedatabasereport"
+  },
+  {
+    "group": "User management",
+    "title": "Edit profile",
+    "path": "/employeeprofileedit"
+  },
+  {
+    "group": "User management",
+    "title": "Manage all users",
+    "path": "/manage-all-users"
+  },
+  {
+    "group": "User management",
+    "title": "Manage access",
+    "path": "/manage-access"
+  },
+  {
+    "group": "User management",
+    "title": "Role list",
+    "path": "/role-master"
+  },
+  {
+    "group": "User management",
+    "title": "Non Student User 2",
+    "path": "/non-student-user-2"
+  },
+  {
+    "group": "User management",
+    "title": "Non student user",
+    "path": "/mbuser"
+  },
+  {
+    "group": "User management",
+    "title": "Student admission filter",
+    "path": "/student-dynamic-filter"
+  },
+  {
+    "group": "User management",
+    "title": "User pivot report",
+    "path": "/userpivotreport"
+  },
+  {
+    "group": "User management",
+    "title": "User pivot count",
+    "path": "/userpivotcount"
+  },
+  {
+    "group": "Faculty Feedback",
+    "title": "Configure feedback forms",
+    "path": "/faculty-feedback-forms"
+  },
+  {
+    "group": "Faculty Feedback",
+    "title": "Faculty feedback results",
+    "path": "/faculty-feedback-admin"
+  },
+  {
+    "group": "Faculty Feedback",
+    "title": "Top and bottom faculty",
+    "path": "/faculty-feedback-ranking"
+  },
+  {
+    "group": "Faculty Feedback",
+    "title": "Course rankings",
+    "path": "/faculty-feedback-courses"
+  },
+  {
+    "group": "Faculty Feedback",
+    "title": "My faculty feedback",
+    "path": "/faculty-feedback-mine"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Create exam",
+    "path": "/conduct-exam-master"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Examination center master",
+    "path": "/conduct-exam-examination-center-master"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam coordinator",
+    "path": "/conduct-exam-coordinator"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Create my exam",
+    "path": "/conduct-exam-my-exam"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Create exam Auto Faculty",
+    "path": "/conduct-exam-auto-faculty"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Create Exam Auto 3",
+    "path": "/conduct-exam-auto-institution"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam fees",
+    "path": "/conduct-exam-fees"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam fees max",
+    "path": "/conduct-exam-fees-max"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam fine",
+    "path": "/conduct-exam-fine"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam form fill-up dates",
+    "path": "/conduct-exam-form-fillup-dates"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Internal marks entry dates",
+    "path": "/internal-marks-entry-dates"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam form builder",
+    "path": "/conduct-exam-form-builder"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Student exam form",
+    "path": "/conduct-exam-student-form"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "ATKT form",
+    "path": "/conduct-exam-atkt-form"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam dates",
+    "path": "/conduct-exam-dates"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam course mapping",
+    "path": "/conduct-exam-courses"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam course scheduler",
+    "path": "/conduct-exam-course-scheduler"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical scheduling",
+    "path": "/conduct-exam-practical-scheduling"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical batch",
+    "path": "/conduct-exam-practical-batch"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical batch assign",
+    "path": "/conduct-exam-practical-batch-assign"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical batch timetable",
+    "path": "/conduct-exam-practical-batch-timetable"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical batch timetable edit",
+    "path": "/conduct-exam-practical-batch-timetable-edit"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Practical scheduling from examroll",
+    "path": "/conduct-exam-practical-scheduling-from-examroll"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam scheduler manual",
+    "path": "/conduct-exam-scheduler-manual"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Populate exam dates",
+    "path": "/conduct-exam-populate-dates"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode generation",
+    "path": "/conduct-exam-barcode-generation"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 2",
+    "path": "/conduct-exam-barcode-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 3",
+    "path": "/conduct-exam-barcode-3"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 4",
+    "path": "/conduct-exam-barcode-4"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode dynamic",
+    "path": "/conduct-exam-barcode-dynamic"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 5",
+    "path": "/conduct-exam-barcode-5"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 5a",
+    "path": "/conduct-exam-barcode-5a"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 5b",
+    "path": "/conduct-exam-barcode-5b"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam barcode 5c",
+    "path": "/conduct-exam-barcode-5c"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam scheduler report",
+    "path": "/conduct-exam-course-scheduler-report"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Populate exam courses",
+    "path": "/conduct-exam-populate-courses"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Populate exam courses 2",
+    "path": "/conduct-exam-populate-courses-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam auto scheduler 2",
+    "path": "/conduct-exam-auto-scheduler-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam auto scheduler 3",
+    "path": "/conduct-exam-auto-scheduler-3"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "ATKT scheduler",
+    "path": "/conduct-exam-atkt-scheduler"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam rate card",
+    "path": "/conduct-exam-rate-card"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Student count",
+    "path": "/conduct-exam-student-count"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam conduct doctor",
+    "path": "/conduct-exam-doctor"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Stationary master",
+    "path": "/conduct-exam-stationary-master"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Stationary requirement",
+    "path": "/conduct-exam-stationary-requirement"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generator requirement",
+    "path": "/conduct-exam-generator-requirement"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generator master",
+    "path": "/conduct-exam-generator-master"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generator allocation",
+    "path": "/conduct-exam-generator-allocation"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam roll",
+    "path": "/examroll"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Examroll edit",
+    "path": "/examroll-edit"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Roll list report",
+    "path": "/conduct-exam-roll-list-report"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Examroll rules check",
+    "path": "/examrollrulescheck"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Pre exam eligibility",
+    "path": "/pre-exam-eligibility"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam scholarship",
+    "path": "/exam-scholarship"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Detained students",
+    "path": "/detainedstudents"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Disciplinary",
+    "path": "/examrolldisciplinary"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Fees defaulters",
+    "path": "/feesdefaulters"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate hall ticket",
+    "path": "/conduct-exam-hall-ticket"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate hall ticket 1",
+    "path": "/conduct-exam-hall-ticket-1"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate admit card 2",
+    "path": "/conduct-exam-hall-ticket-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate admit card 2a",
+    "path": "/conduct-exam-hall-ticket-2a"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate Admit card 2b",
+    "path": "/conduct-exam-hall-ticket-2b"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate admit card S1",
+    "path": "/conduct-exam-hall-ticket-s1"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Admit card 4",
+    "path": "/conduct-exam-admit-card-4"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Admit card 4a",
+    "path": "/conduct-exam-admit-card-4a"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Admit card 4b",
+    "path": "/conduct-exam-admit-card-4b"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Admit card 4c",
+    "path": "/conduct-exam-admit-card-4c"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Supervisor sheet 2",
+    "path": "/conduct-exam-supervisor-sheet-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Supervisor report 3",
+    "path": "/conduct-exam-supervisor-sheet-3"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "DABA report new",
+    "path": "/conduct-exam-daba-report-new"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "DABA report new 1",
+    "path": "/conduct-exam-daba-report-new-1"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "DABA report new 2",
+    "path": "/conduct-exam-daba-report-new-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Daba new report 2a",
+    "path": "/conduct-exam-daba-report-new-2a"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Supervisor exam sheet 2a",
+    "path": "/conduct-exam-supervisor-sheet-2a"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Supervisor sheet 2b",
+    "path": "/conduct-exam-supervisor-sheet-2b"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Supervisor sheet practical",
+    "path": "/conduct-exam-supervisor-sheet-practical"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate admit card 3",
+    "path": "/conduct-exam-hall-ticket-3"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Student view control",
+    "path": "/student-view-control"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Exam block allocation",
+    "path": "/conduct-exam-block-allocation"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Manual seat allocation",
+    "path": "/conduct-exam-manual-seat-allocation"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Manual Seat Allocation 2",
+    "path": "/conduct-exam-manual-seat-allocation-2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Seat allocation",
+    "path": "/conduct-exam-seat-allocation"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Examiner payment",
+    "path": "/conduct-exam-examiner-payment"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "Assessment marks entry",
+    "path": "/neplmsassessmentmarks"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "Assessment marks view",
+    "path": "/neplmsassessmentmarksview"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "View componentwise marks",
+    "path": "/neplmscomponentmarks"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "View final marks",
+    "path": "/neplmsfinalmarks"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "Edit Final marks",
+    "path": "/neplmsfinalmarksedit"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "Generate grade card",
+    "path": "/neplmsgradecard"
+  },
+  {
+    "group": "Result processing 1",
+    "title": "Advanced Grade card",
+    "path": "/neplmsadvancedgradecard"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Exam marks entry",
+    "path": "/exammodel2marks"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Interim processing",
+    "path": "/exammodel2-component-marks-crud"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Interim marks transfer",
+    "path": "/exammodel2-interim-marks-transfer"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Score type Marks",
+    "path": "/exammodel2-scoretype-marks"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Exam marks entry Viva",
+    "path": "/exammodel2vivamarks"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva grading template",
+    "path": "/exammodel2viva-gradingtemplate"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva grading template details",
+    "path": "/exammodel2viva-gradingtemplatedetails"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva class configuration",
+    "path": "/exammodel2viva-classconfiguration"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva process grading template",
+    "path": "/exammodel2viva-gradeprocessing"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva percentage calculation",
+    "path": "/exammodel2viva-percentagecalculation"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Viva component fail rule",
+    "path": "/exammodel2viva-componentfailrule"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Generate viva marksheet",
+    "path": "/exammodel2viva-marksheet"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Exam Viva Marksheet Marks",
+    "path": "/exammodel2viva-marksheet-marks"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Dynamic Viva Marksheet",
+    "path": "/exammodel2viva-dynamic-marksheet"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Dynamic Viva Marksheet Marks",
+    "path": "/exammodel2viva-dynamic-marksheet-marks"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Sample marksheet 2",
+    "path": "/exammodel2-sample-marksheet-2"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Sample marksheet 3",
+    "path": "/exammodel2-sample-marksheet-3"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Grading template",
+    "path": "/exammodel2gradingtemplate"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Grading template details",
+    "path": "/exammodel2gradingtemplatedetails"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Class configuration",
+    "path": "/exammodel2classconfiguration"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Process grading template",
+    "path": "/exammodel2gradeprocessing"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Percentage calculation",
+    "path": "/exammodel2percentagecalculation"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Component fail rule",
+    "path": "/exammodel2componentfailrule"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Final grade processing",
+    "path": "/exammodel2finalgradeprocessing"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Generate marksheet",
+    "path": "/exammodel2marksheet"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Annual Performance Report",
+    "path": "/exammodel2aprmarksheet"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Annual Performance Report Signature",
+    "path": "/exammodel2aprmarksheet-signature"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Bulk annual marksheet",
+    "path": "/exammodel2bulkaprmarksheet"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Bulk annual marksheet signature",
+    "path": "/exammodel2bulkaprmarksheet-signature"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "TR",
+    "path": "/exammodel2tr"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online examination",
+    "path": "/online-examination"
+  },
+  {
+    "group": "Online examination",
+    "title": "My online exam",
+    "path": "/my-online-examination"
+  },
+  {
+    "group": "Online examination",
+    "title": "Course group exam",
+    "path": "/online-exam-course-group"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online exam responses",
+    "path": "/online-exam-responses"
+  },
+  {
+    "group": "Online examination",
+    "title": "My online exam responses",
+    "path": "/my-online-exam-responses"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online exam report",
+    "path": "/online-exam-report"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online examination report",
+    "path": "/online-examination-report"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online examination details",
+    "path": "/online-examination-details"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online details CO Bloom",
+    "path": "/online-examination-details-co-bloom"
+  },
+  {
+    "group": "Online examination",
+    "title": "Bloom CO summary",
+    "path": "/online-examination-bloom-co-summary"
+  },
+  {
+    "group": "Online examination",
+    "title": "CO attainment",
+    "path": "/online-examination-co-attainment"
+  },
+  {
+    "group": "Online examination",
+    "title": "Bloom attainment",
+    "path": "/online-examination-bloom-attainment"
+  },
+  {
+    "group": "Online examination",
+    "title": "My online exam report",
+    "path": "/my-online-exam-report"
+  },
+  {
+    "group": "Online examination",
+    "title": "Exam publish",
+    "path": "/online-exam-publish"
+  },
+  {
+    "group": "Online examination",
+    "title": "Exam publish admin",
+    "path": "/online-exam-publish-admin"
+  },
+  {
+    "group": "Online examination",
+    "title": "Online exam marks transfer",
+    "path": "/conduct-exam-online-exam-marks-transfer"
+  },
+  {
+    "group": "Online examination",
+    "title": "My online exam marks transfer",
+    "path": "/my-conduct-exam-online-exam-marks-transfer"
+  },
+  {
+    "group": "Online examination",
+    "title": "Transfer marks 2",
+    "path": "/conduct-exam-transfer-marks-2"
+  },
+  {
+    "group": "Online examination",
+    "title": "My transfer marks 2",
+    "path": "/my-conduct-exam-transfer-marks-2"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Online examination 2",
+    "path": "/online-examination-2"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Live exam control",
+    "path": "/online-examination-2-details"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Instruction declarations",
+    "path": "/online-examination-2-declarations"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Responses and AI scores",
+    "path": "/online-examination-2-responses"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Online exam 2 report",
+    "path": "/online-examination-2-report"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "CO attainment",
+    "path": "/online-examination-2-co-attainment"
+  },
+  {
+    "group": "Online examination 2",
+    "title": "Bloom attainment",
+    "path": "/online-examination-2-bloom-attainment"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Admission online examination",
+    "path": "/admission-online-examination"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Assign entrance exam",
+    "path": "/admission-exam-assignment"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Assessment components",
+    "path": "/admission-entrance-components"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Entrance marks",
+    "path": "/admission-entrance-marks"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Entrance report",
+    "path": "/admission-entrance-report"
+  },
+  {
+    "group": "Admission entrance",
+    "title": "Entrance scores",
+    "path": "/admission-entrance-scores"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee Book",
+    "path": "/feebook-crud"
+  },
+  {
+    "group": "Fees",
+    "title": "Cash Book",
+    "path": "/cashbook-crud"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees configuration wizard",
+    "path": "/fees-configuration-wizard"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee category transfer",
+    "path": "/fee-category-transfer"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee configuration regulation",
+    "path": "/mfeesconfig"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee Approval Roles",
+    "path": "/feeapprovalroles"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee Approval",
+    "path": "/feeapproval"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee Application",
+    "path": "/feeapplication"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees Application Auto",
+    "path": "/feesapplicationauto"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee transfer log",
+    "path": "/feetransferlog"
+  },
+  {
+    "group": "Fees",
+    "title": "Student ledger CRUD",
+    "path": "/studentledgercrud"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fine",
+    "path": "/latefine"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fine policy",
+    "path": "/late-fee-policy"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fees ledger",
+    "path": "/late-fees-ledger"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fee waiver workflow",
+    "path": "/late-fee-waiver-workflow"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fee waiver approval",
+    "path": "/late-fee-waiver-approval"
+  },
+  {
+    "group": "Fees",
+    "title": "Late fee waiver records",
+    "path": "/late-fee-waiver-records"
+  },
+  {
+    "group": "Fees",
+    "title": "Student ledger master",
+    "path": "/studentledgermaster"
+  },
+  {
+    "group": "Fees",
+    "title": "Update refund",
+    "path": "/updatefeerefund"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee refund management",
+    "path": "/feerefundmanagement"
+  },
+  {
+    "group": "Fees",
+    "title": "Fee refund summary",
+    "path": "/feerefundsummary"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees Model Report",
+    "path": "/feesmodelreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees Item report",
+    "path": "/feeitemreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Application fee",
+    "path": "/applicationfee"
+  },
+  {
+    "group": "Fees",
+    "title": "Provisional Admission fee",
+    "path": "/provisionaladmissionfee"
+  },
+  {
+    "group": "Fees",
+    "title": "Student Ledger Approval Roles",
+    "path": "/studentledgerapprovalroles"
+  },
+  {
+    "group": "Fees",
+    "title": "Student Ledger Approval",
+    "path": "/studentledgerapproval"
+  },
+  {
+    "group": "Fees",
+    "title": "Student Ledger Adjustment",
+    "path": "/studentledgeradjustment"
+  },
+  {
+    "group": "Fees",
+    "title": "Student Ledger Analytics",
+    "path": "/studentledgeranalytics"
+  },
+  {
+    "group": "Fees",
+    "title": "Student ledger",
+    "path": "/studentledgerdetail"
+  },
+  {
+    "group": "Fees",
+    "title": "Student ledger 2",
+    "path": "/studentledger2"
+  },
+  {
+    "group": "Fees",
+    "title": "Paid Date Ledger Analytics",
+    "path": "/studentledgerpaidanalytics"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees pivot",
+    "path": "/feespivot"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees pivot 2",
+    "path": "/feespivot2"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees paid report",
+    "path": "/feespaidreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees paid report 2",
+    "path": "/feespaidreport2"
+  },
+  {
+    "group": "Fees",
+    "title": "Exam fees report",
+    "path": "/exam-fees-report"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees paid report 3",
+    "path": "/feespaidreport3"
+  },
+  {
+    "group": "Fees",
+    "title": "Daily fee collection student wise summary",
+    "path": "/daily-fee-collection-student-summary"
+  },
+  {
+    "group": "Fees",
+    "title": "Daily fee collection user wise summary",
+    "path": "/daily-fee-collection-user-summary"
+  },
+  {
+    "group": "Fees",
+    "title": "Admission year wise scholarship report",
+    "path": "/admission-year-wise-scholarship-report"
+  },
+  {
+    "group": "Fees",
+    "title": "Admission year wise fees structure report",
+    "path": "/admission-year-wise-fees-structure-report"
+  },
+  {
+    "group": "Fees",
+    "title": "Programwise fees report",
+    "path": "/programwisefeesreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Pending fees",
+    "path": "/pendingfees"
+  },
+  {
+    "group": "Fees",
+    "title": "Pending fees 2",
+    "path": "/pendingfees2"
+  },
+  {
+    "group": "Fees",
+    "title": "Pending fees 3",
+    "path": "/pendingfees3"
+  },
+  {
+    "group": "Fees",
+    "title": "Pending fees agent",
+    "path": "/pending-fees-agent"
+  },
+  {
+    "group": "Fees",
+    "title": "All reminder agents",
+    "path": "/all-reminder-agents"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee Payment",
+    "path": "/studentledgercounterpayment"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee 2",
+    "path": "/counterfee2"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter fees 3",
+    "path": "/counterfee3"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee 4a",
+    "path": "/counterfee4a"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee 4",
+    "path": "/counterfee4"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee 5",
+    "path": "/counterfee5"
+  },
+  {
+    "group": "Fees",
+    "title": "Cheque payment details",
+    "path": "/chequepaymentdetails"
+  },
+  {
+    "group": "Fees",
+    "title": "Miscellaneous amounts",
+    "path": "/miscellaneousamounts"
+  },
+  {
+    "group": "Fees",
+    "title": "Miscellaneous collection",
+    "path": "/miscellaneousfeecollection"
+  },
+  {
+    "group": "Fees",
+    "title": "Miscellaneous collection 2",
+    "path": "/miscellaneousfeecollection2"
+  },
+  {
+    "group": "Fees",
+    "title": "Miscellaneous collection 3",
+    "path": "/miscellaneousfeecollection3"
+  },
+  {
+    "group": "Fees",
+    "title": "Miscellaneous fees report",
+    "path": "/miscellaneousfeesreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee 2 Receipt",
+    "path": "/counterfee2receipt"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee Receipt 3",
+    "path": "/counterfee2receipt3"
+  },
+  {
+    "group": "Fees",
+    "title": "Receipt cancellation",
+    "path": "/counter-fee-receipt-cancellation"
+  },
+  {
+    "group": "Fees",
+    "title": "Cancel receipt report",
+    "path": "/cancel-receipt-report"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter fee payment 5",
+    "path": "/counter-fee-payment-5"
+  },
+  {
+    "group": "Fees",
+    "title": "Cancel receipt report 2",
+    "path": "/cancel-receipt-report-2"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter fee edit",
+    "path": "/counterfeeedit"
+  },
+  {
+    "group": "Fees",
+    "title": "Counter Fee Receipt",
+    "path": "/counterfeereceipt"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees Receipt",
+    "path": "/studentfeesreceipt"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees receipt note",
+    "path": "/feesreceiptnote"
+  },
+  {
+    "group": "Fees",
+    "title": "Online payment",
+    "path": "/studentonlinepaymentreport"
+  },
+  {
+    "group": "Fees",
+    "title": "Blockchain fees receipt",
+    "path": "/blockchainfeesreceipt"
+  },
+  {
+    "group": "Fees",
+    "title": "Apply Fee to Student",
+    "path": "/studentfeeapply"
+  },
+  {
+    "group": "Fees",
+    "title": "Installment",
+    "path": "/studentledgerinstallment"
+  },
+  {
+    "group": "Fees",
+    "title": "Installment approval workflow",
+    "path": "/installmentapprovalworkflow"
+  },
+  {
+    "group": "Fees",
+    "title": "Installment approval",
+    "path": "/installmentapproval"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Indent request",
+    "path": "/purchase2-indent-request"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Indent approver",
+    "path": "/purchase2-indent-approver"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Indent print",
+    "path": "/purchase2-indent-print"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Indent approval / allotment",
+    "path": "/purchase2-store-request-review"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PR request",
+    "path": "/purchase2-store-pr-request"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Priority Limitation",
+    "path": "/purchase2-priority-limitations"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Institution / Unit Configuration",
+    "path": "/purchase2-unit-configuration"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store item user",
+    "path": "/purchase2-store-item-user"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "PO Assignment",
+    "path": "/purchase2-po-assignment"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Categorywise PR workflow",
+    "path": "/purchase2-pr-category-workflow"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Categorywise PR approval",
+    "path": "/purchase2-pr-category-approval"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Purchase Executive Dashboard",
+    "path": "/purchase2-executive-dashboard"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Local PO",
+    "path": "/purchase2-local-po"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Cash Approval",
+    "path": "/purchase2-cash-approval"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Cash Approval Review",
+    "path": "/purchase2-cash-approval-review"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Purchase email configuration",
+    "path": "/purchase2-email-configuration"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "PE workbench",
+    "path": "/purchase2-pe-workbench"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Purchase 2 mail configuration",
+    "path": "/purchase2/purchase2mailconfigds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "PO approval workflow",
+    "path": "/purchase2-po-approval-workflow"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Manage PO admin",
+    "path": "/purchase2-manage-po-admin"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Manage PO creator",
+    "path": "/purchase2-manage-po-creator"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "PO detail report",
+    "path": "/purchase2-po-detail-report"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "PO gate pass",
+    "path": "/purchase2-gate-pass"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Quality check",
+    "path": "/purchase2-quality-check"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "GRN creation",
+    "path": "/purchase2-grn-creation"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Department indent",
+    "path": "/purchase2/departmentindentds"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Item unit",
+    "path": "/purchase2/itemunitds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Item type",
+    "path": "/purchase2/itemtypeds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Item category",
+    "path": "/purchase2/itemcategoryds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Item master",
+    "path": "/purchase2/itemmasterds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store master",
+    "path": "/purchase2/storemasterds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store items",
+    "path": "/purchase2/storeitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store cash account",
+    "path": "/purchase2/storecashaccountds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store users",
+    "path": "/purchase2/storeusersds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store requisition",
+    "path": "/purchase2/storerequisitionds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store requisition items",
+    "path": "/purchase2/storerequisitionitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PR request",
+    "path": "/purchase2/storeprrequestds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PR request items",
+    "path": "/purchase2/storeprrequestitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PO assignment",
+    "path": "/purchase2/storepoassignmentds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PO order",
+    "path": "/purchase2/storepoorderds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PO items",
+    "path": "/purchase2/storepoitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store PO approval",
+    "path": "/purchase2/storepoapprovalds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Vendors",
+    "path": "/purchase2/vendorsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Vendor-Item Catalog Mapping",
+    "path": "/purchase2-vendor-item-catalog"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Vendor Comparison (CS)",
+    "path": "/purchase2-vendor-comparison"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Vendor items",
+    "path": "/purchase2/vendoritemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Vendor payment schedule",
+    "path": "/purchase2/vendorpaymentscheduleds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store gate pass",
+    "path": "/purchase2/storegatepassds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store gate pass items",
+    "path": "/purchase2/storegatepassitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store quality check",
+    "path": "/purchase2/storequalitycheckds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store quality check items",
+    "path": "/purchase2/storequalitycheckitemsds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store GRN",
+    "path": "/purchase2/storegrnds2"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Store GRN items",
+    "path": "/purchase2/storegrnitemsds2"
+  },
+  {
+    "group": "Patient Admission",
+    "title": "Patient admission",
+    "path": "/dashmpadmission"
+  }
+]

@@ -5,7 +5,7 @@ async function grantsForRequest(req){
   try{identity=jwt.verify(String(req.get('authorization')||req.query?.token||'').replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return null;}
   const colid=Number(identity.colid);
   if(!colid||!identity.user)return null;
-  const actor=await require('../Models/user').findOne({colid,email:identity.user}).select('role email').lean();
+  const actor=identity.parentcolid?await require('./linkedInstitutionSession').actor(identity):await require('../Models/user').findOne({colid,email:identity.user}).select('role email').lean();
   if(!actor)return null;
   actor.colid=colid;
   return {actor,colid,rows:/^sysadmin$/i.test(String(actor.role||'').trim())?[]:await active(actor,colid)};

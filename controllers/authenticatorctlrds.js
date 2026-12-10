@@ -172,8 +172,14 @@ async function loginUser(req) {
   let identity;
   try { identity = require('jsonwebtoken').verify(clean(req.get?.('authorization')).replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET); }
   catch { throw Object.assign(new Error('Sign in again to configure your authenticator'), { status: 401 }); }
-  const user = await findUser(req.body);
-  if (!user || Number(identity.colid) !== Number(user.colid) || normEmail(identity.user || identity.email) !== normEmail(user.email)) throw Object.assign(new Error('Authenticator account does not match this login'), { status: 403 });
+  let authenticationcolid=Number(identity.colid);
+  if(identity.parentcolid){
+    const scope=await require('../services/linkedInstitutionSession').context(identity);
+    if(Number(req.body.colid)!==scope.colid)throw Object.assign(new Error('Authenticator account does not match this login'),{status:403});
+    authenticationcolid=scope.authenticationcolid;
+  }
+  const user = await findUser({...req.body,colid:identity.parentcolid?authenticationcolid:req.body.colid});
+  if (!user || authenticationcolid !== Number(user.colid) || normEmail(identity.user || identity.email) !== normEmail(user.email)) throw Object.assign(new Error('Authenticator account does not match this login'), { status: 403 });
   return user;
 }
 

@@ -2748,6 +2748,7 @@ const facapicontroller=require('./controllers/facapicontroller');
 app.get('/api/v1/getworkload',  facapicontroller.getworkload);
 app.get('/api/v1/loginapi',  facapicontroller.loginapi);
 app.use('/api/v2/institution-login', require('./controllers/institutionLogin'));
+app.use('/api/v2/linked-institutions', require('./controllers/linkedInstitutions'));
 app.get('/api/v1/loginapif',  facapicontroller.loginapif);
 app.get('/api/v1/createworkload',  facapicontroller.createworkload);
 app.get('/api/v1/getqspeers',  facapicontroller.getqspeers);
@@ -6330,6 +6331,7 @@ app.get("/api/v2/conductexam/hallticket", conductexamhallticketctlrds.getHallTic
 app.get("/api/v2/conductexam/hallticket-4", conductexamhallticketctlrds.getHallTicket4);
 app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervisorsheet2ctlrds"));
 app.use("/api/v2/conductexam/daba-report", require("./controllers/dabareportctlrds"));
+app.use("/api/v2/conductexam/daba-report-2a", require("./controllers/dabareport2a"));
 app.use("/api/v2/roll-list-generator", require("./controllers/rolllistctlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-practical", require("./controllers/supervisorsheetpracticalctlrds"));
