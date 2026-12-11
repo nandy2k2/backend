@@ -1826,6 +1826,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Practical batch timetable 2",
+    "path": "/conduct-exam-practical-batch-timetable-2"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Practical batch timetable edit",
     "path": "/conduct-exam-practical-batch-timetable-edit"
   },

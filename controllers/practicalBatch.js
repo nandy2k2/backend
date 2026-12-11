@@ -1,7 +1,7 @@
 const router=require('express').Router(),mongoose=require('mongoose'),jwt=require('jsonwebtoken');
 const {Batch,Member}=require('../Models/practicalBatch');
 const User=require('../Models/user'),Menu=require('../Models/menuaccessds'),Exam=require('../Models/conductexamds'),Program=require('../Models/mprograms'),Course=require('../Models/regulationcoursemapds'),Ledger=require('../Models/ledgerstud'),Roll=require('../Models/conductexamrollds');
-const paths={master:'/conduct-exam-practical-batch',assign:'/conduct-exam-practical-batch-assign',timetable:'/conduct-exam-practical-batch-timetable',edit:'/conduct-exam-practical-batch-timetable-edit'};
+const paths={master:'/conduct-exam-practical-batch',assign:'/conduct-exam-practical-batch-assign',timetable:'/conduct-exam-practical-batch-timetable',timetable2:'/conduct-exam-practical-batch-timetable-2',edit:'/conduct-exam-practical-batch-timetable-edit'};
 const text=v=>typeof v==='string'?v.trim():'';
 const escape=v=>text(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const exact=v=>new RegExp('^'+escape(v)+'$','i');
@@ -9,10 +9,10 @@ const transaction=async fn=>{const session=await mongoose.startSession();try{ret
 const auth=(pages,fn)=>async(req,res)=>{
  try{
   let identity;try{identity=jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return res.status(401).json({message:'Sign in to continue'});}
-  if(!Number(identity.colid)||!text(identity.user))return res.sendStatus(401);
+  if(identity.purpose||!Number(identity.colid)||!text(identity.user))return res.sendStatus(401);
   const a=await User.findOne({colid:Number(identity.colid),email:exact(identity.user)}).select('colid name email role').lean();
   if(!a||/^(Student|Agent|Publisher)$/i.test(a.role))return res.sendStatus(403);
-  if(!/^all$/i.test(a.role)){
+  if(!/^(all|sysadmin)$/i.test(a.role)){
    let allowed=false;for(const page of [].concat(pages))if(await Menu.exists({colid:a.colid,role:a.role,path:paths[page],access:'Allow'})||await require('../services/additionalAccess').hasPage(a,paths[page])){allowed=true;break;}
    if(!allowed)return res.status(403).json({message:'Page access is required'});
   }
@@ -40,7 +40,7 @@ async function paidStudents(colid,batch,filters,regnos,session){
  const byRegno=new Map(users.map(row=>[row.regno,row]));
  return rows.filter(row=>byRegno.has(row._id)).map(row=>({...row,regno:row._id,student:byRegno.get(row._id).name||row.student,email:byRegno.get(row._id).email,rollno:byRegno.get(row._id).rollno,section:byRegno.get(row._id).section}));
 }
-router.get('/options',auth(['master','assign','timetable','edit'],async(req,res,a)=>{
+router.get('/options',auth(['master','assign','timetable','timetable2','edit'],async(req,res,a)=>{
  const year=text(req.query.academicyear),examcode=text(req.query.examcode);
  const [years,exams,batches,programs,courses]=await Promise.all([
   Exam.distinct('academicyear',{colid:a.colid}),year?Exam.find({colid:a.colid,academicyear:year}).select('examname examcode').sort({examname:1}).lean():[],
@@ -104,6 +104,43 @@ router.post('/members/delete',auth('assign',async(req,res,a)=>{
  });res.json({message:'Students removed and their practical batch timetable cleared'});
 }));
 function dateSlot(body){const date=text(body.examdate),slot=text(body.examslot);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||!slot||slot.length>150)throw Error('Enter a valid exam date and exam slot');return {examdate:date,examslot:slot};}
+async function timetable2Context(a,body,session){
+ const batch=await findBatch(a.colid,body.batchid,session);
+ if(batch.academicyear!==text(body.academicyear)||batch.examcode!==text(body.examcode))throw Error('Batch does not match the selected year and exam');
+ let course=null;
+ if(body.courseid){
+  if(!mongoose.isValidObjectId(body.courseid))throw Error('Select a valid Practical course');
+  course=await Course.findOne({colid:a.colid,_id:body.courseid,academicyear:batch.academicyear,programcode:text(body.programcode),coursetype:/^Practical$/i}).session(session||null).lean();
+  if(!course?.programcode||!course?.coursecode)throw Error('Select a matching Practical course with program and course codes');
+ }
+ return {batch,course};
+}
+function timetable2Match(a,batch,course,members){
+ return {colid:a.colid,academicyear:batch.academicyear,examcode:batch.examcode,programcode:course.programcode,coursecode:course.coursecode,regno:{$in:members.map(row=>row.regno)}};
+}
+// Membership is authoritative for visibility. Examroll is only joined for scheduling.
+router.get('/timetable-2/members',auth('timetable2',async(req,res,a)=>{
+ const {batch,course}=await timetable2Context(a,req.query);
+ const members=await Member.find({colid:a.colid,batchid:batch._id}).sort({student:1,_id:1}).lean();
+ const rolls=course&&members.length?await Roll.find(timetable2Match(a,batch,course,members)).select('regno examdate examslot batch practicalbatchid').lean():[];
+ const index=new Map();for(const roll of rolls){if(!index.has(roll.regno))index.set(roll.regno,[]);index.get(roll.regno).push(roll);}
+ res.json({rows:members.map(row=>{const matches=index.get(row.regno)||[];return {...row,examrollcount:course?matches.length:null,examrollstatus:!course?'Select a course':matches.length?'Matched':'No matching examroll entry',examdate:[...new Set(matches.map(r=>r.examdate).filter(Boolean))].join(', '),examslot:[...new Set(matches.map(r=>r.examslot).filter(Boolean))].join(', ')};}),total:members.length});
+}));
+router.post('/timetable-2',auth('timetable2',async(req,res,a)=>{
+ const dates=dateSlot(req.body),values=req.body.memberids;
+ if(!Array.isArray(values)||!values.length||values.some(id=>typeof id!=='string'||!mongoose.isValidObjectId(id)))throw Error('Select valid batch members');
+ const ids=[...new Set(values)];let updated=0,unmatched=[];
+ await transaction(async session=>{
+  const {batch,course}=await timetable2Context(a,req.body,session);if(!course)throw Error('Select a Practical course');
+  const members=await Member.find({colid:a.colid,batchid:batch._id,_id:{$in:ids}}).session(session).lean();
+  if(members.length!==ids.length)throw Error('Some selected students no longer belong to this batch. Reload the list.');
+  const match=timetable2Match(a,batch,course,members);
+  const matched=await Roll.find(match).select('regno').session(session).lean();
+  const regnos=new Set(matched.map(row=>row.regno));unmatched=members.filter(row=>!regnos.has(row.regno)).map(row=>({student:row.student,regno:row.regno}));
+  if(matched.length){const result=await Roll.updateMany(match,{$set:{...dates,batch:batch.batch,practicalbatchid:String(batch._id)}},{session,runValidators:true});updated=result.matchedCount;}
+ });
+ res.json({message:`Updated ${updated} examroll entries${unmatched.length?`; ${unmatched.length} selected students have no matching examroll entry`:''}`,updated,unmatched});
+}));
 router.post('/timetable',auth(['timetable','edit'],async(req,res,a)=>{
  const dates=dateSlot(req.body);let updated=0;
  await transaction(async session=>{

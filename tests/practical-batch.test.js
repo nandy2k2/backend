@@ -97,3 +97,31 @@ test('bulk clear removes timetable dates but keeps batch membership',async t=>{
  assert.equal(update.mock.calls[0].arguments[0].practicalbatchid,id);
  assert.deepEqual(update.mock.calls[0].arguments[1].$set,{examdate:'',examslot:''});
 });
+test('timetable 2 lists every assigned member even without eligibility, matching names or examroll',async t=>{
+ setup(t);t.mock.method(Course,'findOne',()=>chain(course));
+ t.mock.method(Member,'find',()=>chain([{_id:courseid,regno:'S1',student:'One',program:'Old name',semester:'99'},{_id:id,regno:'S2',student:'Two'}]));
+ const roll=t.mock.method(Roll,'find',()=>chain([{regno:'S1',examdate:'2026-12-01',examslot:'Morning'},{regno:'S1',examdate:'2026-12-01',examslot:'Morning'}]));
+ const ledger=t.mock.method(Ledger,'aggregate',()=>assert.fail('No payment eligibility checks'));
+ const handler=router.stack.find(l=>l.route?.path==='/timetable-2/members').route.stack[0].handle;let data;
+ await handler({query:{batchid:id,academicyear:'2026-27',examcode:'E1',programcode:'SCI',courseid},get:()=> 'Bearer test'},{json(v){data=v;},status(){return this;}});
+ assert.equal(data.total,2);assert.equal(data.rows[0].examrollcount,2);assert.equal(data.rows[1].examrollcount,0);assert.equal(data.rows[1].examrollstatus,'No matching examroll entry');assert.equal(ledger.mock.calls.length,0);
+ const q=roll.mock.calls[0].arguments[0];assert.deepEqual(Object.keys(q).sort(),['academicyear','colid','coursecode','examcode','programcode','regno']);assert.equal(q.colid,42);assert.deepEqual(q.regno,{$in:['S1','S2']});
+});
+test('timetable 2 saves by code and selected membership only, reports missing rolls and does not change fees or create registrations',async t=>{
+ setup(t);t.mock.method(Course,'findOne',()=>chain(course));
+ const members=t.mock.method(Member,'find',()=>chain([{_id:id,regno:'S1'},{_id:courseid,regno:'S2'}]));
+ t.mock.method(Roll,'find',()=>chain([{regno:'S1'},{regno:'S1'}]));const update=t.mock.method(Roll,'updateMany',async()=>({matchedCount:2}));
+ const create=t.mock.method(Roll,'create',()=>assert.fail()),ledger=t.mock.method(Ledger,'create',()=>assert.fail());
+ const r=await post('/timetable-2',{batchid:id,academicyear:'2026-27',examcode:'E1',programcode:'SCI',courseid,memberids:[id,courseid],examdate:'2026-12-20',examslot:'Morning',colid:99,regnos:['SPOOF']});
+ assert.equal(r.status,200);assert.equal(r.data.updated,2);assert.deepEqual(r.data.unmatched,[{student:undefined,regno:'S2'}]);
+ const query=update.mock.calls[0].arguments[0];assert.deepEqual(Object.keys(query).sort(),['academicyear','colid','coursecode','examcode','programcode','regno']);assert.equal(query.colid,42);
+ assert.deepEqual(update.mock.calls[0].arguments[1].$set,{examdate:'2026-12-20',examslot:'Morning',batch:'Batch A',practicalbatchid:id});
+ assert.equal(members.mock.calls[0].arguments[0].batchid,id);assert.equal(create.mock.calls.length,0);assert.equal(ledger.mock.calls.length,0);
+});
+test('timetable 2 rejects wrong exam, foreign members and invalid dates; zero matching rolls remain a visible warning',async t=>{
+ setup(t);t.mock.method(Course,'findOne',()=>chain(course));t.mock.method(Member,'find',()=>chain([{_id:id,regno:'S1'}]));t.mock.method(Roll,'find',()=>chain([]));const update=t.mock.method(Roll,'updateMany',()=>assert.fail());
+ const body={batchid:id,academicyear:'2026-27',examcode:'E1',programcode:'SCI',courseid,memberids:[id],examdate:'2026-12-20',examslot:'Morning'};
+ assert.equal((await post('/timetable-2',{...body,examcode:'OTHER'})).status,400);assert.equal((await post('/timetable-2',{...body,examdate:'2026-02-30'})).status,400);
+ assert.equal((await post('/timetable-2',{...body,memberids:[id,courseid]})).status,400);
+ const r=await post('/timetable-2',body);assert.equal(r.status,200);assert.equal(r.data.updated,0);assert.equal(r.data.unmatched.length,1);assert.equal(update.mock.calls.length,0);
+});
