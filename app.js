@@ -6367,6 +6367,7 @@ app.use("/api/v2/conductexam/block-assignment", require("./controllers/examblock
 app.post("/api/v2/conductexam/barcode-ai-format", require("./controllers/exambarcodedynamicctlrds").format);
 app.get("/api/v2/conductexam/scanning-options", conductexamscanningctlrds.options);
 app.use('/api/v2/conductexam/scan-answerbook',require('./controllers/scananswerbookctlrds'));
+app.use('/api/v2/conductexam/scan-answerbook-auto',require('./controllers/scananswerbookctlrds').forPage('/conduct-exam-scan-answerbook-auto'));
 app.use('/api/v2/fee-refund',require('./controllers/standaloneFeeRefund'));
 app.use('/api/v2/counter-fee-format',require('./controllers/counterFeeFormat'));
 app.get("/api/v2/conductexam/scanning-attended-students", conductexamscanningctlrds.attendedStudents);

@@ -2145,6 +2145,36 @@
     "path": "/conduct-exam-examiner-payment"
   },
   {
+    "group": "Exam scanning",
+    "title": "Scanning assignment",
+    "path": "/conduct-exam-scanning-assignment"
+  },
+  {
+    "group": "Exam scanning",
+    "title": "Scan answerbook",
+    "path": "/conduct-exam-scan-answerbook"
+  },
+  {
+    "group": "Exam scanning",
+    "title": "Scan answerbook auto",
+    "path": "/conduct-exam-scan-answerbook-auto"
+  },
+  {
+    "group": "Exam scanning",
+    "title": "Scanner upload",
+    "path": "/conduct-exam-scanner-upload"
+  },
+  {
+    "group": "Exam scanning",
+    "title": "Scanning assignment report",
+    "path": "/conduct-exam-scanning-report"
+  },
+  {
+    "group": "Exam scanning",
+    "title": "Scanner report",
+    "path": "/conduct-exam-scanner-report"
+  },
+  {
     "group": "Result processing 1",
     "title": "Assessment marks entry",
     "path": "/neplmsassessmentmarks"
