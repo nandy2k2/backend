@@ -2,6 +2,8 @@ const express = require('express');
 const jwt=require('jsonwebtoken');
 //const env=require('config');
 const mongoose=require('mongoose');
+const deleteAudit = require('./services/deleteAudit');
+deleteAudit.installDeleteAudit();
 const helmet = require("helmet");
 const nocache = require("nocache");
 var path = require('path');
@@ -104,7 +106,7 @@ const app=express();
 app.use(function(req, res, next) {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token, X-Delete-Password, X-All-Role-Password");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token, X-Delete-Password, X-All-Role-Password, X-Page-Access-Token");
   res.header("Access-Control-Max-Age", "86400");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -124,7 +126,7 @@ app.use(function(req, res, next) {
 app.set('view engine', 'ejs');
 app.set('views',path.join(__dirname,'views'));
 app.use(express.json({ limit: '50mb' }));
-app.use(require('./middleware/protectedDeletion').protectedDeletion);
+app.use(deleteAudit.deletionAuditContext);
 app.use(session({
     name: "my_session",
     secret: "my_secret",
@@ -132,6 +134,11 @@ app.use(session({
   }));
 app.use(flash());
 app.use(cookieParser());
+app.use(require('./middleware/protectedDeletion').protectedDeletion);
+app.use('/api/v2/delete-audit-log', require('./controllers/deleteauditlogctlrds'));
+app.use('/api/v2/fee-configuration-new', require('./controllers/feeconfigurationnewctlrds'));
+app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
+app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
 
 const admissionDynamicController = require('./controllers/admissiondynamiccontroller');
 const admissionApplicationManagementController = require('./controllers/admissionapplicationmanagementctlrds');
@@ -6332,6 +6339,7 @@ app.get("/api/v2/conductexam/hallticket-4", conductexamhallticketctlrds.getHallT
 app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervisorsheet2ctlrds"));
 app.use("/api/v2/conductexam/daba-report", require("./controllers/dabareportctlrds"));
 app.use("/api/v2/conductexam/daba-report-2a", require("./controllers/dabareport2a"));
+app.use("/api/v2/conductexam/daba-report-2b", require("./controllers/dabareport2b"));
 app.use("/api/v2/roll-list-generator", require("./controllers/rolllistctlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-practical", require("./controllers/supervisorsheetpracticalctlrds"));

@@ -81,7 +81,6 @@ router.post('/bulk',run(async(req,res)=>{
 }));
 router.post('/delete',run(async(req,res)=>{
  const query=scope(req);
- if(req.body.password!=='Pablo1803')throw fail('Invalid deletion password');
  if(!Array.isArray(req.body.ids)||!req.body.ids.length||!req.body.ids.every(id=>mongoose.isValidObjectId(id)))throw fail('Select valid students');
  const result=await User.deleteMany({...query,_id:{$in:req.body.ids}});res.json({deleted:result.deletedCount});
 }));

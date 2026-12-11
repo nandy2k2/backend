@@ -249,7 +249,6 @@ exports.update = async (req, res) => {
 
 exports.remove = async (req, res) => {
   try {
-    requirePassword(req.body.password);
     const colid = toNumber(req.body.colid);
     const id = text(req.body.id || req.body._id);
     if (colid === undefined || !id) return res.status(400).json({ success: false, message: "colid and id are required" });

@@ -1,6 +1,8 @@
 const mongoose=require('mongoose');
 
 const feesschema = new mongoose.Schema({
+    institution: { type: String, trim: true },
+    feeconfignewkey: { type: String },
     category: String,
     quota: String,
     scholarshiprevision: Number,
@@ -121,6 +123,7 @@ const feesschema = new mongoose.Schema({
     }
 })
 //
+feesschema.index({feeconfignewkey:1},{unique:true,sparse:true});
 const Fees=mongoose.model('Fees',feesschema);
 
 module.exports=Fees;

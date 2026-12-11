@@ -1,0 +1,21 @@
+PORT=3000
+NODE_ENV=production
+DATABASE=mongodb+srv://admin1:<PASSWORD>@cluster0.bhzac.mongodb.net/campus1?retryWrites=true&w=majority
+DATABASE_PASSWORD=Pooja@123456
+DATABASE1=mongodb+srv://user1:Pooja123@cluster0.bhzac.mongodb.net/test?retryWrites=true&w=majority
+DATABASE2o=mongodb+srv://user2:Pooja@123456@cluster0.bhzac.mongodb.net/test?retryWrites=true&w=majority
+# DATABASE2=mongodb+srv://user2:Pooja@123456@cluster0.bhzac.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+DATABASE2u=mongodb+srv://user2:Hello1234@cluster0.bhzac.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+DATABASE2o=mongodb+srv://user2:Pooja@123456@cluster0.bhzac.mongodb.net/test?retryWrites=true&w=majority
+DATABASE2oo=mongodb+srv://user3:Hello123456@cluster0.bhzac.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+DATABASE2ok=mongodb+srv://user4:Pablo1804@cluster0.bhzac.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+
+DATABASE2lj=mongodb://admin:Ljku%40%23%24%25%5E%26_2012@erp.ljku.edu.in:27001/?tls=true
+DATABASE23=mongodb+srv://user2:Pooja@123456@cluster0.bhzac.mongodb.net/test
+DATABASE2l=mongodb://localhost:27017/ep3
+AWS_ACCESS_KEY_ID=AKIAUAC655EBDFT6YKIL
+AWS_SECRET_ACCESS_KEY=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
+GOOGLE_CLIENT_ID=292220926852-rd8opq0hfnm0bgcobqmbp1f4ahksvgss.apps.googleusercontent.com
+
+JWT_SECRET=kumropatash-kuchu-pablo-posto-1980
+JWT_EXPIRES_IN=200h

@@ -1,5 +1,85 @@
 [
   {
+    "group": "University setup",
+    "title": "Institution master",
+    "path": "/academic-master-institutions"
+  },
+  {
+    "group": "University setup",
+    "title": "Faculty master",
+    "path": "/academic-master-faculties"
+  },
+  {
+    "group": "University setup",
+    "title": "Designation master",
+    "path": "/academic-designations"
+  },
+  {
+    "group": "University setup",
+    "title": "Department master",
+    "path": "/academic-master-departments"
+  },
+  {
+    "group": "University setup",
+    "title": "Program master",
+    "path": "/programmanagement"
+  },
+  {
+    "group": "University setup",
+    "title": "Semester master",
+    "path": "/semester-master"
+  },
+  {
+    "group": "University setup",
+    "title": "Program semester",
+    "path": "/fee-configuration-new-semesters"
+  },
+  {
+    "group": "University setup",
+    "title": "Institute Program",
+    "path": "/university-institute-program"
+  },
+  {
+    "group": "University setup",
+    "title": "Programwise seat capacity",
+    "path": "/crm2-seat-capacity"
+  },
+  {
+    "group": "University setup",
+    "title": "University officer list",
+    "path": "/university-officer-list"
+  },
+  {
+    "group": "University setup",
+    "title": "MIS coordinator list",
+    "path": "/university-mis-coordinators"
+  },
+  {
+    "group": "Fee configuration new",
+    "title": "Fee category master",
+    "path": "/fee-configuration-new-categories"
+  },
+  {
+    "group": "Fee configuration new",
+    "title": "Fee item master",
+    "path": "/fee-configuration-new-items"
+  },
+  {
+    "group": "Fee configuration new",
+    "title": "Quota master",
+    "path": "/fee-configuration-new-quotas"
+  },
+  {
+    "group": "Fee configuration new",
+    "title": "Fee configuration wizard new",
+    "path": "/fee-configuration-new-wizard"
+  },
+  {
+    "group": "Audit log",
+    "title": "Delete audit log",
+    "path": "/delete-audit-log"
+  },
+  {
     "group": "Fee Refund",
     "title": "Refund book mapping",
     "path": "/fee-refund-books"
@@ -108,36 +188,6 @@
     "group": "Academic Configuration",
     "title": "Faculty wizard",
     "path": "/facultyacademicwizard"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Master institution list",
-    "path": "/academic-master-institutions"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Master faculty list",
-    "path": "/academic-master-faculties"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Designation master",
-    "path": "/academic-designations"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Department faculty",
-    "path": "/academic-master-departments"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Semester Master",
-    "path": "/semester-master"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Program Management",
-    "path": "/programmanagement"
   },
   {
     "group": "Academic Configuration",
@@ -373,11 +423,6 @@
     "group": "CRM 2",
     "title": "Performance report",
     "path": "/crm2-performance-report"
-  },
-  {
-    "group": "CRM 2",
-    "title": "Programwise seat capacity",
-    "path": "/crm2-seat-capacity"
   },
   {
     "group": "CRM 2",
@@ -2036,6 +2081,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Daba new 2b",
+    "path": "/conduct-exam-daba-report-new-2b"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Supervisor exam sheet 2a",
     "path": "/conduct-exam-supervisor-sheet-2a"
   },
@@ -3078,5 +3128,20 @@
     "group": "Patient Admission",
     "title": "Patient admission",
     "path": "/dashmpadmission"
+  },
+  {
+    "group": "Recruitment",
+    "title": "Offer letter templates 2",
+    "path": "/recruitment-offer-templates-2"
+  },
+  {
+    "group": "Recruitment",
+    "title": "Generate offer letter 2",
+    "path": "/recruitment-offer-letter-2"
+  },
+  {
+    "group": "Settings",
+    "title": "Access password",
+    "path": "/settings-access-password"
   }
 ]

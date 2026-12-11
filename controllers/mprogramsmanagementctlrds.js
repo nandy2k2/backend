@@ -88,6 +88,9 @@ const programPayload = (body = {}) => {
     comments: text(body.comments)
   };
 };
+// Shared by the institute-specific editor; keep Program master normalization identical.
+exports.programPayload = programPayload;
+exports.resolveIncharge = resolveIncharge;
 
 exports.getPrograms = async (req, res) => {
   try {

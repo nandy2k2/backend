@@ -4,7 +4,7 @@ const def=(file,fields,scope='admin',status='status',exportName='')=>({file,fiel
 const academic='academicyear regulation program programcode semester course coursecode';
 const datasets={
  students:def('user','name email regno academicyear admissionyear regulation program programcode semester section status status1','student'),
- fee_configuration:def('fees','academicyear regulation program programcode semester feegroup feecategory feeeitem amount refundable gender category quota status','staff'),
+ fee_configuration:def('fees','academicyear institution regulation program programcode semester feegroup feecategory feeeitem amount refundable gender category quota status','staff'),
  student_ledger:def('ledgerstud','regno student academicyear admissionyear program programcode semester feegroup feecategory feeitem feeid amount paid concession balance duedate paiddate refundedamount refundamount refunddate refundmode refundrefno','student'),
  admission_cancellations:def('admissionrefundds','regno student academicyear program programcode semester feegroup feeitem paid refunded administrativecharges grossrefund netrefund refunddate refundmode refundrefno','student'),
  scholarship_awards:def('admissionscholarshipapplicationds','regno scholarship scholarshiptype semester academicyear programcode sourcefeeitem base amount valuetype percentage sourcekind reference createdAt','student'),

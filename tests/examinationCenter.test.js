@@ -20,3 +20,6 @@ test('bulk upload skips invalid rows while accepting the same field contract as 
 test('DABA new 2 can use active center choices with its own page permission, not an unrelated page',async()=>{
  const f=fixture();assert.equal((await f.call('/choices',{}, {page:'/conduct-exam-daba-report-new-2',colid:99})).code,200);assert.ok(f.queries.some(query=>query.path==='/conduct-exam-daba-report-new-2'));assert.ok(f.queries.every(query=>query.colid===42));assert.equal((await f.call('/choices',{}, {page:'/unrelated'})).code,400);
 });
+test('DABA new 2b resolves examination centers using its own assigned page permission',async()=>{
+ const f=fixture();assert.equal((await f.call('/choices',{}, {page:'/conduct-exam-daba-report-new-2b'})).code,200);assert.ok(f.queries.some(query=>query.path==='/conduct-exam-daba-report-new-2b'));assert.ok(f.queries.every(query=>query.colid===42));
+});

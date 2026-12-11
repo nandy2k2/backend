@@ -126,7 +126,6 @@ exports.savePayDetails = async (req, res) => {
 
 exports.deleteInvoices = async (req, res) => {
   try {
-    if (!requirePassword(req, res)) return;
     const colid = num(req.body.colid);
     const ids = Array.isArray(req.body.ids) ? req.body.ids : [];
     if (!colid || !ids.length) return res.status(400).json({ success: false, message: "Select invoices to delete" });

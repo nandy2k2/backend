@@ -15,4 +15,16 @@ test('creates User Student, saves all requested fields, zero status, scoped seri
 test('update is institution scoped and never overwrites login or unrelated fields',async()=>{const app=setup();await app.call('/save',{...row,id:'507f1f77bcf86cd799439011',email:'bad',password:'bad',role:'All',photo:'bad'});assert.equal(app.queries.at(-1).colid,42);assert.equal(app.queries.at(-1).role,'Student');assert.equal(app.writes[0].$set.password,undefined);assert.equal(app.writes[0].$set.photo,undefined);});
 test('bulk skips invalid rows, reports errors and fills missing programcode from master',async()=>{const app=setup(),r=await app.call('/bulk',{colid:42,rows:[{...row,programcode:''},{...row,name:''},{...row,feecategory:'Missing'}]});assert.equal(r.data.saved,1);assert.equal(r.data.errors.length,2);assert.equal(r.data.errors[0].row,2);assert.equal(app.writes.length,1);});
 test('fee summary uses institution academic year program code and fee category, totals semesterwise',async()=>{const app=setup(),r=await app.call('/fees',row,'GET');assert.equal(r.data.summary[0].amount,150);assert.equal(r.data.summary[1].amount,200);assert.equal(app.queries[0].colid,42);assert.equal(app.queries[0].academicyear,row.academicyear);assert.equal(app.queries[0].programcode,'BSC');assert.equal(app.queries[0].feecategory,'General');});
-test('guards cross-institution writes and password-protects bulk deletion',async()=>{const app=setup();assert.equal((await app.call('/save',row,'POST',{colid:99})).status,400);assert.equal((await app.call('/delete',{colid:42,ids:['507f1f77bcf86cd799439011']})).status,400);assert.equal((await app.call('/delete',{colid:42,ids:['507f1f77bcf86cd799439011'],password:'Pablo1803'})).status,200);assert.equal(app.queries.at(-1).colid,42);});
+test('deletes without a password while retaining institution, Student role and ID validation',async()=>{
+ const app=setup(), ids=['507f1f77bcf86cd799439011'];
+ assert.equal((await app.call('/save',row,'POST',{colid:99})).status,400);
+ for(const body of [{colid:42,ids:[]},{colid:42,ids:['bad']},{colid:0,ids}]) assert.equal((await app.call('/delete',body)).status,400);
+ assert.equal((await app.call('/delete',{colid:42,ids},'POST',{colid:99})).status,400);
+ assert.equal(app.queries.length,0);
+ for(const password of [undefined,'wrong']) {
+  const result=await app.call('/delete',{colid:42,ids,password},'POST',{colid:42});
+  assert.equal(result.status,200);assert.equal(result.data.deleted,1);
+  assert.equal(app.queries.at(-1).colid,42);assert.equal(app.queries.at(-1).role,'Student');
+  assert.deepEqual(Array.from(app.queries.at(-1)._id.$in),ids);
+ }
+});
