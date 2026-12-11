@@ -139,6 +139,7 @@ app.use('/api/v2/delete-audit-log', require('./controllers/deleteauditlogctlrds'
 app.use('/api/v2/fee-configuration-new', require('./controllers/feeconfigurationnewctlrds'));
 app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
 app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
+app.use('/api/v2/undertaking-1', require('./controllers/undertaking1ctlrds'));
 
 const admissionDynamicController = require('./controllers/admissiondynamiccontroller');
 const admissionApplicationManagementController = require('./controllers/admissionapplicationmanagementctlrds');

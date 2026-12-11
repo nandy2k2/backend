@@ -9,7 +9,7 @@ function attribute(node,key){return value(node.openingElement?.attributes?.find(
 function descendants(node,predicate){if(!node||typeof node!=='object')return [];let found=predicate(node)?[node]:[];for(const [key,child] of Object.entries(node))if(!['loc','start','end','extra'].includes(key)){if(Array.isArray(child))for(const item of child)found.push(...descendants(item,predicate));else if(child&&typeof child==='object')found.push(...descendants(child,predicate));}return found;}
 const pages=[];
 const included=group=>/fee.configuration|audit.log|fees|admission|conduct.exam|integrated.lms|nep.lms|purchase\s*2|crm.2|course.design|internal.marks|result.processing|fee.refund|user.management|academic.configuration|workload|faculty.feedback|online.exam/i.test(group);
-const selected=(group,route)=>group==='University setup'||included(group)||/^\/(settings-access-password|recruitment-offer-(?:templates|letter)-2|crm2-|counsellor-dashboard|telecaller-dashboard|purchase2-|conduct-exam.*wizard|internal.*wizard|fees-configuration-wizard)/i.test(route);
+const selected=(group,route)=>group==='University setup'||included(group)||/^\/(undertaking-1|settings-access-password|recruitment-offer-(?:templates|letter)-2|crm2-|counsellor-dashboard|telecaller-dashboard|purchase2-|conduct-exam.*wizard|internal.*wizard|fees-configuration-wizard)/i.test(route);
 function visit(node,group=''){
  if(!node||typeof node!=='object')return;
  if(name(node)==='Accordion'){

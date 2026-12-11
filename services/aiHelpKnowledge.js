@@ -1,5 +1,10 @@
 const pages=require('./aiHelpPages.json');
 const workflows={
+ undertaking_1:{title:'Generate Undertaking 1',paths:['/undertaking-1'],steps:[
+  'User management > Undertaking 1 searches users by name, email, phone or regno within the logged-in colid. Select the person and undertaking date, then Generate undertaking. Name and designation are read again from the database, never trusted from browser input. Missing name/designation requires updating the user first.',
+  'The supplied Admin Undertaking 2 Year format retains all seven service, probation, financial-liability and cheque-bond clauses. Institution is resolved from the user institution and Institution master, with Institution details as fallback. The configured address is used only for the same institution, never a different one. Name is also filled in acknowledgement and signature-name lines; the signature itself remains blank.',
+  'Print preview uses the source Legal portrait paper size and half-inch margins. Generation does not sign the undertaking, record consent, change employment status or update salary data. Add user opens a menu-free popup. Normal role/page permissions and colid scope apply.'
+ ]},
  university_setup:{title:'University setup and institute programs',paths:['/academic-master-institutions','/academic-master-faculties','/academic-designations','/academic-master-departments','/programmanagement','/semester-master','/fee-configuration-new-semesters','/crm2-seat-capacity','/university-institute-program','/university-officer-list','/university-mis-coordinators'],steps:[
   'University setup groups the existing Institution, Faculty, Designation, Department, Program, Semester, Program semester and Programwise seat capacity pages. Existing routes and stored master data remain unchanged; role grants continue to use page paths.',
   'Institute Program first selects an institute from Institution master. All matching Program master records for that institute and colid load, across academic years. Add/edit changes the same Program master used elsewhere. Institute is fixed to the selected value; grids provide filters, export, multiselect and bulk delete.',
