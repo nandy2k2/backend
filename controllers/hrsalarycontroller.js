@@ -179,12 +179,15 @@ exports.hrCreateUgcSeventhPayStructure = async (req, res) => {
 exports.hrGenerateSalary = async (req, res) => {
     try {
         const { colid, empid, structureid, month, year, user } = req.body;
+        await require('../services/hrAppraisalIncrement').activateDue(Number(colid));
 
         // 1. Get structure components
         const components = await hrsalstructure.find({
             colid,
             structureid,
-            empid
+            empid,
+            appraisalReplacedBy: { $exists: false },
+            $or: [{ appraisalIncrementId: { $exists: false } }, { level: /^Active$/i }]
         });
 
         if (!components.length) {

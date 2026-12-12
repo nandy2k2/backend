@@ -746,6 +746,9 @@ app.use('/api/v2/visiting-faculty', require('./controllers/visitingFaculty'));
 app.use('/api/v2/course-design', require('./controllers/courseDesign'));
 app.use('/api/v2/temporary-access', require('./controllers/temporaryAccess'));
 app.use('/api/v2/faculty-feedback', require('./controllers/facultyFeedback'));
+app.use('/api/v2/feedback-360', require('./controllers/feedback360'));
+app.use('/api/v2/hr-appraisal', require('./controllers/hrAppraisal'));
+require('./services/hrAppraisalIncrement').startScheduler();
 app.use('/api/v2/lead-transfer-notifications',require('./controllers/leadTransferNotifications'));
 app.use('/api/v2/crm2-merge-approval',require('./controllers/crm2MergeApproval').router);
 app.use('/api/v2/crm2-lead-forms',require('./controllers/crm2PublicLeadForms'));
@@ -6341,6 +6344,7 @@ app.use("/api/v2/conductexam/supervisor-sheet-2", require("./controllers/supervi
 app.use("/api/v2/conductexam/daba-report", require("./controllers/dabareportctlrds"));
 app.use("/api/v2/conductexam/daba-report-2a", require("./controllers/dabareport2a"));
 app.use("/api/v2/conductexam/daba-report-2b", require("./controllers/dabareport2b"));
+app.use("/api/v2/conductexam/daba-report-2c1", require("./controllers/dabareport2b").forPage('/conduct-exam-daba-report-new-2c1'));
 app.use("/api/v2/roll-list-generator", require("./controllers/rolllistctlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-2a", require("./controllers/supervisorsheet2actlrds"));
 app.use("/api/v2/conductexam/supervisor-sheet-practical", require("./controllers/supervisorsheetpracticalctlrds"));
@@ -6504,6 +6508,7 @@ app.post("/api/v2/assessmentcomponent/bulkupload", assessmentcomponentctlrds.bul
 app.get("/api/v2/syllabus/options", syllabusctlrds.getSyllabusOptions);
 app.use('/api/v2/syllabus-ayurveda',require('./controllers/syllabusAyurveda'));
 app.use('/api/v2/fee-category-transfer',require('./controllers/feeCategoryTransfer'));
+app.use('/api/v2/fees-payment-date',require('./controllers/feesPaymentDate'));
 app.get("/api/v2/syllabus/ai-options", syllabusctlrds.getSyllabusAiOptions);
 app.post("/api/v2/syllabus", syllabusctlrds.createSyllabus);
 app.get("/api/v2/syllabus", syllabusctlrds.getSyllabi);

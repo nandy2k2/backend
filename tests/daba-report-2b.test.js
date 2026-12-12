@@ -5,7 +5,11 @@ function fixture(settings={}){
  const data=(settings.rows||[{_id:'1',regno:'R1',student:'Eligible',admitcardeligible:'Yes',fees:'No',attendance:'No'},{_id:'2',regno:'R1',student:'Not eligible',admitcardeligible:'No'},{_id:'3',regno:'R2',student:'Missing flag'},{_id:'4',regno:'',student:'No regno',admitcardeligible:'Yes'}]).map(row=>({...input,...row}));
  const chain=value=>({select(){return this;},lean:async()=>value});
  const deps={express:{Router:()=>({use:fn=>{guard=fn;},get:(p,fn)=>{routes[p]=fn;}})},jsonwebtoken:{verify:()=>{if(settings.invalid)throw Error();return {colid:42,user:'staff@test'};}},'../Models/conductexamds':{find:q=>{queries.push(['exams',q]);return chain([{examname:'Final',examcode:'E1',academicyear:'2026-27'}]);},findOne:q=>{queries.push(['exam',q]);return chain(settings.missingMasters?null:{examname:'Final',examcode:'E1'});}},'../Models/conductexamcourseds':{find:q=>{queries.push(['courses',q]);return chain([{...input}]);},findOne:q=>{queries.push(['course',q]);return chain(settings.missingMasters?null:{...input});}},'../Models/conductexamrollds':{find:q=>{queries.push(['roll',q]);return chain(data.filter(row=>Object.entries(q).every(([field,value])=>row[field]===value)));}},'../Models/insdetails':{findOne:q=>{queries.push(['institution',q]);return chain({institutionname:'College'});}},'../Models/user':{find:q=>{queries.push(['user',q]);return chain([{regno:'R1',name:'Other name',photo:'a.jpg'},{regno:'R1',name:'Another name',photo:'b.jpg'},{regno:'R2',name:'Missing flag',photo:'r2.jpg'}]);}},'../services/linkedInstitutionSession':{actor:async()=>({_id:'u1',colid:42,role:settings.role||'All'})},'../Models/userPageExclusion':{exists:async()=>!!settings.excluded},'../Models/menuaccessds':{exists:async()=>!!settings.allowed},'../services/additionalAccess':{hasPage:async()=>!!settings.additional}};
- vm.runInNewContext(fs.readFileSync(require.resolve('../controllers/dabareport2b'),'utf8'),{require:path=>{assert.ok(deps[path],path);return deps[path];},module:{exports:{}},process:{env:{JWT_SECRET:'test'}}});
+ const menuExists=deps['../Models/menuaccessds'].exists;
+ deps['../Models/menuaccessds'].exists=async query=>{queries.push(['permission',query]);return menuExists(query);};
+ const module={exports:{}};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../controllers/dabareport2b'),'utf8'),{require:path=>{assert.ok(deps[path],path);return deps[path];},module,process:{env:{JWT_SECRET:'test'}}});
+ if(settings.page)module.exports.forPage(settings.page);
  return {queries,async call(path,query=input){let next=false;const req={query,get:()=> 'Bearer test'},res={statusCode:200,status(n){this.statusCode=n;return this;},json(value){this.data=value;return this;}};await guard(req,res,()=>{next=true;});if(next)await routes[path](req,res);return res;}};
 }
 test('All includes every matching roll, including duplicate/empty regnos and ineligible or missing flags',async()=>{
@@ -19,6 +23,12 @@ test('Admit Eligible filters only admitcardeligible Yes, never fees/attendance f
  assert.equal(r.data.rows.length,2);assert.deepEqual(Array.from(r.data.rows,row=>row._id),['1','4']);
  assert.equal(f.queries.find(([kind])=>kind==='roll')[1].admitcardeligible,'Yes');
  assert.equal(r.data.rows[0].fees,'No');
+});
+test('2c1 copy retains All/Admit Eligible matching and enforces its own page access',async()=>{
+ const settings={page:'/conduct-exam-daba-report-new-2c1',role:'Faculty',allowed:true};
+ const f=fixture(settings);assert.equal((await f.call('/sheet',{...input,consider:'All'})).data.rows.length,4);assert.equal((await f.call('/sheet',{...input,consider:'Admit Eligible'})).data.rows.length,2);assert.ok(f.queries.some(([kind,q])=>kind==='permission'&&q.path===settings.page));
+ const denied=await fixture({...settings,allowed:false}).call('/sheet');assert.equal(denied.statusCode,403);assert.equal(denied.data.message,'DABA New 2c1 access required');
+ assert.throws(()=>fixture({page:'/unrelated'}),/Invalid DABA page/);
 });
 test('program and course names never constrain matching, including renamed, blank or omitted names',async()=>{
  const rows=[{_id:'a',regno:'R1',program:'Old program name',course:'Old course name',admitcardeligible:'Yes'},{_id:'b',regno:'R1',program:'',course:'',admitcardeligible:'No'},{_id:'other-colid',colid:99},{_id:'other-year',academicyear:'2025-26'},{_id:'other-exam',examcode:'OTHER'},{_id:'other-program',programcode:'OTHER'},{_id:'other-course',coursecode:'OTHER'}];

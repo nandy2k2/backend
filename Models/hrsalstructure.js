@@ -52,6 +52,7 @@ status1: {
     }
 })
 //
+hrsalstructureschema.add({appraisalIncrementId:String,appraisalSourceId:String,appraisalReplacedBy:String});
 const hrsalstructure=mongoose.model('hrsalstructure',hrsalstructureschema);
 
 module.exports=hrsalstructure;

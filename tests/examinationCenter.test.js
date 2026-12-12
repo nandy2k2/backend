@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-function fixture({allow=true,excluded=false,invalid=false}={}){
+function fixture({allow=true,excluded=false,invalid=false,role='Faculty'}={}){
  let auth;const routes={},queries=[],saved=[];const chain=data=>({select(){return this;},sort(){return this;},lean:async()=>data});
- const deps={express:{Router:()=>({use:fn=>auth=fn,get:(path,fn)=>routes[path]=fn,post:(path,fn)=>routes[path]=fn})},jsonwebtoken:{verify:()=>{if(invalid)throw Error();return {user:'staff@test',colid:42};}},mongoose:{isValidObjectId:value=>typeof value==='string'&&/^[a-f\d]{24}$/i.test(value)},'../Models/user':{findOne:query=>{queries.push(query);return chain({colid:42,email:'staff@test',role:'Faculty'});}},'../Models/examinationcenterds':{find:query=>{queries.push(query);return chain([]);},create:async row=>{saved.push(row);return row;},findOneAndUpdate:async(query,update)=>{queries.push(query);saved.push(update.$set);return update.$set;},deleteMany:async query=>{queries.push(query);return {deletedCount:query._id.$in.length};}},'../Models/academicmasterinstitutionds':{distinct:async(field,query)=>{queries.push(query);return ['College'];}},'../Models/userPageExclusion':{exists:async()=>excluded},'../Models/menuaccessds':{exists:async query=>{queries.push(query);return allow;}},'../services/additionalAccess':{hasPage:async()=>false}};
+ const deps={express:{Router:()=>({use:fn=>auth=fn,get:(path,fn)=>routes[path]=fn,post:(path,fn)=>routes[path]=fn})},jsonwebtoken:{verify:()=>{if(invalid)throw Error();return {user:'staff@test',colid:42};}},mongoose:{isValidObjectId:value=>typeof value==='string'&&/^[a-f\d]{24}$/i.test(value)},'../Models/user':{findOne:query=>{queries.push(query);return chain({colid:42,email:'staff@test',role});}},'../Models/examinationcenterds':{find:query=>{queries.push(query);return chain([]);},create:async row=>{saved.push(row);return row;},findOneAndUpdate:async(query,update)=>{queries.push(query);saved.push(update.$set);return update.$set;},deleteMany:async query=>{queries.push(query);return {deletedCount:query._id.$in.length};}},'../Models/academicmasterinstitutionds':{distinct:async(field,query)=>{queries.push(query);return ['College'];}},'../Models/userPageExclusion':{exists:async()=>excluded},'../Models/menuaccessds':{exists:async query=>{queries.push(query);return allow;}},'../services/additionalAccess':{hasPage:async()=>false}};
  const module={exports:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../controllers/examinationCenter'),'utf8'),{module,require:name=>deps[name],process:{env:{JWT_SECRET:'test'}},String,Number,Object,Error});
  return {queries,saved,async call(path,body={},query={}){const req={path,body,query,get:()=> 'Bearer test'},res={code:200,status(code){this.code=code;return this;},json(data){this.data=data;}};let next=false;await auth(req,res,()=>next=true);if(next)await routes[path](req,res);return res;}};
 }
@@ -22,4 +22,12 @@ test('DABA new 2 can use active center choices with its own page permission, not
 });
 test('DABA new 2b resolves examination centers using its own assigned page permission',async()=>{
  const f=fixture();assert.equal((await f.call('/choices',{}, {page:'/conduct-exam-daba-report-new-2b'})).code,200);assert.ok(f.queries.some(query=>query.path==='/conduct-exam-daba-report-new-2b'));assert.ok(f.queries.every(query=>query.colid===42));
+});
+test('DABA new 2c uses its own center permission; Sysadmin keeps default access',async()=>{
+ const f=fixture();assert.equal((await f.call('/choices',{}, {page:'/conduct-exam-daba-report-new-2c'})).code,200);assert.ok(f.queries.some(q=>q.path==='/conduct-exam-daba-report-new-2c'));
+ assert.equal((await fixture({allow:false}).call('/choices',{}, {page:'/conduct-exam-daba-report-new-2c'})).code,403);
+ assert.equal((await fixture({role:'Sysadmin',allow:false,excluded:true}).call('/choices',{}, {page:'/conduct-exam-daba-report-new-2c'})).code,200);
+});
+test('DABA new 2c1 has independent center-choice permission',async()=>{
+ const f=fixture();assert.equal((await f.call('/choices',{}, {page:'/conduct-exam-daba-report-new-2c1'})).code,200);assert.ok(f.queries.some(q=>q.path==='/conduct-exam-daba-report-new-2c1'));
 });

@@ -1,0 +1,18 @@
+const mongoose=require('mongoose'),{Schema}=mongoose;
+const document=new Schema({name:String,url:String},{_id:false});
+const question=new Schema({id:String,question:String,type:{type:String,enum:['Text','Description','Rating','Number','Yes/No','Date']},maxscore:Number,required:Boolean},{_id:false});
+const section=new Schema({id:String,title:String,questions:[question]},{_id:false});
+const reviewer=new Schema({userid:String,name:String,email:String,stage:String},{_id:false});
+const answer=new Schema({questionid:String,value:Schema.Types.Mixed,selfscore:Number,documents:[document]},{_id:false});
+const evaluation=new Schema({questionid:String,score:Number,comments:String,documents:[document]},{_id:false});
+const Cycle=mongoose.model('hrappraisalcycleds',new Schema({colid:{type:Number,required:true},academicyear:{type:String,required:true},name:{type:String,required:true},roles:[String],active:{type:String,enum:['Yes','No'],default:'Yes'},revision:{type:Number,default:0},user:String},{timestamps:true}));
+const config=new Schema({colid:{type:Number,required:true},cycleid:{type:Schema.Types.ObjectId,required:true},role:{type:String,required:true},sections:[section],startdate:String,enddate:String,approvers:[reviewer],revision:{type:Number,default:0},user:String},{timestamps:true});
+config.index({colid:1,cycleid:1,role:1},{unique:true});
+config.add({locks:{type:Number,default:0}});Cycle.schema.add({locks:{type:Number,default:0}});
+const submission=new Schema({colid:{type:Number,required:true},cycleid:{type:Schema.Types.ObjectId,required:true},cyclename:String,academicyear:String,userid:{type:Schema.Types.ObjectId,required:true},name:String,email:String,role:String,institution:String,department:String,designation:String,sections:[section],configrevision:Number,answers:[answer],selfscore:Number,maxscore:Number,revisedscore:Number,status:{type:String,enum:['Draft','Manager review','Workflow review','Returned','Approved'],default:'Draft'},step:{type:Number,default:0},reviewers:[reviewer],currentreviewer:String,submittedat:Date,approvedat:Date,revision:{type:Number,default:0},incrementid:Schema.Types.ObjectId,history:[{stage:String,level:Number,decision:String,userid:String,name:String,email:String,date:Date,questions:[evaluation],score:Number}]},{timestamps:true});
+submission.index({colid:1,cycleid:1,userid:1},{unique:true});submission.index({colid:1,currentreviewer:1,status:1});
+const component=new Schema({sourceid:String,newid:String,component:String,type:String,structure:String,structureid:String,before:Number,after:Number,increase:Number},{_id:false});
+const increment=new Schema({colid:{type:Number,required:true},appraisalid:{type:Schema.Types.ObjectId,required:true},cycleid:Schema.Types.ObjectId,cyclename:String,academicyear:String,userid:Schema.Types.ObjectId,name:String,email:String,role:String,institution:String,department:String,designation:String,percentage:Number,effectivedate:String,status:{type:String,enum:['Scheduled','Applied','Blocked','Cancelled']},components:[component],before:Number,after:Number,increase:Number,selfscore:Number,revisedscore:Number,requestkey:String,createdby:String,createdname:String,appliedat:Date,reason:String,cancelledby:String,cancelledat:Date},{timestamps:true});
+increment.index({colid:1,appraisalid:1,requestkey:1},{unique:true});increment.index({status:1,effectivedate:1});
+const lock=new Schema({colid:Number,userid:Schema.Types.ObjectId,revision:Number});lock.index({colid:1,userid:1},{unique:true});
+module.exports={Cycle,Config:mongoose.model('hrappraisalconfigds',config),Appraisal:mongoose.model('hrappraisalsubmissionds',submission),Increment:mongoose.model('hrappraisalincrementds',increment),SalaryLock:mongoose.model('hrappraisalsalarylockds',lock)};

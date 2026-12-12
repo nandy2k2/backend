@@ -1695,6 +1695,86 @@
     "path": "/userpivotcount"
   },
   {
+    "group": "HR Appraisal and Increment",
+    "title": "Appraisal cycles",
+    "path": "/hr-appraisal-cycles"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Role questionnaires",
+    "path": "/hr-appraisal-questionnaire"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Self appraisal dates",
+    "path": "/hr-appraisal-dates"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Appraisal approval workflow",
+    "path": "/hr-appraisal-workflow"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Self appraisal",
+    "path": "/hr-self-appraisal"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Appraisal approvals",
+    "path": "/hr-appraisal-approvals"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "User appraisal report",
+    "path": "/hr-appraisal-user-report"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Appraisal summary and increment",
+    "path": "/hr-appraisal-report"
+  },
+  {
+    "group": "HR Appraisal and Increment",
+    "title": "Increment report and letters",
+    "path": "/hr-increment-report"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Feedback master",
+    "path": "/feedback-360-master"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Questionnaire",
+    "path": "/feedback-360-questionnaire"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Self feedback",
+    "path": "/feedback-360-self"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Peer feedback",
+    "path": "/feedback-360-peer"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Manager feedback",
+    "path": "/feedback-360-manager"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Reportee feedback",
+    "path": "/feedback-360-reportee"
+  },
+  {
+    "group": "360 degree feedback",
+    "title": "Comparative report",
+    "path": "/feedback-360-comparison"
+  },
+  {
     "group": "Faculty Feedback",
     "title": "Configure feedback forms",
     "path": "/faculty-feedback-forms"
@@ -2093,6 +2173,16 @@
     "group": "Conduct Examination",
     "title": "Daba new 2b",
     "path": "/conduct-exam-daba-report-new-2b"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Daba new 2c",
+    "path": "/conduct-exam-daba-report-new-2c"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Daba new 2c1",
+    "path": "/conduct-exam-daba-report-new-2c1"
   },
   {
     "group": "Conduct Examination",
@@ -2538,6 +2628,11 @@
     "group": "Fees",
     "title": "Fee category transfer",
     "path": "/fee-category-transfer"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees payment date",
+    "path": "/fees-payment-date"
   },
   {
     "group": "Fees",

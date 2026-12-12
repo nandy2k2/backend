@@ -1,13 +1,14 @@
-const router = require('express').Router();
 const jwt = require('jsonwebtoken');
 const Exam = require('../Models/conductexamds');
 const Course = require('../Models/conductexamcourseds');
 const Roll = require('../Models/conductexamrollds');
 const Institution = require('../Models/insdetails');
 const User = require('../Models/user');
-const page = '/conduct-exam-daba-report-new-2b';
 const text = value => typeof value === 'string' ? value.trim() : '';
 const handle = fn => async (req,res) => { try { await fn(req,res); } catch (e) { res.status(400).json({message:e.message}); } };
+function createRouter(page='/conduct-exam-daba-report-new-2b'){
+if(!['/conduct-exam-daba-report-new-2b','/conduct-exam-daba-report-new-2c1'].includes(page))throw Error('Invalid DABA page');
+const router = require('express').Router();
 router.use(async(req,res,next)=>{
   try {
     const identity=jwt.verify(String(req.get('authorization')||'').replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);
@@ -17,7 +18,7 @@ router.use(async(req,res,next)=>{
     if(req.query.colid!==undefined&&Number(req.query.colid)!==Number(actor.colid))return res.status(403).json({message:'Institution mismatch'});
     if(!/^Sysadmin$/i.test(actor.role)){
       const excluded=await require('../Models/userPageExclusion').exists({colid:actor.colid,userid:actor._id,role:actor.role,denied:page});
-      if(excluded||!/^All$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path:page,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,page))return res.status(403).json({message:'DABA New 2b access required'});
+      if(excluded||!/^All$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path:page,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,page))return res.status(403).json({message:page.endsWith('2c1')?'DABA New 2c1 access required':'DABA New 2b access required'});
     }
     req.dabaScope={colid:Number(actor.colid)};next();
   }catch{res.status(401).json({message:'Please log in again'});}
@@ -60,4 +61,7 @@ router.get('/sheet',handle(async(req,res)=>{
     return {...row,student:row.student||user?.name||'',photo:user?.photo||''};
   })});
 }));
-module.exports=router;
+return router;
+}
+module.exports=createRouter();
+module.exports.forPage=createRouter;

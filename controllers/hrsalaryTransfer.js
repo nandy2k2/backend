@@ -22,6 +22,7 @@ exports.generateSalary = async (req, res) => {
     try {
         const { colid, month, year } = req.body;
         const numericColid = Number(colid);
+        await require('../services/hrAppraisalIncrement').activateDue(numericColid);
 
         // 1. Get only active structure records for colid
         const structures = await hrsalstructure.find({
