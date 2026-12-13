@@ -57,6 +57,7 @@ const attendschema = new mongoose.Schema({
         type: Number,
         required: [true,'Please enter colid']
     },
+    comments: {type:String},
     status: {
         type: Number,
         required: [true,'Please enter status'],

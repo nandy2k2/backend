@@ -1,0 +1,230 @@
+[
+  {
+    "id": "overview",
+    "title": "User management, step by step",
+    "page": "/helpusermanagement",
+    "caption": "Four connected workflows",
+    "steps": [
+      "Create employee accounts",
+      "Add students and academic details",
+      "Configure additional fields",
+      "Assign roles and menu access"
+    ],
+    "speech": "The menu path is Help, then User management help. The page address is displayed above the actual screen. Welcome to the user management demo. We will create employee accounts, add students, configure additional fields, and assign role based access. The examples use fictional data and do not create or change any accounts. You can interrupt with a question, or select Ask to stop me immediately.",
+    "fields": [
+      [
+        "Employee",
+        "Faculty, counsellor, librarian"
+      ],
+      [
+        "Student",
+        "Academic year, program, semester"
+      ],
+      [
+        "Custom fields",
+        "Additional institutional information"
+      ],
+      [
+        "Access",
+        "Role, group and page permissions"
+      ]
+    ],
+    "menuPath": "Help > User management help"
+  },
+  {
+    "id": "users",
+    "title": "Add a non-student user",
+    "page": "/non-student-user-2",
+    "caption": "User management → Non Student User 2",
+    "steps": [
+      "Create the role in Role list if needed",
+      "Enter identity and contact details",
+      "Select role, institution and department",
+      "Review status and save the account"
+    ],
+    "speech": "The menu path is User management, then Non Student User 2. The page address is displayed above the actual screen. Open User management, then Non Student User 2. If the required role is missing, create it in Role list first. Enter the employee name, email, password and relevant identity, institution, department and contact details. Select the correct role and review the account status before saving. Use a strong unique password and avoid exposing real passwords during a demonstration.",
+    "fields": [
+      [
+        "Name",
+        "Anita Rao"
+      ],
+      [
+        "Email",
+        "anita@example.org"
+      ],
+      [
+        "Role",
+        "Faculty"
+      ],
+      [
+        "Institution",
+        "Demonstration College"
+      ],
+      [
+        "Department",
+        "Science"
+      ],
+      [
+        "Status",
+        "Active"
+      ]
+    ],
+    "menuPath": "User management > Non Student User 2"
+  },
+  {
+    "id": "students",
+    "title": "Add students individually or in bulk",
+    "page": "/student-data-upload-3",
+    "caption": "User management → Student data upload 3",
+    "steps": [
+      "Select academic year and admission year",
+      "Select program; program code follows",
+      "Choose semester and fee category",
+      "Add one student or use the Excel template"
+    ],
+    "speech": "The menu path is User management, then Student data upload 3. The page address is displayed above the actual screen. Open Student data upload 3. Select academic year and admission year separately, then choose the program. Its program code is selected automatically. Choose semester, gender and the matching fee category. Review the semester wise fee summary before saving. For bulk entry, download the template from the same page, keep its headers unchanged, fill the required fields and review the upload results. Other student upload pages have their own formats, so do not interchange templates.",
+    "fields": [
+      [
+        "Academic year",
+        "2026-27"
+      ],
+      [
+        "Admission year",
+        "2026"
+      ],
+      [
+        "Student name",
+        "Aarav Shah"
+      ],
+      [
+        "Program",
+        "Bachelor of Science"
+      ],
+      [
+        "Program code",
+        "BSC"
+      ],
+      [
+        "Semester",
+        "1"
+      ],
+      [
+        "Fee category",
+        "General"
+      ]
+    ],
+    "menuPath": "User management > Student data upload 3"
+  },
+  {
+    "id": "fields",
+    "title": "Add additional user fields",
+    "page": "/usercustomfields",
+    "caption": "User management → User custom fields",
+    "steps": [
+      "Set the display label and unique field name",
+      "Choose page, section and field type",
+      "Set dropdown options and required status",
+      "Keep active, order the field, then save"
+    ],
+    "speech": "The menu path is User management, then User custom fields. The page address is displayed above the actual screen. Open User custom fields to configure additional profile information. Enter a readable label and a unique field name. Select the page, section and type, such as text, date, number or dropdown. For dropdowns enter the available options. Set required and active status, choose the display order, and save. These are configurable user fields, not arbitrary changes to the database schema. Verify where the configured field appears in the relevant profile or data entry screen.",
+    "fields": [
+      [
+        "Label",
+        "Emergency contact"
+      ],
+      [
+        "Field name",
+        "emergencycontact"
+      ],
+      [
+        "Page",
+        "Page 1"
+      ],
+      [
+        "Section",
+        "Additional Details"
+      ],
+      [
+        "Type",
+        "phone"
+      ],
+      [
+        "Required",
+        "Yes"
+      ],
+      [
+        "Active",
+        "Yes"
+      ]
+    ],
+    "menuPath": "User management > User custom fields"
+  },
+  {
+    "id": "roles",
+    "title": "Assign roles and page permissions",
+    "page": "/menu-access-control-2",
+    "caption": "User management → Menu access control 2",
+    "steps": [
+      "Create or choose a role from Role list",
+      "Assign that role to the user account",
+      "Select menu groups and pages for the role",
+      "Set role-specific display names and order"
+    ],
+    "speech": "The menu path is User management, then Menu access control 2. The page address is displayed above the actual screen. A user account role and the pages available to that role are separate settings. Create the role in Role list and assign it to the account. Then open Menu access control 2, select the role and configure the groups and pages with the tree checkboxes. Display titles and group order are role specific. The same source group can be presented under different heads. Review assigned pages and save. All and Sysadmin have special default access rules, so use a normal staff role when testing restricted access.",
+    "fields": [
+      [
+        "Role",
+        "Faculty"
+      ],
+      [
+        "Menu heading",
+        "Teaching workspace"
+      ],
+      [
+        "Assigned pages",
+        "Workload, attendance, course material"
+      ],
+      [
+        "Display title",
+        "My teaching courses"
+      ],
+      [
+        "Order",
+        "1"
+      ]
+    ],
+    "menuPath": "User management > Menu access control 2"
+  },
+  {
+    "id": "verify",
+    "title": "Verify access and complete the setup",
+    "page": "/manage-access",
+    "caption": "User management → Manage access",
+    "steps": [
+      "Check the user account role and active status",
+      "Review the role’s assigned pages",
+      "Use Manage access for individual exclusions",
+      "Use Additional Access for approved extra access"
+    ],
+    "speech": "The menu path is User management, then Manage access. The page address is displayed above the actual screen. Finally, verify the account role, status and login requirements. Manage access lets you select institution, role and user and exclude pages for just that user from the role access. Additional Access is a separate route for approved extra access, with dates or permanent grants where configured. Test with the intended user and institution. If a menu is missing, check role assignment, page permissions, individual exclusions and any additional access grant. You can now ask about any step or replay a topic.",
+    "fields": [
+      [
+        "Account",
+        "Correct institution and role"
+      ],
+      [
+        "Role access",
+        "Assigned groups and pages"
+      ],
+      [
+        "Individual access",
+        "User-specific exclusions"
+      ],
+      [
+        "Additional Access",
+        "Approved extra permissions"
+      ]
+    ],
+    "menuPath": "User management > Manage access"
+  }
+]

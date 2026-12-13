@@ -55,6 +55,16 @@
     "path": "/university-mis-coordinators"
   },
   {
+    "group": "University setup",
+    "title": "Vision",
+    "path": "/university-vision"
+  },
+  {
+    "group": "University setup",
+    "title": "Mission",
+    "path": "/university-mission"
+  },
+  {
     "group": "Fee configuration new",
     "title": "Fee category master",
     "path": "/fee-configuration-new-categories"
@@ -123,6 +133,11 @@
     "group": "Fee Refund",
     "title": "Refund cancellation report",
     "path": "/fee-refund-cancellation-report"
+  },
+  {
+    "group": "Help",
+    "title": "User management demo",
+    "path": "/user-management-demo"
   },
   {
     "group": "Dashboard",
@@ -278,21 +293,6 @@
     "group": "Academic Configuration",
     "title": "My Syllabus",
     "path": "/mysyllabus"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "CO list",
-    "path": "/colist"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "PO",
-    "path": "/program-outcomes"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "My CO",
-    "path": "/myco"
   },
   {
     "group": "Academic Configuration",
@@ -1693,6 +1693,191 @@
     "group": "User management",
     "title": "User pivot count",
     "path": "/userpivotcount"
+  },
+  {
+    "group": "HR Management",
+    "title": "Employee service records",
+    "path": "/hr-service-records"
+  },
+  {
+    "group": "HR Management",
+    "title": "Employee no dues workflow",
+    "path": "/hr-employee-no-dues-workflow"
+  },
+  {
+    "group": "HR Management",
+    "title": "Request employee no dues",
+    "path": "/hr-employee-no-dues-request"
+  },
+  {
+    "group": "HR Management",
+    "title": "Approve employee no dues",
+    "path": "/hr-employee-no-dues-approvals"
+  },
+  {
+    "group": "HR Management",
+    "title": "My employee no dues status",
+    "path": "/hr-employee-no-dues-track"
+  },
+  {
+    "group": "HR Management",
+    "title": "Employee no dues certificates",
+    "path": "/hr-employee-no-dues-certificates"
+  },
+  {
+    "group": "HR Management",
+    "title": "Employee no dues report",
+    "path": "/hr-employee-no-dues-report"
+  },
+  {
+    "group": "HR Management",
+    "title": "Disciplinary action workflow",
+    "path": "/hr-disciplinary-workflow"
+  },
+  {
+    "group": "HR Management",
+    "title": "Initiate disciplinary action",
+    "path": "/hr-disciplinary-initiate"
+  },
+  {
+    "group": "HR Management",
+    "title": "My disciplinary actions",
+    "path": "/hr-disciplinary-my-actions"
+  },
+  {
+    "group": "HR Management",
+    "title": "Approve disciplinary action",
+    "path": "/hr-disciplinary-approvals"
+  },
+  {
+    "group": "HR Management",
+    "title": "Disciplinary action taken",
+    "path": "/hr-disciplinary-action-taken"
+  },
+  {
+    "group": "HR Management",
+    "title": "Disciplinary action report",
+    "path": "/hr-disciplinary-report"
+  },
+  {
+    "group": "Student leave",
+    "title": "Approval workflow",
+    "path": "/student-leave-workflow"
+  },
+  {
+    "group": "Student leave",
+    "title": "Approve student leave",
+    "path": "/student-leave-approvals"
+  },
+  {
+    "group": "Student leave",
+    "title": "Student leave report",
+    "path": "/student-leave-report"
+  },
+  {
+    "group": "Student biometric attendance",
+    "title": "Student biometric mapping",
+    "path": "/student-biometric-mapping"
+  },
+  {
+    "group": "Student biometric attendance",
+    "title": "Student biometric upload",
+    "path": "/student-biometric-upload"
+  },
+  {
+    "group": "Student biometric attendance",
+    "title": "Student biometric attendance report",
+    "path": "/student-biometric-report"
+  },
+  {
+    "group": "Student biometric attendance",
+    "title": "Attendance audit",
+    "path": "/student-attendance-audit"
+  },
+  {
+    "group": "Credit Transfer",
+    "title": "Approval workflow",
+    "path": "/credit-transfer-workflow"
+  },
+  {
+    "group": "Credit Transfer",
+    "title": "Approve Credit Transfer",
+    "path": "/credit-transfer-approvals"
+  },
+  {
+    "group": "Credit Transfer",
+    "title": "Transfer approved credits",
+    "path": "/credit-transfer-action"
+  },
+  {
+    "group": "Credit Transfer",
+    "title": "Approved Credit Transfer report",
+    "path": "/credit-transfer-report"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Student undertakings",
+    "path": "/anti-ragging-undertakings"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Undertaking report",
+    "path": "/anti-ragging-undertaking-report"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Approval workflow",
+    "path": "/anti-ragging-workflow"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Approve anti-ragging requests",
+    "path": "/anti-ragging-approvals"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Action taken",
+    "path": "/anti-ragging-action-taken"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Request report",
+    "path": "/anti-ragging-request-report"
+  },
+  {
+    "group": "Anti Ragging",
+    "title": "Action taken report",
+    "path": "/anti-ragging-action-report"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "Fees no dues",
+    "path": "/no-dues-fees"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "Library no dues",
+    "path": "/no-dues-library"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "Hostel no dues",
+    "path": "/no-dues-hostel"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "HoD no dues",
+    "path": "/no-dues-hod"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "No dues application status",
+    "path": "/no-dues-admin"
+  },
+  {
+    "group": "No Dues Certificate",
+    "title": "Generate no dues certificates",
+    "path": "/no-dues-certificates"
   },
   {
     "group": "HR Appraisal and Increment",
@@ -3263,6 +3448,56 @@
     "group": "Patient Admission",
     "title": "Patient admission",
     "path": "/dashmpadmission"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "CO list",
+    "path": "/colist"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "PO list",
+    "path": "/program-outcomes"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "My CO",
+    "path": "/myco"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "Programwise PEO",
+    "path": "/programwise-peo"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "Programwise PSO",
+    "path": "/programwise-pso"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "CO PO mapping",
+    "path": "/co-po-mapping"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "PEO CO mapping",
+    "path": "/peo-co-mapping"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "PSO CO mapping",
+    "path": "/pso-co-mapping"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "Direct Attainment",
+    "path": "/dashmmcoatt"
+  },
+  {
+    "group": "CO PO attainment",
+    "title": "Indirect Attainment",
+    "path": "/feedbackinternalmanagement1"
   },
   {
     "group": "Recruitment",

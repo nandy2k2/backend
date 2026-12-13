@@ -30,8 +30,8 @@ const bookFields = [
   "supplier", "invoiceno", "invoicedate", "keywords", "purchasedate",
   "price", "pages", "status", "remarks"
 ];
-const studentFields = ["academicyear", "program", "programcode", "semester", "section", "name", "email", "phone", "regno", "major", "minor"];
-const issueFields = ["libraryid", "libraryname", "accessionno", "title", "classification", "classificationnumber", "publisher", "publisheraddress", "category", "keywords", "invoiceno", "student", "regno", "email", "programcode", "academicyear", "semester", "issuetype", "status"];
+const studentFields = ["regulation", "institution", "academicyear", "program", "programcode", "semester", "section", "name", "email", "phone", "regno", "major", "minor"];
+const issueFields = ["program", "section", "libraryid", "libraryname", "accessionno", "title", "classification", "classificationnumber", "publisher", "publisheraddress", "category", "keywords", "invoiceno", "student", "regno", "email", "programcode", "academicyear", "semester", "issuetype", "status"];
 const roleMaxBooksFields = ["role", "bookcategory", "noofbooks", "default"];
 const roleMaxDaysFields = ["role", "bookcategory", "noofdays"];
 const ledgerFields = ["academicyear", "program", "programcode", "regulation", "semester", "student", "regno", "feegroup", "feeitem", "status"];
@@ -150,7 +150,7 @@ async function getLibrary(colid, libraryid) {
 
 function libraryPayload(library = {}) {
   return {
-    libraryid: library?._id ? String(library._id) : text(library.libraryid),
+    libraryid: text(library.libraryid) || (library?._id ? String(library._id) : ""),
     libraryname: text(library.libraryname),
     librarytype: text(library.type || library.librarytype)
   };
@@ -170,11 +170,52 @@ async function applyLibraryAccess(query, colid, source = {}, studentMode = false
     return query;
   }
   if (studentMode) return query;
-  if (/^all$/i.test(text(source.role))) return query;
+  if (/^(all|sysadmin)$/i.test(text(source.role))) return query;
   const libs = await accessibleLibraries(colid, source.user || source.email);
   query.libraryid = { $in: libs.map((row) => String(row._id)) };
   return query;
 }
+
+async function issueLibraryScope(query, colid) {
+  if (!query.libraryid) return;
+  const selection = query.libraryid;
+  const libraries = typeof selection === "string" ? [await getLibrary(colid, selection)].filter(Boolean) :
+    await LibraryMaster.find({ colid, _id: { $in: selection.$in || [] } }).lean();
+  if (!libraries.length) { query.libraryid = { $in: [] }; return; }
+  const ids = libraries.map(l => String(l._id)), names = libraries.map(l => l.libraryname);
+  // Earlier circulation records incorrectly stored book._id in libraryid.
+  const bookids = await LibraryBook.distinct("_id", { colid, libraryid: { $in: [...ids, ...names] } });
+  delete query.libraryid;
+  query.$and = [...(query.$and || []), { $or: [
+    { libraryid: { $in: [...ids, ...names, ...bookids.map(String)] } },
+    { libraryid: { $in: ["", null] }, libraryname: { $in: names } }
+  ] }];
+}
+
+exports.circulationOptions = async (req, res) => {
+  try {
+    const colid = number(req.query.colid, undefined), kind = req.query.kind, field = req.query.field;
+    if (!Number.isSafeInteger(colid) || colid <= 0) throw Error("Institution is required");
+    const fields = kind === "books" ? bookFields : kind === "students" ? [...studentFields, "regulation", "institution"] : kind === "issues" ? [...issueFields, "borrowerrole"] : [];
+    if (!fields.includes(field) || ["libraryid", "libraryname"].includes(field)) throw Error("Select a valid filter field");
+    const Model = kind === "books" ? LibraryBook : kind === "students" ? User : LibraryIssue, query = { colid };
+    if (kind === "students") query.role = /^Student$/i;
+    else { await applyLibraryAccess(query, colid, req.query); if (kind === "issues") { query.status = /^Issued$/i; await issueLibraryScope(query, colid); } }
+    const actualField = field === "borrowerrole" ? "role" : field;
+    let values = await Model.distinct(actualField, query);
+    if (kind === "issues") {
+      const userFields = ["academicyear", "program", "programcode", "semester", "section", "regno", "email", "role"];
+      if (field === "student" || userFields.includes(actualField)) {
+        values.push(...await User.distinct(field === "student" ? "name" : actualField, { colid }));
+      } else if (bookFields.includes(field)) {
+        const books = { colid }; await applyLibraryAccess(books, colid, req.query);
+        values.push(...await LibraryBook.distinct(field, books));
+      }
+      if (field === "issuetype") values.push(...issueTypes);
+    }
+    res.json({ data: [...new Set(values.map(value => String(value ?? "").trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true })) });
+  } catch (error) { res.status(400).json({ message: error.message }); }
+};
 
 async function bookPayload(body, colid) {
   const payload = {};
@@ -387,7 +428,7 @@ exports.libraries = async (req, res) => {
 exports.accessibleLibraryList = async (req, res) => {
   try {
     const colid = number(req.query.colid, undefined);
-    const data = await accessibleLibraries(colid, req.query.user || req.query.email, String(req.query.all || "").toLowerCase() === "yes" || /^all$/i.test(text(req.query.role)));
+    const data = await accessibleLibraries(colid, req.query.user || req.query.email, String(req.query.all || "").toLowerCase() === "yes" || /^(all|sysadmin)$/i.test(text(req.query.role)));
     res.json({ success: true, data });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -729,6 +770,9 @@ exports.issues = async (req, res) => {
     const query = { colid };
     await applyLibraryAccess(query, colid, req.query);
     applyFilters(query, req.query, issueFields);
+    if (text(req.query.borrowerrole)) query.role = text(req.query.borrowerrole);
+    await issueLibraryScope(query, colid);
+    if (text(req.query.status)) query.status = new RegExp("^" + escRegex(req.query.status) + "$", "i");
     if (req.query.exactregno === "yes" && text(req.query.regno)) query.regno = text(req.query.regno);
     const from = dayStart(req.query.fromdate);
     const to = dayEnd(req.query.todate);
@@ -745,59 +789,8 @@ exports.issues = async (req, res) => {
   }
 };
 
-exports.returnBook = async (req, res) => {
-  try {
-    const colid = number(req.body.colid, undefined);
-    const issue = await LibraryIssue.findOne({ _id: req.body.id, colid });
-    if (!issue) return res.status(404).json({ success: false, message: "Issue record not found" });
-    if (/^Returned$/i.test(issue.status || "")) return res.status(400).json({ success: false, message: "Book already returned" });
-    const returndate = date(req.body.returndate) || new Date();
-    const fineRule = await LibraryFine.findOne({ colid, category: issue.category, status: /^Active$/i }).lean();
-    const due = issue.duedate ? new Date(issue.duedate) : null;
-    let lateDays = 0;
-    if (due && returndate > due) lateDays = Math.ceil((returndate - due) / (1000 * 60 * 60 * 24));
-    const billableDays = Math.max(0, lateDays - number(fineRule?.graceperioddays, 0));
-    let fine = billableDays * number(fineRule?.fineperday, 0);
-    const maxFine = number(fineRule?.maxfine, 0);
-    if (maxFine > 0) fine = Math.min(fine, maxFine);
-    fine = number(req.body.fineamount, fine);
-    issue.returndate = returndate;
-    issue.fineamount = fine;
-    issue.status = "Returned";
-    issue.returnedby = text(req.body.user);
-    issue.remarks = text(req.body.remarks) || issue.remarks;
-    if (fine > 0) {
-      const ledger = await Ledgerstud.create({
-        name: issue.student,
-        user: issue.email || issue.regno,
-        feegroup: "Library Fine",
-        regno: issue.regno,
-        student: issue.student,
-        feeitem: `Library fine - ${issue.accessionno}`,
-        amount: fine,
-        paid: 0,
-        concession: 0,
-        balance: fine,
-        academicyear: issue.academicyear || "NA",
-        colid,
-        classdate: new Date(),
-        duedate: new Date(),
-        status: "Active",
-        programcode: issue.programcode,
-        semester: issue.semester,
-        comments: `Late return for ${issue.title}`
-      });
-      issue.ledgerid = String(ledger._id);
-    }
-    await issue.save();
-    const bookQuery = { colid, accessionno: issue.accessionno };
-    if (issue.libraryid) bookQuery.libraryid = issue.libraryid;
-    await LibraryBook.findOneAndUpdate(bookQuery, { status: "Available" });
-    res.json({ success: true, data: issue, fineamount: fine, latedays: lateDays });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
+exports.returnBook = require("./libraryCirculation").returnBook;
+exports.returnPreview = require("./libraryCirculation").preview;
 
 exports.roleMaxBooks = async (req, res) => {
   try {

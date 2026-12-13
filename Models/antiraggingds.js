@@ -1,0 +1,13 @@
+const mongoose=require('mongoose'),{Schema}=mongoose;
+const file=new Schema({name:String,url:String},{_id:false});
+const profile={studentid:{type:Schema.Types.ObjectId,required:true},student:String,email:String,regno:String,academicyear:String,program:String,programcode:String,semester:String,regulation:String,section:String,institution:String};
+const event=new Schema({event:String,actorid:String,actor:String,email:String,date:Date,text:String,documents:[file],attempt:Number,level:Number,decision:String,snapshot:Schema.Types.Mixed},{_id:false});
+const level=new Schema({userid:String,name:String,email:String,title:String},{_id:false});
+const undertaking=new Schema({colid:{type:Number,required:true},...profile,version:String,declaration:[String],acceptedat:Date,signedform:file,uploadedat:Date,revision:{type:Number,default:0},history:[event]},{timestamps:true});
+undertaking.index({colid:1,studentid:1,academicyear:1},{unique:true});
+const workflow=new Schema({colid:{type:Number,required:true},name:{type:String,required:true},academicyear:String,programcodes:[String],active:{type:String,enum:['Yes','No'],default:'Yes'},levels:[level],revision:{type:Number,default:0},updatedby:String},{timestamps:true});
+workflow.index({colid:1,name:1},{unique:true});
+const request=new Schema({colid:{type:Number,required:true},...profile,requestkey:{type:String,required:true},title:String,description:String,location:String,persons:String,incidentdate:Date,documents:[file],workflowid:Schema.Types.ObjectId,workflowname:String,workflowrevision:Number,levels:[level],step:{type:Number,default:0},status:{type:String,enum:['Draft','Pending approval','Approved','Rejected','Closed'],default:'Draft'},actionstatus:{type:String,enum:['Pending','In progress','Closed'],default:'Pending'},currentreviewerid:String,currentreviewer:String,revision:{type:Number,default:0},attempt:{type:Number,default:0},submittedat:Date,approvedat:Date,action:{text:String,documents:[file],date:Date,recordedat:Date,actor:String,email:String},history:[event]},{timestamps:true});
+request.index({colid:1,studentid:1,requestkey:1},{unique:true});
+request.index({colid:1,currentreviewerid:1,status:1});request.index({colid:1,academicyear:1,programcode:1,status:1});
+module.exports={Undertaking:mongoose.model('antiraggingundertakingds',undertaking),Workflow:mongoose.model('antiraggingworkflowds',workflow),Request:mongoose.model('antiraggingrequestds',request)};

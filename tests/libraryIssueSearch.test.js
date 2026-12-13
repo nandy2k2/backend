@@ -13,9 +13,9 @@ function fixture() {
   let distinctCalls = 0;
   const book = { _id: "book", colid: 42, libraryid: "library", accessionno: "B1", title: "Physics", status: "Available" };
   const models = {
-    librarybookds: { find(query) { queries.push(query); return chain([book]); }, countDocuments: async () => 1, distinct: async () => { distinctCalls++; return []; }, findOneAndUpdate: async (_, payload) => payload },
-    user: { find(query) { queries.push(query); return chain([]); }, distinct: async () => { distinctCalls++; return []; } },
-    libraryissueds: { find(query) { queries.push(query); return chain([]); }, countDocuments: async () => 0, distinct: async () => { distinctCalls++; return []; } },
+    librarybookds: { findOne:async()=>({...book,save:async()=>{}}),find(query) { queries.push(query); return chain([book]); }, countDocuments: async () => 1, distinct: async field => { distinctCalls++; return field==="_id"?["legacy-book-id"]:[]; }, findOneAndUpdate: async (_, payload) => payload },
+    user: { findOne:()=>chain({name:"Anita",regno:"R1",role:"Student"}),find(query) { queries.push(query); return chain([]); }, distinct: async () => { distinctCalls++; return []; } },
+    libraryissueds: { create:async payload=>payload,find(query) { queries.push(query); return chain([]); }, countDocuments: async () => 0, distinct: async () => { distinctCalls++; return []; } },
     librarymasterds: { find: () => chain([{ _id: "library", colid: 42, libraryname: "Main" }]), findOne: () => chain({ _id: "library", libraryname: "Main" }) },
     libraryaccessds: { find: () => chain([]) }
   };
@@ -65,4 +65,28 @@ test("on-the-fly searches skip distinct scans and retain institution and student
   assert.equal(f.queries[2].regno, "R1");
   assert.equal(f.queries[2].colid, 42);
   assert.equal(f.distinctCalls(), 0);
+});
+test("new issues store actual library ID rather than book ID",async()=>{
+ const f=fixture(),r=await f.invoke("issueBook",{}, {colid:42,libraryid:"library",accessionno:"B1",regno:"R1",user:"librarian@test"});
+ assert.equal(r.data.libraryid,"library");assert.equal(r.data.bookid,"book");
+});
+test("issued queries include legacy book IDs and correct library IDs in the selected tenant",async()=>{
+ const f=fixture();await f.invoke("issues",{colid:42,role:"All",libraryid:"Main",status:"issued",compact:"yes"});
+ const q=f.queries[0];assert.equal(q.colid,42);assert.equal(q.libraryid,undefined);
+ assert.deepEqual(Array.from(q.$and[0].$or[0].libraryid.$in),["library","Main","legacy-book-id"]);assert.ok(q.status.test("Issued"));
+});
+test("Sysadmin sees libraries without a separate assignment",async()=>{
+ const f=fixture();assert.equal((await f.invoke("accessibleLibraryList",{colid:42,user:"admin@test",role:"Sysadmin"})).data.length,1);
+});
+test("caller role All or Sysadmin does not filter borrower role; explicit borrower role is separate",async()=>{
+ for(const role of ["All","Sysadmin"]){
+  const f=fixture();await f.invoke("issues",{colid:30,libraryid:"Main",role,status:"Issued",compact:"yes"});
+  assert.equal(f.queries[0].role,undefined);assert.equal(f.queries[0].colid,30);
+ }
+ const f=fixture();await f.invoke("issues",{colid:30,libraryid:"Main",role:"All",borrowerrole:"Student",status:"Issued",compact:"yes"});
+ assert.equal(f.queries[0].role,"Student");
+});
+test("issued filter choices do not restrict borrowers by caller role and combine master values",async()=>{
+ const f=fixture(),r=await f.invoke("circulationOptions",{colid:30,libraryid:"Main",role:"All",kind:"issues",field:"borrowerrole"});
+ assert.ok(Array.isArray(r.data));
 });

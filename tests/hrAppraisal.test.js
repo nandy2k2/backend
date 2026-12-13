@@ -44,7 +44,7 @@ test('increments round every component including deductions and detect baseline 
  assert.throws(()=>logic.increase([],5),/No active/);
 });
 function fixture({role='Faculty',allow=true,excluded=false,purpose=false,managerCount=1,stage=0,status='Draft',final=false,pending=false,existingRequest=false,missingIncrementMatch=false}={}){
- const routes={},queries=[],notifications=[],saved=[],salaryWrites=[],increments=[];
+ const routes={},queries=[],notifications=[],saved=[],salaryWrites=[],increments=[],aiCalls=[];
  const actor={_id:'staff',colid:42,name:'Staff',email:'staff@test',role,institution:'College',department:'CS'};
  const manager={_id:'manager',colid:42,name:'Manager',email:'manager@test',role:'Principal'},approver={_id:'hr',name:'HR',email:'hr@test'};
  const cycle={_id:'cycle',colid:42,name:'Annual',academicyear:'2026',roles:[role],active:'Yes'};
@@ -54,13 +54,13 @@ function fixture({role='Faculty',allow=true,excluded=false,purpose=false,manager
  const session={withTransaction:async fn=>{try{return await fn();}catch(e){salaryWrites.length=0;increments.length=0;throw e;}},endSession:async()=>{}};
  class Increment{constructor(values){Object.assign(this,{_id:'increment'},values);}async save(){increments.push(this);}static exists(q){queries.push(q);return chain(q.requestkey?existingRequest:pending);}}
  const deps={express:{Router:()=>({get:(p,f)=>routes['GET '+p]=f,post:(p,f)=>routes['POST '+p]=f})},mongoose:{isValidObjectId:x=>['cycle','appraisal','staff','hr'].includes(x),startSession:async()=>session},jsonwebtoken:{verify:()=>({user:actor.email,colid:42,...(purpose?{purpose:'other'}:{})})},
- '../Models/hrappraisalds':{Cycle:{findOne:q=>{queries.push(q);return chain(cycle);},updateOne:async()=>({matchedCount:1})},Config:{findOne:q=>{queries.push(q);return chain(config);},updateOne:async()=>({matchedCount:1})},Appraisal:{findOne:q=>{queries.push(q);return chain(row);},find:q=>{queries.push(q);return chain(q.status&&q.status!==row.status?[]:[row]);},updateOne:async(q,u)=>{queries.push(q);return {matchedCount:missingIncrementMatch?0:1};}},Increment},
+ '../Models/hrappraisalds':{Cycle:{findOne:q=>{queries.push(q);return chain(cycle);},updateOne:async()=>({matchedCount:1})},Config:{findOne:q=>{queries.push(q);return chain(config);},updateOne:async()=>({matchedCount:1})},Appraisal:{exists:()=>chain(status!=='Draft'),findOne:q=>{queries.push(q);return chain(row);},find:q=>{queries.push(q);return chain(q.status&&q.status!==row.status?[]:[row]);},updateOne:async(q,u)=>{queries.push(q);return {matchedCount:missingIncrementMatch?0:1};}},Increment},
  '../Models/user':{findOne:q=>{queries.push(q);return chain(q._id?actor:manager);},find:q=>{queries.push(q);return chain([approver]);}},
  '../Models/hrsalstructure':{find:q=>{queries.push(q);return chain(salary);},create:async(values,o)=>{assert.equal(o.session,session);salaryWrites.push(values[0]);return [{_id:'new'+salaryWrites.length}];}},'../Models/organizationhierarchyds':{find:q=>{queries.push(q);return chain(Array.from({length:managerCount},(_,i)=>({manageremail:i?'other@test':'manager@test'})));}},
- '../services/hrAppraisalLogic':logic,'../services/hrAppraisalIncrement':{lock:async()=>{},activate:async()=>{}},'../services/linkedInstitutionSession':{actor:async()=>actor},'../Models/menuaccessds':{exists:async()=>allow},'../Models/userPageExclusion':{exists:async()=>excluded},'../services/additionalAccess':{hasPage:async()=>false},'../Models/userinboxnotification':{create:async value=>notifications.push(value)},
+ './aiimagefieldextractionctlrds':{generateStructuredText:async args=>{aiCalls.push(args);return {sections};}},'../services/hrAppraisalLogic':logic,'../services/hrAppraisalIncrement':{lock:async()=>{},activate:async()=>{}},'../services/linkedInstitutionSession':{actor:async()=>actor},'../Models/menuaccessds':{exists:async()=>allow},'../Models/userPageExclusion':{exists:async()=>excluded},'../services/additionalAccess':{hasPage:async()=>false},'../Models/userinboxnotification':{create:async value=>notifications.push(value)},
  multer:Object.assign(()=>({single:()=>()=>{}}),{memoryStorage:()=>({})})};
  vm.runInNewContext(fs.readFileSync(require.resolve('../controllers/hrAppraisal'),'utf8'),{module:{exports:{}},require:n=>{if(!deps[n])throw Error('Unexpected '+n);return deps[n];},process:{env:{JWT_SECRET:'test'}},Date,Object,String,Number,Set,Map,Array,Error,RegExp,JSON});
- return {queries,notifications,saved,salaryWrites,increments,get row(){return row;},async call(path,body={},method='POST'){const req={body,query:{},params:{id:'appraisal'},get:()=> 'Bearer test'},res={code:200,status(n){this.code=n;return this;},sendStatus(n){this.code=n;return this;},set(){},json(data){this.data=data;return this;}};await routes[method+' '+path](req,res);return res;}};
+ return {queries,notifications,saved,salaryWrites,increments,aiCalls,get row(){return row;},async call(path,body={},method='POST'){const req={body,query:{},params:{id:'appraisal'},get:()=> 'Bearer test'},res={code:200,status(n){this.code=n;return this;},sendStatus(n){this.code=n;return this;},set(){},json(data){this.data=data;return this;}};await routes[method+' '+path](req,res);return res;}};
 }
 test('submission snapshots manager-first workflow and scores, tenant comes from identity',async()=>{
  const f=fixture(),r=await f.call('/self',{cycleid:'cycle',revision:2,configrevision:3,answers,submit:true,colid:999});
@@ -114,4 +114,17 @@ test('same request is idempotent and preview ordering does not affect computed r
  assert.equal(r.code,200);assert.match(r.data.message,/already recorded/);assert.equal(repeated.salaryWrites.length,0);
  const f=fixture({status:'Approved'}),reordered={...incrementBody,preview:[{...incrementBody.preview[0],components:[...incrementBody.preview[0].components].reverse()}]};
  assert.equal((await f.call('/increments',reordered)).code,200);assert.equal(f.salaryWrites.length,2);
+});
+test('AI generates validated draft sections for all four providers with authenticated institution and selected year/role',async()=>{
+ for(const provider of ['Gemini','OpenAI','Claude','Ollama']){
+  const f=fixture(),r=await f.call('/config/ai',{cycleid:'cycle',role:'Faculty',academicyear:'2026',provider,model:'chosen-model',prompt:'Focus on teaching',colid:999});
+  assert.equal(r.code,200,r.data?.message);assert.equal(r.data.sections[0].questions[1].maxscore,5);assert.equal(f.aiCalls[0].colid,42);assert.equal(f.aiCalls[0].provider,provider);assert.equal(f.aiCalls[0].model,'chosen-model');
+  assert.match(f.aiCalls[0].prompt,/Faculty/);assert.match(f.aiCalls[0].prompt,/Focus on teaching/);assert.equal(f.saved.length,0);
+ }
+});
+test('AI rejects mismatched year, provider/model, excessive prompt and locked questionnaire before contacting provider',async()=>{
+ const body={cycleid:'cycle',role:'Faculty',academicyear:'2026',provider:'Gemini',model:'model'};
+ for(const [opts,patch]of [[{}, {academicyear:'2025'}],[{}, {provider:'Unknown'}],[{}, {model:''}],[{}, {prompt:'x'.repeat(6001)}],[{status:'Approved'},{}],[{allow:false},{}]]){
+  const f=fixture(opts),r=await f.call('/config/ai',{...body,...patch});assert.notEqual(r.code,200);assert.equal(f.aiCalls.length,0);assert.equal(f.saved.length,0);
+ }
 });

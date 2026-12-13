@@ -66,6 +66,15 @@ for(const mode of ['questions','dates','workflow'])router.post('/config/'+mode,w
   else await Config.create([{colid:a.colid,cycleid:b.cycleid,role,...change,revision:1,user:a.email}],{session});
  });res.json({message:'Role configuration saved'});
 }));
+router.post('/config/ai',wrap('questions',async(req,res,a)=>{
+ const b=req.body,role=text(b.role),cycle=await context(a,b.cycleid,role);
+ if(text(b.academicyear)!==cycle.academicyear)throw Error('Select the academic year matching this appraisal cycle');
+ if(!['Gemini','OpenAI','Claude','Ollama'].includes(b.provider)||!text(b.model)||text(b.model).length>160||typeof (b.prompt??'')!=='string'||(b.prompt||'').length>6000)throw Error('Select a valid AI provider and model; the optional prompt may contain up to 6000 characters');
+ if(await Appraisal.exists({colid:a.colid,cycleid:cycle._id,role,status:{$ne:'Draft'}}))throw Error('A submitted appraisal exists. Its questionnaire is locked; create a new cycle');
+ const result=await require('./aiimagefieldextractionctlrds').generateStructuredText({colid:a.colid,provider:b.provider,model:text(b.model),prompt:
+  'Generate a staff self-appraisal questionnaire for role '+role+', academic year '+cycle.academicyear+', cycle '+cycle.name+'. Include suitable performance, goals, contributions and professional development sections. Return only JSON {"sections":[{"title":"...","questions":[{"question":"...","type":"Description","maxscore":5,"required":true}]}]}. Use 2 to 4 sections with 3 to 6 questions per section. Allowed question types: Text, Description, Rating, Number, Yes/No, Date. Each question needs a positive maximum score, at most 1000; Rating must use maximum score 5. Questions must allow meaningful employee self assessment and manager scoring. Do not include answers, employee data or scores already awarded. Additional instructions: '+text(b.prompt)});
+ res.json({sections:logic.sections(result?.sections)});
+}));
 router.get('/mine',wrap('self',async(req,res,a)=>{
  const cycles=await Cycle.find({colid:a.colid,roles:a.role}).sort({createdAt:-1}).lean(),configs=await Config.find({colid:a.colid,cycleid:{$in:cycles.map(c=>c._id)},role:a.role}).lean(),rows=await Appraisal.find({colid:a.colid,userid:a._id}).sort({updatedAt:-1}).lean();res.json({cycles,configs,rows});
 }));
