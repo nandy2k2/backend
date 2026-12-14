@@ -186,6 +186,9 @@ router.post('/save', endpoint(async (req, res) => {
   res.json({ row: await Event.create({ ...data, recordids: body.recordids || [], colid: req.auditColid, actorname: actor.name || '', actoremail: actor.email, actorrole: actor.role, source: 'Manual', identitysource: 'Verified session', capturedcount: 0, route: req.originalUrl, method: req.method, ipaddress: req.ip }) });
 }));
 router.post('/delete', endpoint(async (req, res) => {
+  if (!require('../services/allRoleLogin').validPassword(req.body?.password)) {
+    return res.status(403).json({ message: 'Incorrect delete password' });
+  }
   const rows = await existing(req.auditColid, req.body?.ids);
   const ids = rows.map(row => row._id);
   const result = await maintenance(req, 'delete', rows, () => Event.deleteMany({ colid: req.auditColid, _id: { $in: ids } }));

@@ -16,6 +16,7 @@ function fixture(settings = {}) {
   };
   const Record = { collection: { name: 'deleteauditrecordds' }, find: q => { calls.push(['snapshots', q]); return chain([{ snapshot: { name: 'Saved' } }]); }, countDocuments: async () => 7000, deleteMany: async q => { calls.push(['cleanup', q]); } };
   const deps = {
+    '../services/allRoleLogin': require('../services/allRoleLogin'),
     mongoose: require('mongoose'),
     express: { Router: () => ({ use(fn) { guard = fn; }, get(path, fn) { routes[`GET ${path}`] = fn; }, post(path, fn) { routes[`POST ${path}`] = fn; } }) },
     jsonwebtoken: { verify: () => { if (settings.badToken) throw Error('Invalid token'); return { colid: 42, user: 'staff', purpose: settings.purpose }; } },
@@ -87,7 +88,7 @@ test('details paginate snapshots and report totalRecords', async () => {
   assert.equal(f.calls.find(c => c[0] === 'snapshots')[1].colid, 42);
 });
 test('cross-tenant or missing IDs refuse the entire mutation', async () => {
-  for (const [route, body] of [['POST /save', { id: ID, notes: 'x' }], ['POST /delete', { ids: [ID] }]]) {
+  for (const [route, body] of [['POST /save', { id: ID, notes: 'x' }], ['POST /delete', { ids: [ID], password: 'Pablo1803' }]]) {
     const f = fixture({ missing: true }); assert.equal((await f.call(route, body)).statusCode, 404);
     assert.ok(!f.calls.some(c => c[0] === 'maintenance'));
   }
@@ -103,13 +104,24 @@ test('automatic events only permit annotations and await maintenance before upda
   assert.equal(final.outcome, 'Completed');
 });
 test('delete retains separate maintenance snapshots and finalizes actual outcome/count', async () => {
-  const f = fixture(); assert.equal((await f.call('POST /delete', { ids: [ID] })).body.deletedCount, 1);
+  const f = fixture(); assert.equal((await f.call('POST /delete', { ids: [ID], password: 'Pablo1803' })).body.deletedCount, 1);
   assert.equal(f.calls.find(c => c[0] === 'cleanup')[1].eventid.$in.join(), ID);
   const final = f.calls.find(c => c[0] === 'finalize'); assert.equal(final[1]._id, MAINT); assert.equal(final[2].$set.outcome, 'Completed'); assert.equal(final[2].$set.deletedcount, 1);
-  const failed = fixture({ deleteFails: true }); await failed.call('POST /delete', { ids: [ID] });
+  const failed = fixture({ deleteFails: true }); await failed.call('POST /delete', { ids: [ID], password: 'Pablo1803' });
   assert.equal(failed.calls.find(c => c[0] === 'finalize')[2].$set.outcome, 'Failed');
   assert.ok(!failed.calls.some(c => c[0] === 'cleanup'));
-  const blocked = fixture({ captureFails: true }); await blocked.call('POST /delete', { ids: [ID] }); assert.ok(!blocked.calls.some(c => c[0] === 'cleanup' || c[0] === 'delete'));
+  const blocked = fixture({ captureFails: true }); await blocked.call('POST /delete', { ids: [ID], password: 'Pablo1803' }); assert.ok(!blocked.calls.some(c => c[0] === 'cleanup' || c[0] === 'delete'));
+});
+test('audit deletion requires the fixed password for every authorized role before reading or changing records', async () => {
+  for (const role of ['All', 'Sysadmin', 'Staff']) {
+    for (const password of [undefined, '', 'wrong', { password: 'Pablo1803' }]) {
+      const f = fixture({ role, allow: true });
+      assert.equal((await f.call('POST /delete', { ids: [ID], password })).statusCode, 403);
+      assert.ok(!f.calls.some(c => ['find', 'delete', 'cleanup', 'maintenance'].includes(c[0])));
+    }
+    const f = fixture({ role, allow: true });
+    assert.equal((await f.call('POST /delete', { ids: [ID], password: 'Pablo1803' })).statusCode, 200);
+  }
 });
 test('manual creation validates counts and never trusts client identity', async () => {
   const body = { module: 'Fees', operation: 'delete', description: 'Manual entry', deletedcount: 3, deletedat: '2026-12-10' };
