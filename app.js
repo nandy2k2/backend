@@ -756,6 +756,8 @@ app.use('/api/v2/outcome-mapping', require('./controllers/outcomeMapping'));
 app.use('/api/v2/credit-transfer', require('./controllers/creditTransfer'));
 app.use('/api/v2/student-biometric', require('./controllers/studentBiometric'));
 app.use('/api/v2/student-leave', require('./controllers/studentLeave'));
+app.use('/api/v2/self-workload', require('./controllers/selfWorkload'));
+app.use('/api/v2/hr-resignation', require('./controllers/hrResignation'));
 require('./services/hrAppraisalIncrement').startScheduler();
 app.use('/api/v2/lead-transfer-notifications',require('./controllers/leadTransferNotifications'));
 app.use('/api/v2/crm2-merge-approval',require('./controllers/crm2MergeApproval').router);

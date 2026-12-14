@@ -17,6 +17,9 @@ const hrExpenseSubmissionSchema = new mongoose.Schema({
   approvedamount: { type: Number, default: 0 },
   approvalhistory: { type: Array, default: [] },
   salaryposted: { type: String, default: 'No' },
+  settlementposted: { type: String, default: 'No' },
+  settlementresignationid: mongoose.Schema.Types.ObjectId,
+  settlementledgerids: [mongoose.Schema.Types.ObjectId],
   user: { type: String, default: '' },
   comments: { type: String, default: '' }
 }, { timestamps: true });

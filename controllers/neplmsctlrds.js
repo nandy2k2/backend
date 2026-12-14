@@ -773,7 +773,9 @@ exports.gradeAssignmentSubmission = async (req, res) => {
 
 exports.aiEvaluateAssignmentSubmission = async (req, res) => {
   try {
-    const colid = Number(req.user?.colid || req.body.colid);
+    const checkPlagiarism = req.body.checkPlagiarism === true;
+    const reviewer = checkPlagiarism ? await require('../utils/assignmentReviewAccess').actor(req) : null;
+    const colid = Number(reviewer?.colid || req.user?.colid || req.body.colid);
     const id = text(req.body.id);
     if (!colid) return res.status(400).json({ success: false, message: "colid is required" });
     if (!id) return res.status(400).json({ success: false, message: "Submission is required" });
@@ -782,6 +784,10 @@ exports.aiEvaluateAssignmentSubmission = async (req, res) => {
     if (!submission) return res.status(404).json({ success: false, message: "Submission not found" });
 
     const assignment = await NepLmsResource.findOne({ _id: submission.assignmentid, colid, resourcetype: "Assignment" }).lean();
+    if (checkPlagiarism) {
+      if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' });
+      await require('../utils/assignmentReviewAccess').authorize(reviewer, assignment);
+    }
     const fullmarks = optionalNumber(req.body.fullmarks || submission.fullmarks || assignment?.fullmarks);
     if (!fullmarks) return res.status(400).json({ success: false, message: "Full marks are required before AI evaluation" });
 
@@ -808,16 +814,28 @@ exports.aiEvaluateAssignmentSubmission = async (req, res) => {
       });
     }
 
+    if (checkPlagiarism) {
+      submission.plagiarismreview = await require('../utils/assignmentPlagiarismReview').reviewSubmission({ submission, assignment, colid, checkedby: reviewer.email });
+      submission.plagiarismpercentage = submission.plagiarismreview.percentage;
+    }
     submission.fullmarks = fullmarks;
     submission.marks = marks;
     submission.facultycomments = comments || text(raw);
-    submission.gradedby = text(req.body.gradedby || req.body.user);
+    submission.gradedby = reviewer ? reviewer.name || reviewer.email : text(req.body.gradedby || req.body.user);
     submission.gradeddate = new Date();
     submission.status = "AI Evaluated";
-    const data = await submission.save();
+    const data = checkPlagiarism ? await NepLmsAssignmentSubmission.findOneAndUpdate({
+      _id: submission._id, colid, updatedAt: submission.updatedAt || { $exists: false }
+    }, { $set: {
+      fullmarks: submission.fullmarks, marks: submission.marks, facultycomments: submission.facultycomments,
+      gradedby: submission.gradedby, gradeddate: submission.gradeddate, status: submission.status,
+      plagiarismpercentage: submission.plagiarismpercentage, plagiarismreview: submission.plagiarismreview,
+      ...(req.body.checkAiContent === true ? { aicontentreview: submission.aicontentreview } : {})
+    } }, { new: true, runValidators: true }) : await submission.save();
+    if (!data) return res.status(409).json({ success: false, message: 'The submission changed during evaluation. Reload and evaluate the latest version.' });
     res.json({ success: true, data, raw });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 

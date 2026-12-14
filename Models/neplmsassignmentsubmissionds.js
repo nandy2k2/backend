@@ -23,6 +23,8 @@ const nepLmsAssignmentSubmissionSchema = new mongoose.Schema(
     marks: { type: Number, default: 0 },
     facultycomments: { type: String, trim: true },
     aicontentreview: { type: mongoose.Schema.Types.Mixed },
+    plagiarismpercentage: { type: Number, min: 0, max: 100, default: null },
+    plagiarismreview: { type: mongoose.Schema.Types.Mixed },
     gradedby: { type: String, trim: true },
     gradeddate: { type: Date },
     submitteddate: { type: Date, default: Date.now },

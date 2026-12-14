@@ -826,6 +826,21 @@
   },
   {
     "group": "Workload",
+    "title": "Add my workload",
+    "path": "/add-my-workload"
+  },
+  {
+    "group": "Workload",
+    "title": "Workload approval workflow",
+    "path": "/workload-approval-workflow"
+  },
+  {
+    "group": "Workload",
+    "title": "Approve faculty workload",
+    "path": "/workload-approvals"
+  },
+  {
+    "group": "Workload",
     "title": "Workload assignment",
     "path": "/workloadassignment"
   },
@@ -1693,6 +1708,31 @@
     "group": "User management",
     "title": "User pivot count",
     "path": "/userpivotcount"
+  },
+  {
+    "group": "HR Resignation",
+    "title": "Resignation approval workflow",
+    "path": "/hr-resignation-workflow"
+  },
+  {
+    "group": "HR Resignation",
+    "title": "My resignation",
+    "path": "/hr-resignation-request"
+  },
+  {
+    "group": "HR Resignation",
+    "title": "Manager resignation approval",
+    "path": "/hr-resignation-manager-approval"
+  },
+  {
+    "group": "HR Resignation",
+    "title": "Resignation workflow approval",
+    "path": "/hr-resignation-approval"
+  },
+  {
+    "group": "HR Resignation",
+    "title": "Final settlement",
+    "path": "/hr-resignation-settlement"
   },
   {
     "group": "HR Management",

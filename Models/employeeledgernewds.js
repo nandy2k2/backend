@@ -20,7 +20,15 @@ const employeeLedgerNewSchema = new mongoose.Schema({
   sheetid: { type: String },
   user: { type: String },
   status1: { type: String, default: 'Paid' },
-  comments: { type: String, default: 'NA' }
+  comments: { type: String, default: 'NA' },
+  employeeid: mongoose.Schema.Types.ObjectId,
+  entrykind: { type: String, enum: ['', 'Accrual', 'Payment', 'Adjustment'], default: '' },
+  resignationid: mongoose.Schema.Types.ObjectId,
+  settlementsource: String,
+  bank: String,
+  periodfrom: String,
+  periodto: String,
+  denominations: [{ denomination: Number, notes: Number, amount: Number }]
 }, { timestamps: true });
 
 employeeLedgerNewSchema.index({ colid: 1, empid: 1, month: 1, year: 1 });

@@ -4,7 +4,7 @@ const Awsconfig = require('../Models/awsconfig');
 const { convert } = require('html-to-text');
 const LIMITATION = 'This is an unverified AI-style assessment, not proof of authorship. Human writing can be flagged and AI writing can be missed. It cannot identify the AI tool used or reliably establish complete or partial AI generation. Do not use this result alone for penalties.';
 const findings = ['Predominantly AI-like', 'Mixed AI-like', 'No clear indicators', 'Inconclusive'];
-async function extractContent(submission, colid) {
+async function extractContent(submission, colid, { timeoutMs = 20000 } = {}) {
   let attachmentText = '', attachmentStatus = 'No attachment', truncated = false;
   if (submission.url || submission.key) {
     attachmentStatus = 'Attachment not inspected: no accessible institution-owned AWS file';
@@ -14,7 +14,7 @@ async function extractContent(submission, colid) {
         if (!config || config.bucket !== submission.bucket) throw new Error('AWS configuration does not match submitted file');
         const extension = path.extname(submission.originalname || submission.filename || submission.key).toLowerCase();
         if (!['.pdf','.docx','.txt','.md','.csv','.html','.htm'].includes(extension)) throw new Error('Unsupported file type; images/scanned documents require text extraction or OCR');
-        const s3 = new AWS.S3({ accessKeyId: config.username, secretAccessKey: config.password, region: config.region, httpOptions: { timeout: 20000 } });
+        const s3 = new AWS.S3({ accessKeyId: config.username, secretAccessKey: config.password, region: config.region, httpOptions: { timeout: timeoutMs, ...(timeoutMs < 20000 ? { connectTimeout: timeoutMs } : {}) }, ...(timeoutMs < 20000 ? { maxRetries: 0 } : {}) });
         const params = { Bucket: config.bucket, Key: submission.key };
         const head = await s3.headObject(params).promise();
         if (!head.ContentLength || head.ContentLength > 10 * 1024 * 1024) throw new Error('File is empty or exceeds the 10 MB inspection limit');
