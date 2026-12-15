@@ -43,7 +43,7 @@ function modelConfig(kind) {
   const Model = models[kind];
   if (!Model) return null;
   const fields = Object.keys(Model.schema.paths).filter((field) => field !== "__v");
-  const editableFields = fields.filter((field) => !["_id", "createdAt", "updatedAt"].includes(field));
+  const editableFields = fields.filter((field) => !["_id", "createdAt", "updatedAt"].includes(field) && !field.startsWith('feeAccounting'));
   const numberFields = fields.filter((field) => Model.schema.paths[field]?.instance === "Number");
   const dateFields = fields.filter((field) => Model.schema.paths[field]?.instance === "Date");
   return { Model, fields, editableFields, numberFields, dateFields };
@@ -474,8 +474,11 @@ exports.reconcileCheques = async (req, res) => {
         }
       );
 
-      journalDocs.push(journalFromAccount({ account: debitAccount, amount: paidAmount, type: "Debit", row, cheque: matched, user: req.body.user, name: req.body.name, colid, realizedDate }));
-      journalDocs.push(journalFromAccount({ account: creditAccount, amount: paidAmount, type: "Credit", row, cheque: matched, user: req.body.user, name: req.body.name, colid, realizedDate }));
+      // An enabled fee bridge owns accounting only; cheque realization and fee balances remain unchanged.
+      if (!await require('../services/feeAccounting').isEnabled(ledger)) {
+        journalDocs.push(journalFromAccount({ account: debitAccount, amount: paidAmount, type: "Debit", row, cheque: matched, user: req.body.user, name: req.body.name, colid, realizedDate }));
+        journalDocs.push(journalFromAccount({ account: creditAccount, amount: paidAmount, type: "Credit", row, cheque: matched, user: req.body.user, name: req.body.name, colid, realizedDate }));
+      }
       results.push({
         row: index + 2,
         status: "Matched",

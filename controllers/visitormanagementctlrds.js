@@ -10,6 +10,7 @@ const num = (value, fallback = 0) => {
 const esc = (value) => text(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const uniq = (rows) => [...new Set((rows || []).map(text).filter(Boolean))].sort();
 const asDate = (value) => value ? new Date(value) : null;
+const publicProtected = ['approvalstatus', 'approvedby', 'approvedbyemail', 'approvedat', 'approvalremarks', 'passstatus', 'issuedby', 'issuedbyemail', 'issuedat', 'gatepassgenerated', 'gatepassgeneratedby', 'gatepassgeneratedbyemail', 'gatepassgeneratedat', 'intime', 'outtime', 'whomtomeet', 'whomtomeetemail', 'department'];
 
 const base = (req) => ({
   colid: num(req.body.colid || req.query.colid),
@@ -55,6 +56,7 @@ const payload = (body = {}) => {
     visitorname: text(body.visitorname),
     visitoremail: text(body.visitoremail),
     visitorphone: text(body.visitorphone),
+    photo: /^https?:\/\//i.test(text(body.photo)) ? text(body.photo) : '',
     organization: text(body.organization),
     visitoridtype: text(body.visitoridtype),
     visitoridno: text(body.visitoridno),
@@ -138,7 +140,13 @@ exports.options = async (req, res) => {
 
 exports.list = async (req, res) => {
   try {
-    const rows = await VisitorPass.find(queryFrom(req.query)).sort({ visitdate: -1, createdAt: -1 }).limit(2000).lean();
+    const query = queryFrom(req.query);
+    if (req.query.approvalinbox === 'Yes') {
+      const a = await require('../services/visitorPublic').actor(req, ['/visitor-approval']);
+      query.colid = a.colid;
+      query.$or = [{ publicformid: { $exists: false } }, { whomtomeetemail: a.email }];
+    }
+    const rows = await VisitorPass.find(query).sort({ visitdate: -1, createdAt: -1 }).limit(2000).lean();
     res.json({ success: true, data: rows });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -148,9 +156,21 @@ exports.list = async (req, res) => {
 exports.save = async (req, res) => {
   try {
     const data = payload(req.body);
+    let publicVisitor = false;
+    if (req.body.id) {
+      const existing = await VisitorPass.findOne({ _id: req.body.id, colid: data.colid }).lean();
+      if (existing?.publicformid) {
+        const a = await require('../services/visitorPublic').actor(req, ['/visitor-management']);
+        if (Number(a.colid) !== Number(existing.colid)) return res.status(403).json({ message: 'Visitor belongs to another institution' });
+        publicVisitor = true;
+        data.whomtomeetemail = existing.whomtomeetemail;
+      }
+    }
     if (!data.colid || !data.visitorname || !data.visitorphone || !data.whomtomeetemail) {
       return res.status(400).json({ success: false, message: "Visitor name, phone and whom to meet are required" });
     }
+    // Do not overwrite approval/check-in changes made while an editor was open.
+    if (publicVisitor) for (const field of publicProtected) delete data[field];
     const row = req.body.id
       ? await VisitorPass.findOneAndUpdate({ _id: req.body.id, colid: data.colid }, data, { new: true })
       : await VisitorPass.create(data);
@@ -166,6 +186,12 @@ exports.action = async (req, res) => {
     const row = await VisitorPass.findOne({ _id: req.body.id, colid });
     if (!row) return res.status(404).json({ success: false, message: "Visitor pass not found" });
     const action = text(req.body.action).toLowerCase();
+    if (row.publicformid) {
+      const a = await require('../services/visitorPublic').actor(req, ['/visitor-approval', '/visitor-management', '/visitor-gate-pass-generation', '/visitor-my-meetings']);
+      if (Number(a.colid) !== Number(row.colid)) return res.status(403).json({ message: 'Visitor belongs to another institution' });
+      if (['approve', 'reject', 'meetingupdate'].includes(action) && text(a.email).toLowerCase() !== text(row.whomtomeetemail).toLowerCase()) return res.status(403).json({ message: 'Only the target user can approve or reject this visitor' });
+      req.body.name = a.name; req.body.user = a.email;
+    }
     if (action === "approve" || action === "reject") {
       row.approvalstatus = action === "approve" ? "Approved" : "Rejected";
       row.passstatus = action === "approve" ? "Issued" : "Rejected";
@@ -204,7 +230,7 @@ exports.action = async (req, res) => {
     await row.save();
     res.json({ success: true, data: row });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
 

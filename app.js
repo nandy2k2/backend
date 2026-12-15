@@ -51,6 +51,7 @@ const DB1=process.env.DATABASE2;
 
 mongoose.connect(DB1).then(con => {
     console.log('Connected');
+    require('./services/feeAccounting').start().catch(error => console.error('Fee accounting worker could not start:', error.message));
 })
 
 // mongoose.connect(DB1, {
@@ -106,7 +107,7 @@ const app=express();
 app.use(function(req, res, next) {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token, X-Delete-Password, X-All-Role-Password, X-Page-Access-Token");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-auth-token, X-Auth-Token, X-Delete-Password, X-All-Role-Password, X-Page-Access-Token, X-Visitor-Session");
   res.header("Access-Control-Max-Age", "86400");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -159,6 +160,8 @@ const transcriptController = require('./controllers/transcriptctlrds');
 const transcriptMeetingController = require('./controllers/transcriptmeetingctlrds');
 const liveMeetingController = require('./controllers/livemeetingctlrds');
 const visitorManagementController = require('./controllers/visitormanagementctlrds');
+app.use('/api/v2/visitor-public', require('./controllers/visitorpublicctlrds'));
+app.use('/api/v2/admission-competitive-marks', require('./controllers/admissioncompetitivemarksctlrds'));
 const userCustomFieldController = require('./controllers/usercustomfielddsctlr');
 const studentAcademicActivityController = require('./controllers/studentacademicactivityctlrds');
 const userDataManagementController = require('./controllers/userdatamanagementdsctlr');
@@ -5580,6 +5583,12 @@ app.post("/api/v2/generateinstitutecode", generatecodedsctlr.generateinstituteco
 
 const accountdsctlr = require("./controllers/accountdsctlr.js");
 const financenewctlrds = require("./controllers/financenewctlrds.js");
+require('./services/feeAccountingCapture').installFeeAccountingCapture(require('./services/feeAccounting'));
+app.use('/api/v2/fee-accounting', require('./controllers/feeAccounting'));
+app.use('/api/v2/electives', require('./controllers/electivePlanning'));
+app.use('/api/v2/enrollment-profile', require('./controllers/enrollmentProfile'));
+app.use('/api/v2/management-overview', require('./controllers/managementOverview'));
+app.use('/api/v2/manual-library-fine', require('./controllers/manualLibraryFine'));
 const trialbalancedsctlr = require("./controllers/trialbalancedsctlr.js");
 
 // AccountGroup routes
@@ -7720,6 +7729,7 @@ app.get('/api/v2/purchase2/pr-availability', purchase2crudctlrds.getPrAvailabili
 app.use('/api/v2/purchase2',require('./controllers/purchase2PrSetup'));
 app.use('/api/v2/purchase2/operations',require('./controllers/purchase2Operations'));
 app.use('/api/v2/purchase2/manager-dashboard',require('./controllers/purchase2ManagerDashboard'));
+app.use('/api/v2/purchase2/open-po-report',require('./controllers/purchase2OpenPoReport'));
 app.use('/api/v2/purchase2/pr-category',require('./controllers/purchase2PrCategoryApproval'));
 app.use('/api/v2/purchase2/vendor-catalog',require('./controllers/purchase2VendorCatalog'));
 app.post('/api/v2/purchase2/po-from-pr', purchase2crudctlrds.createPoFromPr);

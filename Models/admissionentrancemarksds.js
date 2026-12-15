@@ -4,7 +4,10 @@ const AdmissionEntranceMarkItemSchema = new mongoose.Schema({
   componentid: String,
   component: String,
   maxmarks: { type: Number, default: 0 },
-  marks: { type: Number, default: 0 }
+  marks: { type: Number, default: 0 },
+  competitiveexam: { type: String, trim: true },
+  competitivemarksupdatedby: String,
+  competitivemarksupdatedat: Date
 }, { _id: false });
 
 const AdmissionEntranceMarksSchema = new mongoose.Schema({

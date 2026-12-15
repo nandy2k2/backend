@@ -1,0 +1,14 @@
+const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs');
+async function authorize({ role = 'All', colid = 30, suppliedColid, excluded = false, granted = false, purpose, institutionDashboardId } = {}) {
+  let middleware, status = 200, passed = false;
+  const router = { use(fn) { middleware = fn; }, get() {} }, req = { get: () => 'Bearer test', query: suppliedColid === undefined ? {} : { colid: suppliedColid } };
+  const query = value => ({ select() { return this; }, lean: async () => value });
+  const mocks = { express: { Router: () => router }, jsonwebtoken: { verify: () => ({ purpose, institutionDashboardId }) }, '../Models/user': { findOne: scope => { assert.equal(scope.colid, 30); return query({ status: 1 }); } }, '../Models/mprograms': {}, '../Models/ledgerstud': {}, '../services/managementOverview': require('../services/managementOverview'), '../services/linkedInstitutionSession': { actor: async () => ({ _id: 'actor', role, colid, authenticationcolid: 30 }) }, '../Models/userPageExclusion': { exists: async () => excluded }, '../Models/menuaccessds': { exists: async () => granted }, '../services/additionalAccess': { hasPage: async () => false }, '../Models/academicmasterinstitutionds': { findOne: scope => { assert.equal(scope.colid, colid); return query({ institution: 'Allowed college' }); } } };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../controllers/managementOverview'), 'utf8'), { require: key => { if (!(key in mocks)) throw Error(`Unexpected import: ${key}`); return mocks[key]; }, process, module: { exports: {} } });
+  await middleware(req, { set() {}, sendStatus(s) { status = s; }, status(s) { status = s; return this; }, json() {} }, () => { passed = true; });
+  return { passed, status, scope: req.scope };
+}
+test('students and purpose tokens cannot access management records', async () => { assert.equal((await authorize({ role: 'Student' })).status, 403); assert.equal((await authorize({ purpose: 'public' })).status, 403); });
+test('caller cannot select another colid; linked institution derives scope from verified actor', async () => { assert.equal((await authorize({ suppliedColid: 99 })).status, 403); assert.equal((await authorize({ colid: 99 })).scope.colid, 99); });
+test('page permissions and user exclusions are enforced', async () => { assert.equal((await authorize({ role: 'Faculty' })).status, 403); assert.equal((await authorize({ role: 'Faculty', granted: true })).passed, true); assert.equal((await authorize({ excluded: true })).status, 403); assert.equal((await authorize({ role: 'Sysadmin', excluded: true })).passed, true); });
+test('institution-specific login cannot retrieve records outside the selected institution', async () => { assert.equal((await authorize({ institutionDashboardId: 'institution' })).scope.institution, 'Allowed college'); });

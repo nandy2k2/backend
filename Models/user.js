@@ -300,6 +300,7 @@ const userschema = new mongoose.Schema({
     profileapprovalcomments:{
         type: String
     },
+    enrollmentprofilerevision: { type: Number, default: 0 },
     customFields: {
         type: Map,
         of: mongoose.Schema.Types.Mixed,

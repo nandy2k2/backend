@@ -872,11 +872,18 @@ exports.saveEntranceMarks = async (req, res) => {
     }).lean();
     const byId = new Map(components.map((c) => [String(c._id), c]));
     const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
+    const previous = rows.length ? await AdmissionEntranceMarks.find({
+      colid, academicyear: text(req.body.academicyear), regulation: text(req.body.regulation),
+      programcode: text(req.body.programcode), applicationid: { $in: rows.map(row => text(row.applicationid)) }
+    }).select('applicationid marks').lean() : [];
+    const priorByApplication = new Map(previous.map(row => [row.applicationid, row]));
     const ops = rows.map((row) => {
       const marksObj = row.componentMarks || {};
       const marks = Object.keys(marksObj).map((componentid) => {
         const component = byId.get(componentid) || {};
+        const prior = priorByApplication.get(text(row.applicationid))?.marks?.find(mark => mark.componentid === componentid);
         return {
+          ...(prior?.competitiveexam ? { competitiveexam: prior.competitiveexam, competitivemarksupdatedby: prior.competitivemarksupdatedby, competitivemarksupdatedat: prior.competitivemarksupdatedat } : {}),
           componentid,
           component: component.component || "",
           maxmarks: num(component.maxmarks),

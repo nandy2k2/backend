@@ -7,6 +7,10 @@ const VisitorManagementSchema = new mongoose.Schema({
   visitorname: { type: String, trim: true, required: true },
   visitoremail: { type: String, trim: true },
   visitorphone: { type: String, trim: true },
+  photo: { type: String, trim: true },
+  publicformid: { type: mongoose.Schema.Types.ObjectId, ref: 'visitorpublicformds', index: true },
+  publictokenhash: { type: String, select: false, index: true },
+  publicsubmissionkeyhash: { type: String, select: false },
   organization: { type: String, trim: true },
   visitoridtype: { type: String, trim: true },
   visitoridno: { type: String, trim: true },
@@ -50,5 +54,6 @@ const VisitorManagementSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 VisitorManagementSchema.index({ colid: 1, visitdate: 1, approvalstatus: 1, passstatus: 1, finalmeetingstatus: 1 });
+VisitorManagementSchema.index({ publicsubmissionkeyhash: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.models.visitormanagementds || mongoose.model("visitormanagementds", VisitorManagementSchema);

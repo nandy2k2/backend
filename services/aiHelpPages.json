@@ -1,5 +1,35 @@
 [
   {
+    "group": "Enrollment",
+    "title": "Student data upload - Enrollment",
+    "path": "/enrollment-student-data-upload"
+  },
+  {
+    "group": "Enrollment",
+    "title": "Programwise documents",
+    "path": "/enrollment-program-documents"
+  },
+  {
+    "group": "Enrollment",
+    "title": "Profile field preferences",
+    "path": "/enrollment-profile-preferences"
+  },
+  {
+    "group": "Enrollment",
+    "title": "Profile approval workflow",
+    "path": "/enrollment-profile-workflow"
+  },
+  {
+    "group": "Enrollment",
+    "title": "Profile Edit",
+    "path": "/enrollment-my-profile"
+  },
+  {
+    "group": "Enrollment",
+    "title": "Review profile requests",
+    "path": "/enrollment-profile-approvals"
+  },
+  {
     "group": "University setup",
     "title": "Institution master",
     "path": "/academic-master-institutions"
@@ -138,6 +168,11 @@
     "group": "Help",
     "title": "User management demo",
     "path": "/user-management-demo"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Management Overview Dashboard",
+    "path": "/management-overview-dashboard"
   },
   {
     "group": "Dashboard",
@@ -1328,6 +1363,41 @@
     "group": "Internal marks approval",
     "title": "Internal marks approval",
     "path": "/internal-marks-approval"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Visitor public forms",
+    "path": "/visitor-public-forms"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Visitor gate pass",
+    "path": "/visitor-management"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Visitor approval",
+    "path": "/visitor-approval"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Generate gate pass",
+    "path": "/visitor-gate-pass-generation"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "My visitor meetings",
+    "path": "/visitor-my-meetings"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Visitor reports",
+    "path": "/visitor-management-report"
+  },
+  {
+    "group": "Visitor Management",
+    "title": "Visitor meeting report",
+    "path": "/visitor-meeting-report"
   },
   {
     "group": "User management",
@@ -2826,6 +2896,11 @@
   },
   {
     "group": "Admission entrance",
+    "title": "Import Competitive exam marks",
+    "path": "/admission-competitive-exam-marks"
+  },
+  {
+    "group": "Admission entrance",
     "title": "Entrance report",
     "path": "/admission-entrance-report"
   },
@@ -2858,6 +2933,11 @@
     "group": "Fees",
     "title": "Fees payment date",
     "path": "/fees-payment-date"
+  },
+  {
+    "group": "Fees",
+    "title": "Library fine",
+    "path": "/fees-library-fine"
   },
   {
     "group": "Fees",
@@ -3328,6 +3408,11 @@
     "group": "Purchase 2",
     "title": "PO detail report",
     "path": "/purchase2-po-detail-report"
+  },
+  {
+    "group": "Purchase 2",
+    "title": "Open PO report",
+    "path": "/purchase2-open-po-report"
   },
   {
     "group": "Purchase 2",

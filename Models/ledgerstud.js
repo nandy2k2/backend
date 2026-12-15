@@ -43,6 +43,7 @@ const ledgerstudschema = new mongoose.Schema({
         type: Number
     },
     scholarshiprevision: { type: Number },
+    libraryfinekey: { type: String },
      Latefinedue: {
         type: Number
     },
@@ -222,6 +223,7 @@ ledgerstudschema.index({ colid: 1, academicyear: 1 });
 ledgerstudschema.index({ colid: 1, programcode: 1 });
 ledgerstudschema.index({ colid: 1, classdate: 1 });
 ledgerstudschema.index({ colid: 1, regno: 1 });
+ledgerstudschema.index({ colid: 1, libraryfinekey: 1 }, { unique: true, partialFilterExpression: { libraryfinekey: { $type: 'string' } } });
 
 
 ledgerstudschema.post('save',async function(doc){
