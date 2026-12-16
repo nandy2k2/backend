@@ -5,6 +5,7 @@ const examFeeScope = {paid:{$gt:0},$or:[{feecategory:/^(practical\s+)?exam\s+fee
 
 const filterFields = [
   "academicyear",
+  "institution",
   "admissionyear",
   "regulation",
   "program",
@@ -112,6 +113,7 @@ exports.getFeesPaidReportOptions = async (req, res) => {
     if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
 
     const baseQuery = { colid };
+    if (req.partialFeesOnly) Object.assign(baseQuery, require('../services/partialFeePaid').apply(baseQuery));
     const paiddate = {};
     const from = dateAtStart(req.query.fromdate);
     const to = dateAtEnd(req.query.todate);
@@ -150,15 +152,19 @@ exports.getFeesPaidReport = async (req, res) => {
   try {
     const { query, error } = buildQuery(req.query);
     if (error) return res.status(400).json({ success: false, message: error });
+    if (req.partialFeesOnly) {
+      Object.assign(query, require('../services/partialFeePaid').apply(query));
+      if (!req.query.fromdate && !req.query.todate) delete query.paiddate;
+    }
     if(req.examFeesOnly){
       if(typeof req.query.academicyear!=="string"||!req.query.academicyear.trim()||req.query.academicyear.includes(","))return res.status(400).json({message:"Select one academic year"});
       Object.assign(query,examFeeScope);
     }
 
     const data = await Ledgerstud.find(query)
-      .select("feeid academicyear admissionyear regulation program programcode major minor semester section student name regno user feegroup feecategory feeitem feebook cashbook status paymode paydetails type installment paiddate amount paid concession balance comments colid")
+      .select("institution duedate feeid academicyear admissionyear regulation program programcode major minor semester section student name regno user feegroup feecategory feeitem feebook cashbook status paymode paydetails type installment paiddate amount paid concession balance comments colid")
       .sort({ programcode: 1, student: 1, paiddate: -1, feegroup: 1, feeitem: 1 })
-      .limit(10000)
+      .limit(req.partialFeesOnly ? 0 : 10000)
       .lean();
 
     const regnos = [...new Set(data.map((row) => text(row.regno)).filter(Boolean))];
@@ -226,3 +232,5 @@ exports.getFeesPaidReport = async (req, res) => {
 
 exports.examFeesOptions=(req,res)=>{req.examFeesOnly=true;return exports.getFeesPaidReportOptions(req,res);};
 exports.examFeesReport=(req,res)=>{req.examFeesOnly=true;return exports.getFeesPaidReport(req,res);};
+exports.partialFeesOptions=(req,res)=>{req.partialFeesOnly=true;return exports.getFeesPaidReportOptions(req,res);};
+exports.partialFeesReport=(req,res)=>{req.partialFeesOnly=true;return exports.getFeesPaidReport(req,res);};

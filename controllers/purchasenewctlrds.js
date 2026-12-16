@@ -28,6 +28,7 @@ const AiConfiguration = require("../Models/aiconfigurationds");
 const OllamaConfiguration = require("../Models/ollamaconfigurationds");
 const Awsconfig = require("../Models/awsconfig");
 const { appendBlock } = require("./blockchainledgerctlrds");
+const sampleApprovals = require('../services/purchaseNewSampleApprovals');
 
 const num = (value, fallback = undefined) => {
   const parsed = Number(value);
@@ -168,7 +169,7 @@ const addRfpHistory = (item, action, req, comments = "") => {
 };
 
 const firstGenericState = async (item, workflowtype) => {
-  const levels = await PurchaseApprovalWorkflow.find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
+  const levels = await sampleApprovals.model(PurchaseApprovalWorkflow, item).find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
   levels.sort(byLevelAsc);
   if (levels.length) {
     item.stage = workflowtype;
@@ -183,7 +184,7 @@ const firstGenericState = async (item, workflowtype) => {
 };
 
 const progressGeneric = async (item, workflowtype) => {
-  const levels = await PurchaseApprovalWorkflow.find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
+  const levels = await sampleApprovals.model(PurchaseApprovalWorkflow, item).find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
   const next = levels.filter((level) => num(level.level, 0) > num(item.currentlevel, 0)).sort(byLevelAsc)[0];
   if (next) {
     item.stage = workflowtype;
@@ -198,7 +199,7 @@ const progressGeneric = async (item, workflowtype) => {
 };
 
 const regressGeneric = async (item, workflowtype) => {
-  const levels = await PurchaseApprovalWorkflow.find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
+  const levels = await sampleApprovals.model(PurchaseApprovalWorkflow, item).find({ colid: item.colid, workflowtype, active: "Yes" }).lean();
   const previous = levels.filter((level) => num(level.level, 0) < num(item.currentlevel, 0)).sort(byLevelDesc)[0];
   if (previous) {
     item.stage = workflowtype;
@@ -214,7 +215,7 @@ const regressGeneric = async (item, workflowtype) => {
 const matchingGenericLevel = async (item, req, workflowtype) => {
   const role = clean(req.body.role || req.query.role);
   const useremail = clean(req.body.useremail || req.query.useremail || req.body.user || req.query.user);
-  const levels = await PurchaseApprovalWorkflow.find({ colid: item.colid, workflowtype, active: "Yes", approverrole: role }).lean();
+  const levels = await sampleApprovals.model(PurchaseApprovalWorkflow, item).find({ colid: item.colid, workflowtype, active: "Yes", approverrole: role }).lean();
   return levels.find((level) => num(level.level, 0) === num(item.currentlevel, 0) && approverMatches(level, useremail)) || null;
 };
 
@@ -276,7 +277,7 @@ const callOllamaJson = async (config, prompt) => {
 };
 
 const nextInstitutionState = async (item) => {
-  const levels = await InstitutionWorkflow.find({ colid: item.colid, active: "Yes" }).lean();
+  const levels = await sampleApprovals.model(InstitutionWorkflow, item).find({ colid: item.colid, active: "Yes" }).lean();
   levels.sort(byLevelAsc);
   if (levels.length) {
     item.stage = "Institution";
@@ -291,7 +292,7 @@ const nextInstitutionState = async (item) => {
 };
 
 const nextDepartmentState = async (item) => {
-  const levels = await DepartmentWorkflow.find({
+  const levels = await sampleApprovals.model(DepartmentWorkflow, item).find({
     colid: item.colid,
     active: "Yes",
     department: { $in: [item.department, "All"] }
@@ -307,7 +308,7 @@ const nextDepartmentState = async (item) => {
 };
 
 const nextStoreState = async (item) => {
-  const levels = await StoreWorkflow.find({
+  const levels = await sampleApprovals.model(StoreWorkflow, item).find({
     colid: item.colid,
     active: "Yes",
     store: item.store
@@ -331,7 +332,7 @@ const approveIndentState = (item) => {
 
 const progressItem = async (item) => {
   if (item.stage === "Store") {
-    const levels = await StoreWorkflow.find({
+    const levels = await sampleApprovals.model(StoreWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       store: item.store
@@ -346,7 +347,7 @@ const progressItem = async (item) => {
     return;
   }
   if (item.stage === "Department") {
-    const levels = await DepartmentWorkflow.find({
+    const levels = await sampleApprovals.model(DepartmentWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       department: { $in: [item.department, "All"] }
@@ -361,7 +362,7 @@ const progressItem = async (item) => {
     return;
   }
   if (item.stage === "Institution") {
-    const levels = await InstitutionWorkflow.find({ colid: item.colid, active: "Yes" }).lean();
+    const levels = await sampleApprovals.model(InstitutionWorkflow, item).find({ colid: item.colid, active: "Yes" }).lean();
     const next = levels.filter((level) => num(level.level, 0) > num(item.currentlevel, 0)).sort(byLevelAsc)[0];
     if (next) {
       item.currentlevel = num(next.level, item.currentlevel);
@@ -374,14 +375,14 @@ const progressItem = async (item) => {
 
 const regressItem = async (item) => {
   if (item.stage === "Institution") {
-    const institutionLevels = await InstitutionWorkflow.find({ colid: item.colid, active: "Yes" }).lean();
+    const institutionLevels = await sampleApprovals.model(InstitutionWorkflow, item).find({ colid: item.colid, active: "Yes" }).lean();
     const previousInstitution = institutionLevels.filter((level) => num(level.level, 0) < num(item.currentlevel, 0)).sort(byLevelDesc)[0];
     if (previousInstitution) {
       item.currentlevel = num(previousInstitution.level, item.currentlevel);
       item.status = `Institution Pending Level ${item.currentlevel}`;
       return;
     }
-    const departmentLevels = await DepartmentWorkflow.find({
+    const departmentLevels = await sampleApprovals.model(DepartmentWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       department: { $in: [item.department, "All"] }
@@ -395,7 +396,7 @@ const regressItem = async (item) => {
     }
   }
   if (item.stage === "Department") {
-    const levels = await DepartmentWorkflow.find({
+    const levels = await sampleApprovals.model(DepartmentWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       department: { $in: [item.department, "All"] }
@@ -408,7 +409,7 @@ const regressItem = async (item) => {
     }
   }
   if (item.stage === "Store") {
-    const levels = await StoreWorkflow.find({
+    const levels = await sampleApprovals.model(StoreWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       store: item.store
@@ -430,7 +431,7 @@ const matchingWorkflowLevel = async (item, req) => {
   const useremail = clean(req.body.useremail || req.query.useremail || req.body.user || req.query.user);
   if (!role) return null;
   if (item.stage === "Store") {
-    const levels = await StoreWorkflow.find({
+    const levels = await sampleApprovals.model(StoreWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       approverrole: role,
@@ -439,7 +440,7 @@ const matchingWorkflowLevel = async (item, req) => {
     return levels.find((level) => num(level.level, 0) === num(item.currentlevel, 0) && approverMatches(level, useremail)) || null;
   }
   if (item.stage === "Department") {
-    const levels = await DepartmentWorkflow.find({
+    const levels = await sampleApprovals.model(DepartmentWorkflow, item).find({
       colid: item.colid,
       active: "Yes",
       approverrole: role,
@@ -448,7 +449,7 @@ const matchingWorkflowLevel = async (item, req) => {
     return levels.find((level) => num(level.level, 0) === num(item.currentlevel, 0) && approverMatches(level, useremail)) || null;
   }
   if (item.stage === "Institution") {
-    const levels = await InstitutionWorkflow.find({ colid: item.colid, active: "Yes", approverrole: role }).lean();
+    const levels = await sampleApprovals.model(InstitutionWorkflow, item).find({ colid: item.colid, active: "Yes", approverrole: role }).lean();
     return levels.find((level) => num(level.level, 0) === num(item.currentlevel, 0) && approverMatches(level, useremail)) || null;
   }
   return null;
@@ -1125,7 +1126,8 @@ exports.getApprovalQueue = async (req, res) => {
         or.push({ stage: "Institution", currentlevel: num(level.level, 0) });
       });
     }
-    const data = or.length ? await PurchaseIndent.find({ colid, $or: or }).sort({ department: 1, category: 1, createdAt: 1 }).lean() : [];
+    let data = or.length ? await PurchaseIndent.find({ colid, $or: or }).sort({ department: 1, category: 1, createdAt: 1 }).lean() : [];
+    data = await sampleApprovals.queue(PurchaseIndent, data, colid, role, useremail, stage ? [stage] : ['Store', 'Department', 'Institution']);
     res.json({ success: true, data });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -1551,7 +1553,9 @@ exports.createRfp = async (req, res) => {
     const count = await PurchaseRfp.countDocuments({ colid });
     const rfpid = clean(req.body.rfpid) || `RFP-${colid}-${String(count + 1).padStart(5, "0")}`;
     const first = indents[0];
+    const sampleContext = sampleApprovals.context(indents);
     const rfp = await PurchaseRfp.create({
+      ...sampleContext,
       colid,
       rfpid,
       title: clean(req.body.title) || rfpid,
@@ -1615,7 +1619,8 @@ exports.getRfpApprovalQueue = async (req, res) => {
     const useremail = clean(req.query.useremail || req.query.user);
     const levels = await PurchaseApprovalWorkflow.find({ colid, workflowtype: "RFP", active: "Yes", approverrole: role }).lean();
     const ors = levels.filter((level) => approverMatches(level, useremail)).map((level) => ({ stage: "RFP", currentlevel: num(level.level, 0) }));
-    const data = ors.length ? await PurchaseRfp.find({ colid, $or: ors }).sort({ createdAt: 1 }).lean() : [];
+    let data = ors.length ? await PurchaseRfp.find({ colid, $or: ors }).sort({ createdAt: 1 }).lean() : [];
+    data = await sampleApprovals.queue(PurchaseRfp, data, colid, role, useremail, ['RFP']);
     res.json({ success: true, data });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -2247,6 +2252,7 @@ exports.createPurchaseOrderFromSubmission = async (req, res) => {
     const count = await PurchaseNewPurchaseOrder.countDocuments({ colid: submission.colid });
     const poid = clean(req.body.poid) || `PNPO-${submission.colid}-${String(count + 1).padStart(5, "0")}`;
     const po = await PurchaseNewPurchaseOrder.create({
+      ...sampleApprovals.context(rfp),
       colid: submission.colid,
       poid,
       title: clean(req.body.title) || `${poid} - ${submission.vendorname}`,
@@ -2301,9 +2307,10 @@ exports.getPoApprovalQueue = async (req, res) => {
     const useremail = clean(req.query.useremail || req.query.user);
     const levels = await PurchaseApprovalWorkflow.find({ colid, workflowtype: "PurchaseOrder", active: "Yes", approverrole: role }).lean();
     const allowedLevels = levels.filter((level) => approverMatches(level, useremail)).map((level) => num(level.level, 0));
-    const data = allowedLevels.length
+    let data = allowedLevels.length
       ? await PurchaseNewPurchaseOrder.find({ colid, stage: "PurchaseOrder", currentlevel: { $in: allowedLevels } }).sort({ createdAt: 1 }).lean()
       : [];
+    data = await sampleApprovals.queue(PurchaseNewPurchaseOrder, data, colid, role, useremail, ['PurchaseOrder']);
     res.json({ success: true, data });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -2589,6 +2596,7 @@ exports.saveInvoice = async (req, res) => {
     const payload = {
       colid,
       invoiceid: clean(req.body.invoiceid) || `PNINV-${colid}-${String(count + 1).padStart(5, "0")}`,
+      ...sampleApprovals.context(po),
       invoiceno: clean(req.body.invoiceno),
       invoicedate: req.body.invoicedate ? new Date(req.body.invoicedate) : new Date(),
       po: po._id,
@@ -2641,7 +2649,8 @@ exports.getInvoiceApprovalQueue = async (req, res) => {
     const useremail = clean(req.query.useremail || req.query.user);
     const levels = await PurchaseApprovalWorkflow.find({ colid, workflowtype: "FinancePayment", active: "Yes", approverrole: role }).lean();
     const allowedLevels = levels.filter((level) => approverMatches(level, useremail)).map((level) => num(level.level, 0));
-    const data = allowedLevels.length ? await PurchaseNewInvoice.find({ colid, stage: "FinancePayment", currentlevel: { $in: allowedLevels } }).sort({ createdAt: 1 }).lean() : [];
+    let data = allowedLevels.length ? await PurchaseNewInvoice.find({ colid, stage: "FinancePayment", currentlevel: { $in: allowedLevels } }).sort({ createdAt: 1 }).lean() : [];
+    data = await sampleApprovals.queue(PurchaseNewInvoice, data, colid, role, useremail, ['FinancePayment']);
     res.json({ success: true, data });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });

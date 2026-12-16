@@ -129,9 +129,11 @@ exports.getFeeApplicationOptions = async (req, res) => {
       distinctSorted(Fees, "status", feeQuery)
     ]);
 
+    const studentFeeCategories = await distinctSorted(User, 'feecategory', studentQuery);
     res.json({
       success: true,
       studentOptions: {
+        feecategory: studentFeeCategories,
         academicyear: Array.from(new Set([...userAcademicYears, ...userAdmissionYears])).sort(),
         regulation: userRegulations,
         program: userPrograms,
@@ -173,7 +175,7 @@ exports.searchFeeApplicationStudents = async (req, res) => {
 
     const query = buildStudentQuery(colid, Array.isArray(req.body.filters) ? req.body.filters : []);
     const data = await User.find(query)
-      .select("name email phone regno academicyear admissionyear program programcode department regulation Major Minor IDC semester section category gender colid")
+      .select("name email phone regno academicyear admissionyear program programcode department regulation Major Minor IDC semester section category feecategory gender colid")
       .sort({ academicyear: -1, admissionyear: -1, programcode: 1, name: 1 })
       .limit(1000)
       .lean();

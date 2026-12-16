@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const purchaseNewRfpSchema = new mongoose.Schema({
+  samplebatchid: { type: String, index: true },
+  sampleworkflow: mongoose.Schema.Types.Mixed,
   colid: { type: Number, required: true, index: true },
   rfpid: { type: String, index: true },
   title: { type: String, required: true },

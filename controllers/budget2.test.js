@@ -1,0 +1,30 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),mongoose=require('mongoose'),jwt=require('jsonwebtoken');
+const router=require('./budget2'),User=require('../Models/user'),sessions=require('../services/linkedInstitutionSession'),{Request,CategoryLock}=require('../Models/budget2ds'),Notifications=require('../Models/userinboxnotification');
+const handler=router.stack.find(l=>l.route?.path==='/review').route.stack[0].handle;
+test('approval uses authenticated colid, enforces revision/current reviewer and locks only at final university approval',async()=>{
+ const old={verify:jwt.verify,actor:sessions.actor,user:User.findOne,find:Request.findOne,lock:CategoryLock.findOneAndUpdate,start:mongoose.startSession,notify:Notifications.create};let saved=0,locked=0,query;
+ const userid='012345678901234567890123',requestid='112345678901234567890123',lineid='212345678901234567890123';
+ const line={_id:lineid,categoryid:'cat',category:'Equipment',subcategory:'Lab',amount:2500,approvedAmount:null,attempt:1,status:'Pending',stage:'University',step:0,institutionLevels:[],universityLevels:[{approvers:[{userid,email:'reviewer@example.invalid'}]}],history:[],files:[],comment:'',toObject(){return {...this};}};
+ const lines=[line];lines.id=id=>id===lineid?line:null;const row={_id:requestid,colid:30,owner:'another-user',budgetid:'budget',institutionid:'institution',email:'requester@example.invalid',revision:0,lines,save:async()=>{saved++;}};
+ const req={get:()=>'',query:{view:'university',colid:999},body:{view:'university',colid:999,decision:'Approved',comment:'Reviewed',items:[{requestid,lineid,revision:0}]}},res={status(n){this.code=n;return this;},sendStatus(n){this.code=n;return this;},set(){},json(data){this.data=data;return this;}};
+ try{
+  jwt.verify=()=>({user:'reviewer@example.invalid'});sessions.actor=async()=>({_id:userid,colid:30,authenticationcolid:30});User.findOne=()=>({select:()=>({lean:async()=>({_id:userid,role:'Sysadmin',status:1,name:'Reviewer',email:'reviewer@example.invalid'})})});mongoose.startSession=async()=>({withTransaction:async fn=>fn(),endSession:async()=>{}});Request.findOne=q=>{query=q;return {session:async()=>row};};CategoryLock.findOneAndUpdate=async q=>{assert.equal(q.colid,30);locked++;return {closed:true};};Notifications.create=async()=>({});
+  await handler(req,res);assert.equal(saved,1);assert.equal(locked,1);assert.equal(query.colid,30);assert.equal(line.approvedAmount,2500);assert.equal(line.history[0].comment,'Reviewed');
+  await handler(req,res);assert.equal(res.code,409);assert.equal(saved,1);
+  row.revision=0;line.status='Pending';line.stage='Institution';await handler(req,res);assert.equal(res.code,400);assert.equal(saved,1);
+ }finally{jwt.verify=old.verify;sessions.actor=old.actor;User.findOne=old.user;Request.findOne=old.find;CategoryLock.findOneAndUpdate=old.lock;mongoose.startSession=old.start;Notifications.create=old.notify;}
+});
+test('an edit permit is consumed once and resubmission keeps the last approved amount while restarting both approval routes',async()=>{
+ const {Budget,Workflow,Edit}=require('../Models/budget2ds');const old={verify:jwt.verify,actor:sessions.actor,user:User.findOne,users:User.find,find:Request.findOne,budget:Budget.findOne,flow:Workflow.findOne,flowUpdate:Workflow.updateOne,edit:Edit.findOne,start:mongoose.startSession,notify:Notifications.create};
+ const owner='012345678901234567890123',reviewer='312345678901234567890123',requestid='112345678901234567890123',lineid='212345678901234567890123',budgetid='412345678901234567890123';let saved=0;
+ const line={_id:lineid,amount:1000,approvedAmount:1000,attempt:1,status:'Edit permitted',editPermit:'512345678901234567890123',history:[]},lines=[line];lines.id=()=>line;
+ const row={_id:requestid,owner,budgetid,institutionid:'612345678901234567890123',revision:0,lines,save:async()=>{saved++;}};
+ const permit={_id:line.editPermit,status:'Granted',revision:0,save:async()=>{}};
+ const chain=data=>({select(){return this;},session(){return this;},lean:async()=>data});
+ const req={get:()=>'',query:{view:'edit'},body:{requestid,lineid,revision:0,amount:'1500.00',approvedAmount:999999,comment:'Approved edit for updated estimate.',files:[]}},res={status(n){this.code=n;return this;},sendStatus(n){this.code=n;},set(){},json(d){this.data=d;}};
+ try{
+  jwt.verify=()=>({user:'owner@example.invalid'});sessions.actor=async()=>({_id:owner,colid:30,authenticationcolid:30});User.findOne=()=>chain({_id:owner,name:'Owner',email:'owner@example.invalid',role:'Sysadmin',status:1});User.find=()=>chain([{_id:reviewer,name:'Reviewer',email:'reviewer@example.invalid',role:'All',status:1}]);mongoose.startSession=async()=>({withTransaction:fn=>fn(),endSession:async()=>{}});Request.findOne=q=>{assert.equal(q.colid,30);assert.equal(q.owner,owner);return {session:async()=>row};};Budget.findOne=()=>chain({_id:budgetid,active:'Yes'});Workflow.findOne=q=>chain({_id:'workflow',revision:0,active:'Yes',levels:[{title:q.kind,approvers:[{userid:reviewer}]}]});Workflow.updateOne=async()=>({matchedCount:1});Edit.findOne=q=>{assert.equal(q.status,'Granted');assert.equal(q.lineAttempt,1);return {session:async()=>permit};};Notifications.create=async()=>({});
+  const resubmit=router.stack.find(l=>l.route?.path==='/resubmit').route.stack[0].handle;await resubmit(req,res);assert.equal(saved,1);assert.equal(line.amount,1500);assert.equal(line.approvedAmount,1000);assert.equal(line.stage,'Institution');assert.equal(line.status,'Pending');assert.equal(line.attempt,2);assert.equal(line.editPermit,'');assert.equal(permit.status,'Consumed');assert.equal(line.institutionLevels.length,1);assert.equal(line.universityLevels.length,1);
+  await resubmit(req,res);assert.equal(res.code,409);assert.equal(saved,1);
+ }finally{jwt.verify=old.verify;sessions.actor=old.actor;User.findOne=old.user;User.find=old.users;Request.findOne=old.find;Budget.findOne=old.budget;Workflow.findOne=old.flow;Workflow.updateOne=old.flowUpdate;Edit.findOne=old.edit;mongoose.startSession=old.start;Notifications.create=old.notify;}
+});

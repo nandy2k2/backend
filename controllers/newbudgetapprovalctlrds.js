@@ -420,6 +420,19 @@ exports.getBudgetItems = async (req, res) => {
   }
 };
 
+exports.getAnalysis2 = async (req, res) => {
+  try {
+    const colid = num(req.query.colid);
+    if (!colid || colid < 1) throw new Error('Valid colid is required');
+    const rows = await BudgetItem.find({ colid }).sort({ createdAt: -1 }).lean();
+    const emails = [...new Set(rows.map(row => clean(row.submittedby).toLowerCase()).filter(Boolean))];
+    const users = emails.length ? await User.find({ colid, email: { $in: emails.map(email => new RegExp(`^${escapeRegex(email)}$`, 'i')) } }).select('email institution').lean() : [];
+    res.json({ status: 'success', data: require('../services/newBudgetAnalysis2').enrich(rows, users) });
+  } catch (err) {
+    res.status(400).json({ status: 'fail', message: err.message });
+  }
+};
+
 exports.getSubmissionStatus = async (req, res) => {
   try {
     const colid = num(req.query.colid);

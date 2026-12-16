@@ -166,6 +166,11 @@
   },
   {
     "group": "Help",
+    "title": "Purchase New user manual",
+    "path": "/help-purchase-new"
+  },
+  {
+    "group": "Help",
     "title": "User management demo",
     "path": "/user-management-demo"
   },
@@ -1086,6 +1091,11 @@
   },
   {
     "group": "Integrated LMS",
+    "title": "Document avatar",
+    "path": "/neplms-document-avatar"
+  },
+  {
+    "group": "Integrated LMS",
     "title": "Remedial",
     "path": "/neplmsremedial"
   },
@@ -1418,6 +1428,11 @@
     "group": "User management",
     "title": "Programwise access",
     "path": "/programwiseaccess"
+  },
+  {
+    "group": "User management",
+    "title": "Change institution",
+    "path": "/change-institution"
   },
   {
     "group": "User management",
@@ -2416,6 +2431,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Generate admit card S2",
+    "path": "/conduct-exam-hall-ticket-s2"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Admit card 4",
     "path": "/conduct-exam-admit-card-4"
   },
@@ -3101,6 +3121,11 @@
   },
   {
     "group": "Fees",
+    "title": "Partial fee paid report",
+    "path": "/partial-fee-paid-report"
+  },
+  {
+    "group": "Fees",
     "title": "Exam fees report",
     "path": "/exam-fees-report"
   },
@@ -3570,6 +3595,281 @@
     "path": "/purchase2/storegrnitemsds2"
   },
   {
+    "group": "Budget 2",
+    "title": "Budget master",
+    "path": "/budget2-master"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Budget categories",
+    "path": "/budget2-categories"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Budget subcategories",
+    "path": "/budget2-subcategories"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Institution approval workflow",
+    "path": "/budget2-institution-workflow"
+  },
+  {
+    "group": "Budget 2",
+    "title": "University approval workflow",
+    "path": "/budget2-university-workflow"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Budget reapproval workflow",
+    "path": "/budget2-reapproval-workflow"
+  },
+  {
+    "group": "Budget 2",
+    "title": "My budget requests",
+    "path": "/budget2-requests"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Institution budget approval",
+    "path": "/budget2-institution-approval"
+  },
+  {
+    "group": "Budget 2",
+    "title": "University budget approval",
+    "path": "/budget2-university-approval"
+  },
+  {
+    "group": "Budget 2",
+    "title": "University bulk budget approval",
+    "path": "/budget2-university-bulk"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Budget edit requests",
+    "path": "/budget2-edit-requests"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Approve budget edit requests",
+    "path": "/budget2-edit-approval"
+  },
+  {
+    "group": "Budget 2",
+    "title": "Budget analysis",
+    "path": "/budget2-analysis"
+  },
+  {
+    "group": "Budget approval",
+    "title": "Budget analysis 2",
+    "path": "/newbudgetanalysis2"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST registrations and GL mapping",
+    "path": "/gst/setup-registration"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST book entries",
+    "path": "/gst/setup-books"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-1 statement import",
+    "path": "/gst/setup-gstr1"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-2B statement import",
+    "path": "/gst/setup-gstr2b"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-3B summary import",
+    "path": "/gst/setup-gstr3b"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "ITC adjustment entries",
+    "path": "/gst/setup-adjustment"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST payment entries",
+    "path": "/gst/setup-payment"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST filing entries",
+    "path": "/gst/setup-filing"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST and TDS tax master",
+    "path": "/gst/setup-taxmaster"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Sales Register",
+    "path": "/gst/sales"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Purchase Register",
+    "path": "/gst/purchase"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "Input Tax Credit (ITC) Register",
+    "path": "/gst/itc"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "RCM Register",
+    "path": "/gst/rcm"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Output Liability Report",
+    "path": "/gst/output"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Input Credit Report",
+    "path": "/gst/input"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "Eligible and Ineligible ITC Report",
+    "path": "/gst/eligibility"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "Blocked ITC Report",
+    "path": "/gst/blocked"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-1 Reconciliation",
+    "path": "/gst/gstr1-reconciliation"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-2B vs Purchase Register Reconciliation",
+    "path": "/gst/gstr2b-reconciliation"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GSTR-3B vs Books Reconciliation",
+    "path": "/gst/gstr3b-reconciliation"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Rate-wise Summary",
+    "path": "/gst/rates"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "HSN/SAC-wise Summary",
+    "path": "/gst/hsn"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "B2B, B2C, Export and Exempt Supply Reports",
+    "path": "/gst/supplies"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "Credit/Debit Note Reconciliation",
+    "path": "/gst/notes"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "ITC Reversal and Reclaim Report",
+    "path": "/gst/reversals"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Payment and Challan Register",
+    "path": "/gst/payments"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Return Filing Status",
+    "path": "/gst/filing"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Liability Reconciliation with General Ledger",
+    "path": "/gst/gl"
+  },
+  {
+    "group": "GST & Indirect Taxation",
+    "title": "GST Audit and Annual Return Data",
+    "path": "/gst/audit"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Chart of Accounts Master",
+    "path": "/additional-reports/accounts"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Cost Centre Master",
+    "path": "/additional-reports/costcentres"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Cost Category Master",
+    "path": "/additional-reports/costcategories"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Department and Faculty Master",
+    "path": "/additional-reports/departments"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Student and Course Master",
+    "path": "/additional-reports/students"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Vendor and Customer Master",
+    "path": "/additional-reports/parties"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Employee Master",
+    "path": "/additional-reports/employees"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Item and Inventory Master",
+    "path": "/additional-reports/inventory"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "GST and TDS Tax Master",
+    "path": "/additional-reports/taxes"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Project and Grant Master",
+    "path": "/additional-reports/projects"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Budget Head Master",
+    "path": "/additional-reports/budgets"
+  },
+  {
+    "group": "Additional Reports",
+    "title": "Bank and Branch Master",
+    "path": "/additional-reports/banks"
+  },
+  {
     "group": "Patient Admission",
     "title": "Patient admission",
     "path": "/dashmpadmission"
@@ -3638,5 +3938,15 @@
     "group": "Settings",
     "title": "Access password",
     "path": "/settings-access-password"
+  },
+  {
+    "group": "Settings",
+    "title": "Dummy purchase new data",
+    "path": "/settings-dummy-purchase-new-data"
+  },
+  {
+    "group": "Settings",
+    "title": "HeyGen configuration",
+    "path": "/settings-heygen"
   }
 ]

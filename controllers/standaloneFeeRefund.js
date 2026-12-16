@@ -27,6 +27,24 @@ router.get('/:section/options',permit,handle(async(req,res)=>{
 }));
 router.post('/requests/students',permitFor('requests'),handle(async(req,res)=>{const rows=await User.find({colid:req.actor.colid,role:/^Student$/i,...filters(req.body,studentFields)}).select('name regno email academicyear admissionyear regulation program programcode semester section institution quota').sort({name:1}).lean();res.json({rows});}));
 function permitFor(section){return (req,res,next)=>{req.params.section=section;return permit(req,res,next);};}
+router.get('/:section/student-attendance',permit,handle(async(req,res)=>{
+ if(!['requests','approvals','payments','report'].includes(req.params.section))throw Error('Refund page access required');
+ const colid=req.actor.colid;
+ let student;
+ if(req.query.requestid){
+  const request=await Request.findOne({_id:service.objectId(req.query.requestid),colid}).select('snapshot').lean();
+  if(!request)throw Error('Refund request not found');
+  const identity=request.snapshot.email?{email:request.snapshot.email}:{regno:request.snapshot.regno};
+  if(!identity.email&&!identity.regno)throw Error('Refund request has no student identifier');
+  const matches=await User.find({colid,role:/^Student$/i,...identity}).select('name regno email program programcode').limit(2).lean();
+  if(matches.length!==1)throw Error('Student record is missing or ambiguous. Resolve it in User master before viewing attendance');
+  student=matches[0];
+ }else{
+  student=await User.findOne({_id:service.objectId(req.query.studentid),colid,role:/^Student$/i}).select('name regno email program programcode').lean();
+  if(!student)throw Error('Student not found in your institution');
+ }
+ res.json(await require('../services/feeRefundAttendance').load(colid,student,{User,model:name=>require('../Models/'+name)}));
+}));
 router.get('/requests/ledger',permitFor('requests'),handle(async(req,res)=>{if(!text(req.query.regno))throw Error('Select a student');const rows=await Ledger.find({colid:req.actor.colid,regno:text(req.query.regno),paid:{$gt:0}}).lean();const result=[];for(const row of rows)result.push({...Object.fromEntries(['_id','regno','academicyear','semester','program','programcode','feebook','feegroup','feecategory','feeitem','paid','refundable'].map(key=>[key,row[key]])),available:(await service.capacity(row,null))/100});res.json({rows:result});}));
 router.post('/:section/search',permit,handle(async(req,res)=>{const colid=req.actor.colid,section=req.params.section;
  if(['receipts','cancellation','cancellation-report'].includes(section))return res.json({rows:await receipts.loadRows(colid,req.body,section==='cancellation-report'),institution:await Institution.findOne({colid}).lean()||{}});

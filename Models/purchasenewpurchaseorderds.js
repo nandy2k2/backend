@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const purchaseNewPurchaseOrderSchema = new mongoose.Schema({
+  samplebatchid: { type: String, index: true },
+  sampleworkflow: mongoose.Schema.Types.Mixed,
   colid: { type: Number, required: true, index: true },
   poid: { type: String, required: true, trim: true, index: true },
   title: { type: String, trim: true, default: "" },

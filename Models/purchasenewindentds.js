@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const purchaseNewIndentSchema = new mongoose.Schema({
+  samplebatchid: { type: String, index: true },
+  sampleworkflow: mongoose.Schema.Types.Mixed,
   colid: { type: Number, required: true },
   department: { type: String, required: true },
   store: { type: String },

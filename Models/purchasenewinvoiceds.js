@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const purchaseNewInvoiceSchema = new mongoose.Schema({
+  samplebatchid: { type: String, index: true },
+  sampleworkflow: mongoose.Schema.Types.Mixed,
   colid: { type: Number, required: true, index: true },
   invoiceid: { type: String, required: true, trim: true, index: true },
   invoiceno: { type: String, trim: true, default: "" },
