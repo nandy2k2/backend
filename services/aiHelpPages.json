@@ -2536,6 +2536,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Examroll paid report",
+    "path": "/conduct-exam-examroll-paid-report"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Supervisor sheet 2b",
     "path": "/conduct-exam-supervisor-sheet-2b"
   },

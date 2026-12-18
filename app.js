@@ -767,6 +767,7 @@ app.use('/api/v2/change-institution', require('./controllers/changeInstitution')
 app.use('/api/v2/indirect-tax', require('./controllers/indirectTax'));
 app.use('/api/v2/journal-management', require('./controllers/journalManagement'));
 app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'));
+app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));
 app.use('/api/v2/result-processing-3', require('./controllers/resultProcessing3'));
 app.use('/api/v2/viva-result-documents', require('./controllers/vivaResultDocuments'));
 app.use('/api/v2/hr-resignation', require('./controllers/hrResignation'));

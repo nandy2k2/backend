@@ -246,3 +246,4 @@ router.get('/track/:token/click/:index', async (req, res) => {
   } catch { return res.sendStatus(404); }
 });
 module.exports = router;
+module.exports.mailTransport = mailTransport;
