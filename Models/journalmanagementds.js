@@ -1,0 +1,2 @@
+const mongoose=require('mongoose');
+module.exports=mongoose.models.journalmanagementds||mongoose.model('journalmanagementds',new mongoose.Schema({colid:{type:Number,required:true,index:true},journal:{type:String,required:true,trim:true},details:String,publisher:String,issn:String,frequency:{type:Number,enum:[1,2,3,6,12],required:true},start:{type:String,required:true},end:String,active:{type:Boolean,default:true},received:{type:[String],default:[]},revision:{type:Number,default:0},user:String},{timestamps:true}));

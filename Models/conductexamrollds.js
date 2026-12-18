@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const conductExamRollSchema = new mongoose.Schema({
   colid: { type: Number, required: true, index: true },
+  uploadtypekey: {type:String},
   academicyear: { type: String, required: true, trim: true },
   regulation: { type: String, required: true, trim: true },
   exam: { type: String, required: true, trim: true },
@@ -65,7 +66,8 @@ conductExamRollSchema.index({
   semester: 1,
   coursecode: 1,
   regno: 1
-}, { unique: true });
+}, { unique: true, name:'examroll_legacy_identity', partialFilterExpression:{uploadtypekey:null} });
+conductExamRollSchema.index({colid:1,academicyear:1,regulation:1,examcode:1,programcode:1,semester:1,coursecode:1,regno:1,uploadtypekey:1},{unique:true,name:'examroll_type_identity',partialFilterExpression:{uploadtypekey:{$type:'string'}}});
 conductExamRollSchema.index(
   { colid: 1, shortbarcode: 1 },
   { unique: true, partialFilterExpression: { shortbarcode: { $type: "string", $gt: "" } } }

@@ -75,9 +75,9 @@ const eligibleQuery = (query = {}) => ({
   ]
 });
 
-const loadHallTicketPayload = async ({ colid, academicyear, examcode, regno, requireControl = false }) => {
+const loadHallTicketPayload = async ({ colid, academicyear, examcode, regno, requireControl = false, includeAllCourses = false }) => {
   const base = { colid, academicyear: text(academicyear), examcode: text(examcode), regno: text(regno) };
-  const rows = await ConductExamRoll.find(eligibleQuery(base)).sort({ examdate: 1, examslot: 1, course: 1 }).lean();
+  const rows = await ConductExamRoll.find(includeAllCourses ? base : eligibleQuery(base)).sort({ examdate: 1, examslot: 1, course: 1 }).lean();
   if (!rows.length) return { error: "No eligible exam roll entries found for this student" };
   const first = rows[0];
   if (requireControl) {
@@ -174,7 +174,7 @@ exports.getEligibleStudents = async (req, res) => {
   try {
     const query = buildRollQuery(req.query);
     if (query.colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
-    const rows = await ConductExamRoll.find(eligibleQuery(query)).sort({ student: 1, course: 1 }).lean();
+    const rows = await ConductExamRoll.find(req.query.variant === 's2' ? query : eligibleQuery(query)).sort({ student: 1, course: 1 }).lean();
     const map = new Map();
     rows.forEach((row) => {
       const key = `${row.regno}||${row.academicyear}||${row.examcode}`;
@@ -196,6 +196,7 @@ exports.getHallTicket = async (req, res) => {
       academicyear: req.query.academicyear,
       examcode: req.query.examcode,
       regno: req.query.regno,
+      includeAllCourses: req.query.variant === 's2',
       requireControl: text(req.query.requireControl).toLowerCase() === "yes"
     });
     if (payload.error) return res.status(400).json({ success: false, message: payload.error });

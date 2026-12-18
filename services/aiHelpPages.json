@@ -201,6 +201,11 @@
   },
   {
     "group": "Dashboard",
+    "title": "Institution coordinator dashboard",
+    "path": "/institution-coordinator-dashboard"
+  },
+  {
+    "group": "Dashboard",
     "title": "Purchase 2 dashboard",
     "path": "/purchase2-dashboard"
   },
@@ -956,6 +961,11 @@
   },
   {
     "group": "Integrated LMS",
+    "title": "Faculty internal marks entry",
+    "path": "/internal-marks-entry-faculty"
+  },
+  {
+    "group": "Integrated LMS",
     "title": "Internal marks entry",
     "path": "/internal-marks-entry"
   },
@@ -1408,6 +1418,11 @@
     "group": "Visitor Management",
     "title": "Visitor meeting report",
     "path": "/visitor-meeting-report"
+  },
+  {
+    "group": "User management",
+    "title": "Institution User mapping",
+    "path": "/institution-user-mapping"
   },
   {
     "group": "User management",
@@ -2161,6 +2176,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Faculty internal marks entry dates",
+    "path": "/internal-marks-entry-dates-faculty"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Internal marks entry dates",
     "path": "/internal-marks-entry-dates"
   },
@@ -2356,6 +2376,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Examroll 2",
+    "path": "/examroll-2"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Exam roll",
     "path": "/examroll"
   },
@@ -2433,6 +2458,11 @@
     "group": "Conduct Examination",
     "title": "Generate admit card S2",
     "path": "/conduct-exam-hall-ticket-s2"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Generate admit card S3",
+    "path": "/conduct-exam-hall-ticket-s3"
   },
   {
     "group": "Conduct Examination",
@@ -2613,6 +2643,56 @@
     "group": "Result processing 1",
     "title": "Advanced Grade card",
     "path": "/neplmsadvancedgradecard"
+  },
+  {
+    "group": "B Pharm Assessment",
+    "title": "Assessment setup",
+    "path": "/b-pharm-assessment/setup"
+  },
+  {
+    "group": "B Pharm Assessment",
+    "title": "Marks entry",
+    "path": "/b-pharm-assessment/marks-entry"
+  },
+  {
+    "group": "B Pharm Assessment",
+    "title": "Processing and view",
+    "path": "/b-pharm-assessment/processing"
+  },
+  {
+    "group": "Result Processing 3",
+    "title": "Question-wise marks entry",
+    "path": "/result-processing-3/entry"
+  },
+  {
+    "group": "Result Processing 3",
+    "title": "OTE / Internal marks entry",
+    "path": "/result-processing-3/entry-split"
+  },
+  {
+    "group": "Result Processing 3",
+    "title": "Marks view and processing",
+    "path": "/result-processing-3/view"
+  },
+  {
+    "group": "Result Processing 3",
+    "title": "Remedial marks entry",
+    "path": "/result-processing-3/remedial"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Provisional Grade Card",
+    "path": "/result2-provisional-grade-card"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "Provisional Certificate",
+    "path": "/result2-provisional-certificate"
+  },
+  {
+    "group": "Result processing 2",
+    "title": "COE Office Grade Card",
+    "path": "/result2-coe-grade-card"
   },
   {
     "group": "Result processing 2",
@@ -3663,6 +3743,21 @@
     "group": "Budget approval",
     "title": "Budget analysis 2",
     "path": "/newbudgetanalysis2"
+  },
+  {
+    "group": "Journal management",
+    "title": "Journal master",
+    "path": "/journal-management/master"
+  },
+  {
+    "group": "Journal management",
+    "title": "Journal receipt checklist",
+    "path": "/journal-management/receipts"
+  },
+  {
+    "group": "Journal management",
+    "title": "Missing journal report",
+    "path": "/journal-management/missing"
   },
   {
     "group": "GST & Indirect Taxation",

@@ -1,0 +1,4 @@
+const mongoose=require('mongoose'),fields=require('../services/resultProcessing3');
+const schema=new mongoose.Schema({colid:{type:Number,required:true},...Object.fromEntries(['academicyear','regulation','exam','examcode','program','programcode','semester','course','coursecode','component','student','regno'].map(k=>[k,{type:String,required:true}])),...Object.fromEntries([...fields.regular,...fields.remedial,'otetotal','internaltotal','consolidatedtotal','consolidatedscaled','consolidatedscaled1','remedialtotal','total'].map(k=>[k,{type:Number,default:null}])),remedialrequired:{type:String,default:''},result:{type:String,default:''},stage:{type:String,default:'Draft'},revision:{type:Number,default:0},user:String},{timestamps:true});
+schema.index({colid:1,academicyear:1,regulation:1,examcode:1,programcode:1,semester:1,coursecode:1,component:1,regno:1},{unique:true});
+module.exports=mongoose.models.resultprocessing3ds||mongoose.model('resultprocessing3ds',schema);

@@ -1909,18 +1909,30 @@ exports.generateShortBarcodes = async (req, res) => {
 
 exports.bulkExamRolls = async (req, res) => {
   try {
+    const typeUpload=require('../services/examrollTypeUpload');
+    if(req.typeAware)await typeUpload.ensure(ConductExamRoll);
     const items = Array.isArray(req.body.items) ? req.body.items : [];
     const errors = [];
     let saved = 0;
     for (let index = 0; index < items.length; index += 1) {
       const payload = rollPayload({ ...items[index], colid: req.body.colid || items[index].colid, user: req.body.user || items[index].user });
+      if(req.typeAware){
+        const raw=items[index];
+        payload.papertype=text(raw.papertype);payload.coursetype=text(raw.coursetype);payload.subjecttype=text(raw.subjecttype);
+        if(payload.papertype&&!['Theory','Practical','Lab','Viva'].includes(payload.papertype)){errors.push({rowNumber:raw.rowNumber||index+2,message:'Paper type must be Theory, Practical, Lab or Viva'});continue;}
+      }
       const error = validateRoll(payload);
       if (error) {
         errors.push({ rowNumber: items[index].rowNumber || index + 2, message: error });
         continue;
       }
+      if(req.typeAware){
+        payload.uploadtypekey=require('crypto').randomUUID();
+        try{await ConductExamRoll.create(payload);saved++;}catch(error){errors.push({rowNumber:items[index].rowNumber||index+2,message:error.message});}
+        continue;
+      }
       const data = await ConductExamRoll.findOneAndUpdate(
-        { colid: payload.colid, academicyear: payload.academicyear, regulation: payload.regulation, examcode: payload.examcode, programcode: payload.programcode, semester: payload.semester, coursecode: payload.coursecode, regno: payload.regno },
+        typeUpload.base(payload),
         payload,
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
@@ -1933,6 +1945,20 @@ exports.bulkExamRolls = async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
+};
+
+exports.bulkExamRollsTypeAware=async(req,res)=>{
+ try{
+  const token=require('jsonwebtoken').verify(String(req.get('authorization')||'').replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);
+  if(token.purpose)return res.sendStatus(401);
+  const actor=await require('../services/linkedInstitutionSession').actor(token);
+  if(!actor||/^Student$/i.test(actor.role))return res.sendStatus(403);
+  const path='/examroll-2';
+  if(!/^(All|Sysadmin)$/i.test(actor.role)&&!await require('../Models/menuaccessds').exists({colid:actor.colid,role:actor.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(actor,path))return res.sendStatus(403);
+  if(!/^Sysadmin$/i.test(actor.role)&&await require('../Models/userPageExclusion').exists({colid:actor.colid,role:actor.role,userid:actor._id,denied:path}))return res.sendStatus(403);
+  req.body.colid=actor.colid;req.body.user=actor.email;req.typeAware=true;
+  return exports.bulkExamRolls(req,res);
+ }catch(error){return res.status(401).json({message:'Please log in again'});}
 };
 
 exports.getStudentExamRegistration = async (req, res) => {
