@@ -37,10 +37,10 @@ function pick(source = {}) {
   return payload;
 }
 
-function filters(source = {}, allowed = fields) {
+function filters(source = {}, allowed = fields, exact = false) {
   const query = {};
   allowed.forEach((field) => {
-    if (text(source[field])) query[field] = rx(source[field]);
+    if (text(source[field])) query[field] = exact ? new RegExp(`^\\s*${escapeRegex(source[field])}\\s*$`, "i") : rx(source[field]);
   });
   return query;
 }
@@ -240,11 +240,62 @@ exports.processFinalGrade = async (req, res) => {
   }
 };
 
+// Grade bands of one grading template, for the evaluation scheme page of the marksheet.
+exports.gradingTemplate = async (req, res) => {
+  try {
+    const colid = number(req.query.colid, undefined);
+    if (!Number.isSafeInteger(colid) || colid <= 0) return res.status(400).json({ success: false, message: "colid is required" });
+    const templateid = text(req.query.templateid);
+    if (!templateid || templateid.length > 100) return res.status(400).json({ success: false, message: "Select a grading template" });
+    const rows = await GradingTemplateDetail.find({ colid, templateid }).select("templatename frommarks tomarks gradepoint grade").lean();
+    rows.sort((a, b) => number(b.frommarks, 0) - number(a.frommarks, 0));
+    res.json({ success: true, rows });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Semesters, academic years and exam codes that actually have marksheet rows for the given students,
+// with how many of those students have rows for each, so the print page can offer only what will load.
+exports.studentSemesters = async (req, res) => {
+  try {
+    const colid = number(req.body.colid, undefined);
+    if (!Number.isSafeInteger(colid) || colid <= 0) return res.status(400).json({ success: false, message: "colid is required" });
+    const regnos = Array.from(new Set((Array.isArray(req.body.regnos) ? req.body.regnos : []).map(text).filter(Boolean))).slice(0, 5000);
+    if (!regnos.length) return res.json({ success: true, semesters: [] });
+    const rows = await McaMarksheet.aggregate([
+      { $match: { colid, regno: { $in: regnos } } },
+      { $group: { _id: { semester: { $trim: { input: { $toString: { $ifNull: ["$semester", ""] } } } }, academicyear: "$academicyear", examcode: "$examcode", exam: "$exam", regno: "$regno" } } }
+    ]);
+    const bySemester = new Map();
+    rows.forEach(({ _id }) => {
+      const key = text(_id.semester);
+      if (!key) return;
+      const item = bySemester.get(key) || { semester: key, regnos: new Set(), academicyears: new Set(), exams: new Map() };
+      item.regnos.add(text(_id.regno));
+      if (text(_id.academicyear)) item.academicyears.add(text(_id.academicyear));
+      if (text(_id.examcode)) item.exams.set(text(_id.examcode), text(_id.exam) || text(_id.examcode));
+      bySemester.set(key, item);
+    });
+    const sort = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    const semesters = [...bySemester.values()].sort((a, b) => sort(a.semester, b.semester)).map((item) => ({
+      semester: item.semester,
+      students: item.regnos.size,
+      academicyears: [...item.academicyears].sort(sort),
+      exams: [...item.exams].map(([examcode, exam]) => ({ examcode, exam })).sort((a, b) => sort(a.examcode, b.examcode))
+    }));
+    res.json({ success: true, semesters });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 exports.marksheet = async (req, res) => {
   try {
     const colid = number(req.query.colid, undefined);
     if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
-    const query = { colid, ...filters(req.query, ["academicyear", "regulation", "program", "programcode", "semester", "regno", "examcode"]) };
+    // exact=1 (marksheet 2) matches whole values, so regno 2301 never picks up 230101 and semester 1 never picks up 10.
+    const query = { colid, ...filters(req.query, ["academicyear", "regulation", "program", "programcode", "semester", "regno", "examcode"], text(req.query.exact) === "1") };
     const rows = await McaMarksheet.find(query).sort({ coursecode: 1, course: 1 }).lean();
     const first = rows[0] || {};
     const student = await User.findOne({ colid, role: /^Student$/i, $or: [{ regno: first.regno || req.query.regno }, { name: first.student || req.query.student }] }).select("name regno abcid photo program programcode regulation semester academicyear").lean();

@@ -1,11 +1,12 @@
 const router=require('express').Router(),mongoose=require('mongoose'),jwt=require('jsonwebtoken');
 const User=require('../Models/user'),Menu=require('../Models/menuaccessds');
 const Exclusion=require('../Models/userPageExclusion');
+const umd=require('../services/userManagementDashboard'),StudentMenu=require('../Models/studentcustommenuds'),MProgram=require('../Models/mprograms'),Institution=require('../Models/institutions');
 const Role=mongoose.models.usermanagementrole||mongoose.model('usermanagementrole',new mongoose.Schema({colid:{type:Number,required:true},name:{type:String,required:true},description:String},{timestamps:true}));
 Role.schema.index({colid:1,name:1},{unique:true});
 const text=v=>typeof v==='string'?v.trim():'';
 const exact=v=>new RegExp('^'+text(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i');
-const paths={manage:'/manage-all-users',access:'/manage-access',roles:'/role-master',users:'/mbuser',users2:'/non-student-user-2',menu2:'/menu-access-control-2'};
+const paths={manage:'/manage-all-users',access:'/manage-access',roles:'/role-master',users:'/mbuser',users2:'/non-student-user-2',menu2:'/menu-access-control-2',umd:'/user-management-dashboard'};
 const auth=(pages,fn)=>async(req,res)=>{try{
  let identity;try{identity=jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return res.sendStatus(401);}
  if(!identity.user||!Number(identity.colid))return res.sendStatus(401);
@@ -26,7 +27,7 @@ async function roles(colid){
  if(!await Role.exists({colid,name:/^Sysadmin$/i}))await Role.bulkWrite([{updateOne:{filter:{colid,name:'Sysadmin'},update:{$setOnInsert:{colid,name:'Sysadmin',description:'Full menu access by default'}},upsert:true}}]);
  return Role.find({colid}).sort({name:1}).lean();
 }
-router.get('/roles',auth(['manage','roles','users','users2','menu2'],async(req,res,a)=>res.json(await roles(a.colid))));
+router.get('/roles',auth(['manage','roles','users','users2','menu2','umd'],async(req,res,a)=>res.json(await roles(a.colid))));
 const menu2Role = value => { const role=text(value);if(!role||role.length>100)throw Error('Select a valid role');return role; };
 const menu2UserFields = ['name','phone','password','designation','department','institution','address','city','state','country','pincode','gender','dob','biometricid','regno','rollno','academicyear','regulation','program','programcode','semester','section','admissionyear','status'];
 const menu2UserProjection = ['email','role',...menu2UserFields].join(' ');
@@ -53,13 +54,15 @@ router.post('/menu2/users/update',auth('menu2',async(req,res,a)=>{
  if(!row)return res.status(404).json({message:'User not found for the selected role'});
  res.json(row);
 }));
-router.get('/menu2/roles',auth('menu2',async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid}),...await Menu.distinct('role',{colid:a.colid})])].filter(Boolean).sort())));
-router.get('/menu2',auth('menu2',async(req,res,a)=>{
+router.get('/menu2/roles',auth(['menu2','umd'],async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid}),...await Menu.distinct('role',{colid:a.colid})])].filter(Boolean).sort())));
+router.get('/menu2',auth(['menu2','umd'],async(req,res,a)=>{
  const role=menu2Role(req.query.role);
  res.json(await Menu.find({colid:a.colid,role:exact(role)}).select('role menugroup groupname title path access displaytitle groupdisplaytitle configured2 order grouporder').sort({updatedAt:1}).lean());
 }));
-router.post('/menu2',auth('menu2',async(req,res,a)=>{
+router.post('/menu2',auth(['menu2','umd'],async(req,res,a)=>{
  const role=menu2Role(req.body.role),pages=req.body.pages;
+ if(umd.appControlled(role))throw Error(`${role} access is controlled by the app and cannot be changed`);
+ if(umd.isStudent(role))throw Error('Student access is managed per academic year and program in Student menu management');
  if(!Array.isArray(pages)||!pages.length||pages.length>5000)throw Error('Select valid menu pages');
  const seen=new Set();
  const operations=pages.map(page=>{
@@ -75,8 +78,8 @@ router.post('/menu2',auth('menu2',async(req,res,a)=>{
  await Menu.bulkWrite(operations,{ordered:false});res.json({message:'Role menu access and display titles saved'});
 }));
 router.get('/role-options',auth(['manage','access'],async(req,res,a)=>res.json([...new Set([...(await roles(a.colid)).map(row=>row.name),...await User.distinct('role',{colid:a.colid})])].filter(name=>text(name)&&!/^Student$/i.test(name)).sort())));
-router.post('/roles',auth('roles',async(req,res,a)=>{
- const name=roleName(req.body.name),description=text(req.body.description).slice(0,3000);
+router.post('/roles',auth(['roles','umd'],async(req,res,a)=>{
+ const name=roleName(req.body.name);if(umd.reserved(name))throw Error(`${name} is a built-in role and cannot be added`);const description=text(req.body.description).slice(0,3000);
  if(await Role.exists({colid:a.colid,name:exact(name),...(req.body.id?{_id:{$ne:req.body.id}}:{})}))throw Error('This role already exists');
  if(req.body.id){
   const old=await Role.findOne({_id:req.body.id,colid:a.colid}).lean();if(!old)throw Error('Role not found');
@@ -149,5 +152,61 @@ router.post('/user-access',auth('access',async(req,res,a)=>{
  const allowed=(await roleAccess(a.colid,user.role)).map(row=>row.path);
  if(denied.some(p=>!/^\/(?!\/)[\w\-/]*$/.test(p)||(!/^(all|admin)$/i.test(user.role)&&!allowed.includes(p))))throw Error('Only pages assigned to this role can be restricted');
  await Exclusion.findOneAndUpdate({colid:a.colid,userid:user._id,role:user.role},{$set:{denied:[...new Set(denied)],updatedby:a.email}},{upsert:true});res.json({message:'User access saved'});
+}));
+
+/* ---------- User management dashboard (/user-management-dashboard) ---------- */
+const umdRole=value=>{const role=text(value);if(!role||role.length>100)throw Error('Select a valid role');return role;};
+router.get('/umd/roles',auth('umd',async(req,res,a)=>{
+ const colid=a.colid,[master,users,access]=await Promise.all([
+  roles(colid),
+  User.aggregate([{$match:{colid}},{$group:{_id:{role:'$role',department:'$department',program:'$program'},n:{$sum:1}}}]),
+  Menu.aggregate([{$match:{colid,access:'Allow'}},{$group:{_id:{role:'$role',group:{$ifNull:['$groupname','$menugroup']}},pages:{$sum:1}}}])
+ ]);
+ const scopes=await StudentMenu.aggregate([{$match:{colid}},{$group:{_id:{academicyear:'$academicyear',programcode:'$programcode'},pages:{$sum:1}}}]);
+ res.json(umd.summarise(master,users,access,scopes));
+}));
+router.get('/umd/users',auth('umd',async(req,res,a)=>{
+ const role=umdRole(req.query.role),search=text(req.query.search),skip=Math.max(0,Math.min(100000,Number(req.query.skip)||0));
+ if(search.length>100)throw Error('Search text is too long');
+ const filter={colid:a.colid,role:exact(role),...(search?{$or:['name','email','phone','regno','department','program'].map(field=>({[field]:new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i')}))}:{})};
+ const [rows,total]=await Promise.all([User.find(filter).select(umd.listFields).sort({name:1,_id:1}).skip(skip).limit(100).lean(),User.countDocuments(filter)]);
+ res.json({rows,total});
+}));
+router.get('/umd/user-options',auth('umd',async(req,res,a)=>{
+ const colid=a.colid,student={colid,role:/^Student$/i},staff={colid,role:{$not:/^Student$/i}};
+ const [institutions,departments,designations,programs,academicyears,regulations,semesters,sections]=await Promise.all([
+  Institution.distinct('institutionname',{colid}),
+  User.distinct('department',staff),User.distinct('designation',staff),
+  User.aggregate([{$match:student},{$group:{_id:{program:'$program',programcode:'$programcode'}}},{$limit:500}]),
+  User.distinct('academicyear',student),User.distinct('regulation',student),User.distinct('semester',student),User.distinct('section',student)
+ ]);
+ const clean=list=>[...new Set(list.map(v=>text(String(v??''))).filter(v=>v&&v!=='NA'))].sort();
+ res.json({institutions:clean(institutions),departments:clean(departments),designations:clean(designations),programs:programs.map(r=>r._id).filter(r=>text(r.programcode)&&r.programcode!=='NA').map(r=>({program:text(r.program)||r.programcode,programcode:r.programcode})).sort((x,y)=>x.program.localeCompare(y.program)),academicyears:clean(academicyears).reverse(),regulations:clean(regulations),semesters:clean(semesters),sections:clean(sections)});
+}));
+router.post('/umd/users',auth('umd',async(req,res,a)=>{
+ const role=umdRole(req.body.role),known=(await roles(a.colid)).some(r=>r.name.toLowerCase()===role.toLowerCase())||/^Student$/i.test(role)||await User.exists({colid:a.colid,role:exact(role)});
+ if(!known)throw Error('Select a role from the role list');
+ const payload=umd.newUser(role,req.body.draft,a);
+ if(await User.exists({email:exact(payload.email)}))return res.status(409).json({message:'A user with this email already exists'});
+ try{const row=await User.create(payload);res.json({message:'User added',user:await User.findById(row._id).select(umd.listFields).lean()});}
+ catch(e){if(e.code===11000)return res.status(409).json({message:'A user with this email already exists'});throw e;}
+}));
+/* Student role access = Student menu management rules (studentcustommenuds), per academic year and program. */
+const studentScope=(source,colid)=>{const academicyear=text(source.academicyear),programcode=text(source.programcode);if(!academicyear||academicyear.length>20||!programcode||programcode.length>100)throw Error('Select an academic year and a program');return {colid,academicyear,programcode};};
+router.get('/umd/student-menu/options',auth('umd',async(req,res,a)=>{
+ const colid=a.colid,[fromUsers,fromMaster]=await Promise.all([
+  User.aggregate([{$match:{colid,role:/^Student$/i}},{$group:{_id:{academicyear:'$academicyear',program:'$program',programcode:'$programcode'}}},{$limit:2000}]),
+  MProgram.find({colid}).select('program programcode year').lean()
+ ]);
+ res.json(umd.studentScopes([...fromUsers.map(r=>r._id),...fromMaster.map(r=>({academicyear:r.year,program:r.program,programcode:r.programcode}))]));
+}));
+router.get('/umd/student-menu',auth('umd',async(req,res,a)=>{
+ res.json(await StudentMenu.find(studentScope(req.query,a.colid)).select('menugroup groupname title path order status1').sort({order:1,title:1}).lean());
+}));
+router.post('/umd/student-menu',auth('umd',async(req,res,a)=>{
+ const scope=studentScope(req.body,a.colid),{add,remove}=umd.studentMenuChanges(req.body);
+ if(remove.length)await StudentMenu.deleteMany({...scope,path:{$in:remove}});
+ if(add.length)await StudentMenu.bulkWrite(add.map((item,index)=>({updateOne:{filter:{...scope,path:item.path},update:{$setOnInsert:{...scope,program:text(req.body.program).slice(0,300),menugroup:item.menugroup,groupname:item.menugroup,title:item.title,path:item.path,order:item.order??index,user:a.email,status1:'Active',comments:'NA'}},upsert:true}})),{ordered:false});
+ res.json({message:`Student menu saved: ${add.length} added, ${remove.length} removed`});
 }));
 module.exports=router;

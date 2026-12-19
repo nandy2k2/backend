@@ -29,5 +29,7 @@ const hostelBedAssignmentMapSchema = new mongoose.Schema(
 
 hostelBedAssignmentMapSchema.index({ colid: 1, roomid: 1, bedno: 1, status: 1 });
 hostelBedAssignmentMapSchema.index({ colid: 1, studentemail: 1, status: 1 });
+hostelBedAssignmentMapSchema.index({ colid: 1, roomid: 1, bedno: 1 }, { unique: true, partialFilterExpression: { status: 'Active', roomid: { $type: 'objectId' } }, name: 'hostel_one_active_bed' });
+hostelBedAssignmentMapSchema.index({ colid: 1, studentemail: 1 }, { unique: true, partialFilterExpression: { status: 'Active', studentemail: { $gt: '' } }, name: 'hostel_one_active_student' });
 
 module.exports = mongoose.model("hostelbedassignmentmapds", hostelBedAssignmentMapSchema);

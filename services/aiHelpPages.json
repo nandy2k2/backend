@@ -201,6 +201,16 @@
   },
   {
     "group": "Dashboard",
+    "title": "Exam coordinator dashboard",
+    "path": "/exam-coordinator-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Exam coordinator dashboard 2",
+    "path": "/exam-coordinator-dashboard-2"
+  },
+  {
+    "group": "Dashboard",
     "title": "Institution coordinator dashboard",
     "path": "/institution-coordinator-dashboard"
   },
@@ -208,6 +218,31 @@
     "group": "Dashboard",
     "title": "Purchase 2 dashboard",
     "path": "/purchase2-dashboard"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "Marks structures",
+    "path": "/pharmacy-marks-structures"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "Marks entry assignment",
+    "path": "/pharmacy-marks-entry-assignment"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "Marks entry",
+    "path": "/pharmacy-marks-entry"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "Marks entry progress",
+    "path": "/pharmacy-marks-progress"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "Marks processing",
+    "path": "/pharmacy-marks-processing"
   },
   {
     "group": "Quick setup wizard",
@@ -1418,6 +1453,11 @@
     "group": "Visitor Management",
     "title": "Visitor meeting report",
     "path": "/visitor-meeting-report"
+  },
+  {
+    "group": "User management",
+    "title": "User management dashboard",
+    "path": "/user-management-dashboard"
   },
   {
     "group": "User management",
@@ -3015,6 +3055,31 @@
     "path": "/admission-entrance-scores"
   },
   {
+    "group": "Hostel leave application",
+    "title": "Approval workflow",
+    "path": "/hostel-leave-workflow"
+  },
+  {
+    "group": "Hostel leave application",
+    "title": "Approve hostel leave",
+    "path": "/hostel-leave-approvals"
+  },
+  {
+    "group": "Hostel leave application",
+    "title": "Hostel leave report",
+    "path": "/hostel-leave-report"
+  },
+  {
+    "group": "Hostel application",
+    "title": "Approval workflow",
+    "path": "/hostel-application-workflow"
+  },
+  {
+    "group": "Hostel application",
+    "title": "Approve hostel applications",
+    "path": "/hostel-application-approvals"
+  },
+  {
     "group": "Fees",
     "title": "Fee Book",
     "path": "/feebook-crud"
@@ -4033,6 +4098,11 @@
     "group": "Recruitment",
     "title": "Generate offer letter 2",
     "path": "/recruitment-offer-letter-2"
+  },
+  {
+    "group": "Settings",
+    "title": "DB backup",
+    "path": "/settings-db-backup"
   },
   {
     "group": "Settings",

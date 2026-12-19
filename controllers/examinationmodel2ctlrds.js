@@ -1415,6 +1415,8 @@ const toArray = (value) => {
   return text(value).split(",").map(text).filter(Boolean);
 };
 
+const coordinatorProcessingFilter = (req, filter) => req.examCoordinatorScope ? { $and: [filter, req.examCoordinatorScope] } : filter;
+exports.coordinatorMath = { percent, gradeFromRules, passStatusFromRule, payloadFrom };
 exports.processGrades = async (req, res) => {
   try {
     const colid = number(req.body.colid);
@@ -1434,7 +1436,7 @@ exports.processGrades = async (req, res) => {
     if (exam) filter.exam = exam;
     if (programcodes.length) filter.programcode = { $in: programcodes };
     if (coursecodes.length) filter.coursecode = { $in: coursecodes };
-    const rows = await ExamMarks.find(filter).sort({ programcode: 1, coursecode: 1, regno: 1 });
+    const rows = await ExamMarks.find(coordinatorProcessingFilter(req, filter)).sort({ programcode: 1, coursecode: 1, regno: 1 });
     let updated = 0;
     const skipped = [];
     const preview = [];
@@ -1501,7 +1503,7 @@ exports.processPercentages = async (req, res) => {
     if (exam) filter.exam = exam;
     if (programcodes.length) filter.programcode = { $in: programcodes };
     if (coursecodes.length) filter.coursecode = { $in: coursecodes };
-    const rows = await ExamMarks.find(filter).sort({ programcode: 1, coursecode: 1, regno: 1 });
+    const rows = await ExamMarks.find(coordinatorProcessingFilter(req, filter)).sort({ programcode: 1, coursecode: 1, regno: 1 });
     let updated = 0;
     const preview = [];
     for (const row of rows) {
@@ -1549,7 +1551,7 @@ exports.processComponentFailRule = async (req, res) => {
     if (programcodes.length) filter.programcode = { $in: programcodes };
     if (coursecodes.length) filter.coursecode = { $in: coursecodes };
 
-    const rows = await ExamMarks.find(filter).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 });
+    const rows = await ExamMarks.find(coordinatorProcessingFilter(req, filter)).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 });
     let updated = 0;
     const preview = [];
     for (const row of rows) {
@@ -1595,7 +1597,7 @@ exports.processFinalGradeStatus = async (req, res) => {
     if (programcodes.length) filter.programcode = { $in: programcodes };
     if (coursecodes.length) filter.coursecode = { $in: coursecodes };
 
-    const rows = await ExamMarks.find(filter).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 });
+    const rows = await ExamMarks.find(coordinatorProcessingFilter(req, filter)).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 });
     let updated = 0;
     let passCount = 0;
     let failCount = 0;
