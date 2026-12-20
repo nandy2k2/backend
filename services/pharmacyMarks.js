@@ -27,58 +27,93 @@ function number(value, label, { min = 0, max = 100000, integer = false, positive
 }
 const label = (v, what, max = 120) => { const t = text(v); if (!t) fail(`Enter ${what}`); if (t.length > max) fail(`${what} is too long`); return t; };
 
+const KINDS = ['pharmacy', 'general'];
+const kindOf = v => (v === 'general' ? 'general' : 'pharmacy');
+const MODES = ['Regular', 'Remedial'];
+const modeOf = v => (v === 'Remedial' ? 'Remedial' : 'Regular');
+// Label used in messages: the code for E/M/I/V, the name for general components.
+const compLabel = c => (/^C\d+$/.test(c.code) && c.name ? c.name : c.code);
+
+function subList(list, where) {
+  const subs = Array.isArray(list) ? list : [];
+  if (subs.length > 30) fail(`${where} can have at most 30 sub-components`);
+  const names = new Set();
+  return subs.map((s, i) => {
+    const name = label(s?.name, `a name for sub-component ${i + 1} of ${where}`, 80);
+    if (names.has(name.toLowerCase())) fail(`Sub-component names in ${where} must be unique`);
+    names.add(name.toLowerCase());
+    const out = {
+      name,
+      fullmarks: number(s.fullmarks, `Full marks of ${where} · ${name}`, { positive: true, max: 10000 }),
+      scaledmarks: number(s.scaledmarks, `Scaled marks of ${where} · ${name}`, { max: 10000 }),
+      questions: number(s.questions, `Number of questions of ${where} · ${name}`, { min: 1, max: 100, integer: true })
+    };
+    if (s._id != null) { if (!/^[a-f0-9]{24}$/i.test(String(s._id))) fail('Invalid sub-component'); out._id = String(s._id); }
+    return out;
+  });
+}
+
+function cleanComponent(c, code, name) {
+  const fullmarks = number(c.fullmarks ?? 0, `Full marks of ${name}`, { max: 10000 });
+  const r = c.remedial && typeof c.remedial === 'object' ? c.remedial : {};
+  const blank = r.maxmarks === '' || r.maxmarks == null;
+  const maxmarks = blank ? null : number(r.maxmarks, `Remedial max marks of ${name}`, { max: 10000 });
+  if (maxmarks != null && maxmarks > fullmarks) fail(`Remedial max marks of ${name} cannot be more than its full marks ${fullmarks}`);
+  return {
+    code, name, fullmarks,
+    subcomponents: subList(c.subcomponents, `${name} (Regular)`),
+    remedial: { maxmarks, copied: r.copied === true, subcomponents: subList(r.subcomponents, `${name} (Remedial)`) }
+  };
+}
+
 // Clean a structure draft. Sub-component ids are kept when they already exist so entered marks stay linked.
-function normaliseStructure(body = {}) {
+// Pharmacy structures always have E, M, I and V; general structures have 1-20 freely named components (codes C1, C2…).
+function normaliseStructure(body = {}, kind = 'pharmacy') {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail('Enter the structure');
+  kind = kindOf(kind);
   const doc = {
+    kind,
     name: label(body.name, 'the structure name'),
     description: text(body.description).slice(0, 500),
     fullmarks: number(body.fullmarks, 'Full marks', { positive: true, max: 10000 }),
     scaledfullmarks: number(body.scaledfullmarks, 'Scaled full marks', { positive: true, max: 10000 }),
     roundoff: body.roundoff === true
   };
-  const given = Array.isArray(body.components) ? body.components : [];
-  if (given.length > CODES.length) fail('Only components E, M, I and V are allowed');
-  doc.components = COMPONENTS.map(({ code }) => {
-    const c = given.find(x => x && x.code === code) || {};
-    const subs = Array.isArray(c.subcomponents) ? c.subcomponents : [];
-    if (subs.length > 30) fail(`Component ${code} can have at most 30 sub-components`);
-    const names = new Set();
-    return {
-      code,
-      name: text(c.name).slice(0, 80) || code,
-      fullmarks: number(c.fullmarks ?? 0, `Full marks of ${code}`, { max: 10000 }),
-      subcomponents: subs.map((s, i) => {
-        const name = label(s?.name, `a name for sub-component ${i + 1} of ${code}`, 80);
-        if (names.has(name.toLowerCase())) fail(`Sub-component names in ${code} must be unique`);
-        names.add(name.toLowerCase());
-        const out = {
-          name,
-          fullmarks: number(s.fullmarks, `Full marks of ${code} · ${name}`, { positive: true, max: 10000 }),
-          scaledmarks: number(s.scaledmarks, `Scaled marks of ${code} · ${name}`, { max: 10000 }),
-          questions: number(s.questions, `Number of questions of ${code} · ${name}`, { min: 1, max: 100, integer: true })
-        };
-        if (s._id != null) { if (!/^[a-f0-9]{24}$/i.test(String(s._id))) fail('Invalid sub-component'); out._id = String(s._id); }
-        return out;
-      })
-    };
+  const given = (Array.isArray(body.components) ? body.components : []).filter(x => x && typeof x === 'object');
+  if (kind === 'pharmacy') {
+    if (given.length > CODES.length) fail('Only components E, M, I and V are allowed');
+    doc.components = COMPONENTS.map(({ code }) => { const c = given.find(x => x.code === code) || {}; return cleanComponent(c, code, text(c.name).slice(0, 80) || code); });
+    return doc;
+  }
+  if (!given.length) fail('Add at least one component');
+  if (given.length > 20) fail('A structure can have at most 20 components');
+  const names = new Set(), used = new Set(given.map(c => text(c.code)).filter(c => /^C\d{1,3}$/.test(c)));
+  let next = 1;
+  const seen = new Set();
+  doc.components = given.map((c, i) => {
+    const name = label(c.name, `a name for component ${i + 1}`, 80);
+    if (names.has(name.toLowerCase())) fail('Component names must be unique');
+    names.add(name.toLowerCase());
+    let code = text(c.code);
+    if (!/^C\d{1,3}$/.test(code) || seen.has(code)) { while (used.has(`C${next}`) || seen.has(`C${next}`)) next++; code = `C${next}`; }
+    seen.add(code);
+    return cleanComponent(c, code, name);
   });
   return doc;
 }
 
+const setScaled = subs => round2(subs.reduce((t, x) => t + (Number(x.scaledmarks) || 0), 0));
 // Problems that stop a structure from being used for processing. Empty array = ready.
 function structureIssues(s) {
   const issues = [];
   const allocated = round2(s.components.reduce((t, c) => t + (c.fullmarks || 0), 0));
   if (allocated !== round2(s.fullmarks)) issues.push(`Components allocate ${allocated} of ${s.fullmarks} full marks`);
   for (const c of s.components) {
-    const subs = c.subcomponents || [];
-    if (c.fullmarks > 0 && !subs.length) issues.push(`${c.code} has no sub-components`);
-    if (!c.fullmarks && subs.length) issues.push(`${c.code} has sub-components but no full marks`);
-    if (c.fullmarks > 0 && subs.length) {
-      const scaled = round2(subs.reduce((t, x) => t + x.scaledmarks, 0));
-      if (scaled !== round2(c.fullmarks)) issues.push(`${c.code} sub-components scale to ${scaled} of ${c.fullmarks}`);
-    }
+    const subs = c.subcomponents || [], rem = c.remedial?.subcomponents || [], l = compLabel(c);
+    if (c.fullmarks > 0 && !subs.length) issues.push(`${l} has no sub-components`);
+    if (!c.fullmarks && (subs.length || rem.length)) issues.push(`${l} has sub-components but no full marks`);
+    if (c.fullmarks > 0 && subs.length && setScaled(subs) !== round2(c.fullmarks)) issues.push(`${l} sub-components scale to ${setScaled(subs)} of ${c.fullmarks}`);
+    if (c.fullmarks > 0 && rem.length && setScaled(rem) !== round2(c.fullmarks)) issues.push(`${l} remedial sub-components scale to ${setScaled(rem)} of ${c.fullmarks}`);
   }
   return issues;
 }
@@ -94,10 +129,11 @@ function structureSummary(s, maps = []) {
     byProgram[k].courses++;
   }
   return {
-    _id: s._id, name: s.name, description: s.description, fullmarks: s.fullmarks, scaledfullmarks: s.scaledfullmarks, roundoff: !!s.roundoff,
+    _id: s._id, kind: kindOf(s.kind), name: s.name, description: s.description, fullmarks: s.fullmarks, scaledfullmarks: s.scaledfullmarks, roundoff: !!s.roundoff,
     components: active.length,
     subcomponents: s.components.reduce((t, c) => t + (c.subcomponents || []).length, 0),
-    allocation: s.components.map(c => ({ code: c.code, name: c.name, fullmarks: c.fullmarks, subcomponents: (c.subcomponents || []).length })),
+    remedialsubcomponents: s.components.reduce((t, c) => t + (c.remedial?.subcomponents || []).length, 0),
+    allocation: s.components.map(c => ({ code: c.code, name: c.name, fullmarks: c.fullmarks, subcomponents: (c.subcomponents || []).length, remedial: (c.remedial?.subcomponents || []).length, maxmarks: c.remedial?.maxmarks ?? null })),
     courses: maps.length,
     semesters: Object.entries(bySemester).map(([semester, courses]) => ({ semester, courses })).sort((a, b) => a.semester.localeCompare(b.semester, undefined, { numeric: true })),
     programs: Object.values(byProgram).sort((a, b) => b.courses - a.courses || a.program.localeCompare(b.program)),
@@ -105,26 +141,34 @@ function structureSummary(s, maps = []) {
   };
 }
 
-// Sub-components whose entered marks would be broken by this edit (removed, or fewer questions).
+// Every sub-component with its component and set (Regular / Remedial).
+function allSubs(structure) {
+  const out = [];
+  for (const c of structure.components || []) {
+    for (const sub of c.subcomponents || []) out.push({ component: c, sub, mode: 'Regular' });
+    for (const sub of c.remedial?.subcomponents || []) out.push({ component: c, sub, mode: 'Remedial' });
+  }
+  return out;
+}
+
+// Sub-components whose entered marks would be broken by this edit (removed, moved, or fewer questions).
 function breakingEdits(before, after, enteredIds) {
-  const next = new Map();
-  for (const c of after.components) for (const s of c.subcomponents) if (s._id) next.set(String(s._id), { ...s, code: c.code });
+  const next = new Map(allSubs(after).filter(x => x.sub._id).map(x => [String(x.sub._id), x]));
   const problems = [];
-  for (const c of before.components) for (const s of c.subcomponents || []) {
+  for (const { component: c, sub: s, mode } of allSubs(before)) {
     const id = String(s._id);
     if (!enteredIds.has(id)) continue;
-    const n = next.get(id);
-    if (!n) problems.push(`${c.code} · ${s.name} already has marks and cannot be removed`);
-    else if (n.code !== c.code) problems.push(`${c.code} · ${s.name} already has marks and cannot move component`);
-    else if (n.questions < s.questions) problems.push(`${c.code} · ${s.name} already has marks for ${s.questions} questions`);
-    else if (n.fullmarks < s.fullmarks) problems.push(`${c.code} · ${s.name} already has marks; full marks cannot be lowered`);
+    const n = next.get(id), where = `${compLabel(c)} · ${s.name}${mode === 'Remedial' ? ' (Remedial)' : ''}`;
+    if (!n) problems.push(`${where} already has marks and cannot be removed`);
+    else if (n.component.code !== c.code || n.mode !== mode) problems.push(`${where} already has marks and cannot move`);
+    else if (n.sub.questions < s.questions) problems.push(`${where} already has marks for ${s.questions} questions`);
+    else if (n.sub.fullmarks < s.fullmarks) problems.push(`${where} already has marks; full marks cannot be lowered`);
   }
   return problems;
 }
 
 function findSub(structure, id) {
-  for (const c of structure.components) for (const s of c.subcomponents || []) if (String(s._id) === String(id)) return { component: c, sub: s };
-  return null;
+  return allSubs(structure).find(x => String(x.sub._id) === String(id)) || null;
 }
 
 // Validate one student's question-wise marks for a sub-component. Returns null when every question is blank.
@@ -140,30 +184,45 @@ function entryValues(sub, questions, who) {
   return { questions: values, total };
 }
 
+function aggregate(c, subs, set, entries, rows, missing) {
+  let sum = 0;
+  for (const s of subs) {
+    const e = entries[String(s._id)];
+    const entered = !!e && e.total != null;
+    const raw = entered ? e.total : 0;
+    const scaled = round2(s.fullmarks ? (raw / s.fullmarks) * s.scaledmarks : 0);
+    if (!entered) missing.push(`${compLabel(c)} · ${s.name}${set === 'Remedial' ? ' (Remedial)' : ''}`);
+    sum += scaled;
+    rows.push({ componentcode: c.code, set, subcomponentid: String(s._id), name: s.name, raw: round2(raw), fullmarks: s.fullmarks, scaled, scaledmarks: s.scaledmarks, entered });
+  }
+  return round2(sum);
+}
+
 // Aggregate one student's entries (by sub-component id) through the structure.
-function processStudent(structure, entries) {
+// Remedial mode: a component where the student has remedial marks uses its remedial set, capped at the remedial max marks
+// when one is set (blank = the actual remedial marks); every other component keeps its regular marks.
+function processStudent(structure, entries, mode = 'Regular') {
   const subcomponents = [], components = [], missing = [];
   let obtained = 0;
   for (const c of structure.components) {
     if (!c.fullmarks && !(c.subcomponents || []).length) continue;
-    let compObtained = 0;
-    for (const s of c.subcomponents || []) {
-      const e = entries[String(s._id)];
-      const entered = !!e && e.total != null;
-      const raw = entered ? e.total : 0;
-      const scaled = round2(s.fullmarks ? (raw / s.fullmarks) * s.scaledmarks : 0);
-      if (!entered) missing.push(`${c.code} · ${s.name}`);
-      compObtained += scaled;
-      subcomponents.push({ componentcode: c.code, subcomponentid: String(s._id), name: s.name, raw: round2(raw), fullmarks: s.fullmarks, scaled, scaledmarks: s.scaledmarks, entered });
+    const rem = c.remedial?.subcomponents || [];
+    const useRemedial = mode === 'Remedial' && rem.length && rem.some(s => entries[String(s._id)]?.total != null);
+    let compObtained;
+    if (useRemedial) {
+      const actual = aggregate(c, rem, 'Remedial', entries, subcomponents, missing), cap = c.remedial.maxmarks;
+      compObtained = cap == null ? actual : round2(Math.min(actual, cap));
+      components.push({ code: c.code, name: c.name, obtained: compObtained, fullmarks: c.fullmarks, remedial: true, actual, maxmarks: cap ?? null });
+    } else {
+      compObtained = aggregate(c, c.subcomponents || [], 'Regular', entries, subcomponents, missing);
+      components.push({ code: c.code, name: c.name, obtained: compObtained, fullmarks: c.fullmarks, remedial: false });
     }
-    compObtained = round2(compObtained);
     obtained += compObtained;
-    components.push({ code: c.code, name: c.name, obtained: compObtained, fullmarks: c.fullmarks });
   }
   obtained = round2(obtained);
   const scaled = round2(structure.fullmarks ? (obtained / structure.fullmarks) * structure.scaledfullmarks : 0);
   return {
-    subcomponents, components, obtained, fullmarks: structure.fullmarks, scaled, scaledfullmarks: structure.scaledfullmarks,
+    mode, subcomponents, components, obtained, fullmarks: structure.fullmarks, scaled, scaledfullmarks: structure.scaledfullmarks,
     final: structure.roundoff ? Math.round(scaled) : scaled, roundoff: !!structure.roundoff, missing,
     status: missing.length ? 'Incomplete' : 'Complete'
   };
@@ -188,5 +247,6 @@ function progress(a, students, entries) {
 
 module.exports = {
   COMPONENTS, CODES, text, round2, fail, escape, exact, isDate, todayIST, windowState, number,
+  KINDS, MODES, kindOf, modeOf, compLabel, allSubs,
   normaliseStructure, structureIssues, structureSummary, breakingEdits, findSub, entryValues, processStudent, rollStudents, progress
 };

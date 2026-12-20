@@ -66,23 +66,41 @@ router.get('/report',wrap(async(req,res)=>{
 }));
 // CRM2 admin dashboard 2: funnel and program / counselor / source / publisher drill-downs, colid scoped, staff login required.
 // Every dashboard 2 call also needs page access to /crm2-admin-dashboard-2 (All and Sysadmin always have it).
-const DASH2='/crm2-admin-dashboard-2';
+const DASH2='/crm2-admin-dashboard-2',COUNSEL2='/crm2-counselor-dashboard-2';
+const escapeRx=v=>String(v||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+// leadmode=my (CRM 2 Counselor Dashboard 2): only leads whose counselor is the signed-in user. Access to that page is enough.
+const myMode=req=>String(req.query?.leadmode||req.body?.leadmode||'')==='my';
+const ownLeads=(req,actor)=>(actor.my?{counselloremail:new RegExp(`^${escapeRx(actor.email)}$`,'i')}:{});
 async function dash2(req){
   const token=String(req.get('authorization')||req.body?.token||req.query.token||'').replace(/^Bearer\s+/i,'');
   const identity=require('jsonwebtoken').verify(token,process.env.JWT_SECRET);
   const actor=await User.findOne({colid:req.colid,email:String(identity.user||identity.email).toLowerCase()}).select('_id role colid email').lean();
   if(!actor)throw Error('Authorized staff login required');
-  if(await require('../services/crm2PageAccess').canOpen(actor,[DASH2]))return actor;
+  const access=require('../services/crm2PageAccess');
+  if(myMode(req)){
+    if(await access.canOpen(actor,[COUNSEL2]))return {...actor,my:true};
+    throw Error('You do not have access to CRM 2 Counselor Dashboard 2');
+  }
+  if(await access.canOpen(actor,[DASH2]))return actor;
   throw Error('You do not have access to CRM 2 Admin Dashboard 2');
 }
 const vault=require('../services/crm2PasswordVault');
 router.get('/dashboard2',wrap(async(req,res)=>{
-  await dash2(req);
+  const actor=await dash2(req);
   const year=String(req.query.academicyear||'').trim();if(!year)throw Error('Select academic year');
-  const assignments=await Assignment.find({colid:req.colid,academicyear:year}).select('leadid program programcode admitted').lean();
-  const [leads,applications,programs,capacities]=await Promise.all([
-    Lead.find(leadScope(req.colid,year,assignments)).select('+password +passwordvault username name email phone academicyear counsellorname counselloremail agentname publisher pipeline source admitted program programcode programsinterested dateadded createdAt').lean(),
-    Application.find({colid:req.colid,academicyear:year}).select('crmleadid email programapplied programcode applicationstatus paymentstatus paidamount enrollmentstatus').lean(),
+  let assignments=await Assignment.find({colid:req.colid,academicyear:year}).select('leadid program programcode admitted').lean();
+  const leadQuery=actor.my?{...leadScope(req.colid,year,assignments),...ownLeads(req,actor)}:leadScope(req.colid,year,assignments);
+  const leads=await Lead.find(leadQuery).select('+password +passwordvault username name email phone academicyear counsellorname counselloremail agentname publisher pipeline source admitted program programcode programsinterested dateadded createdAt').lean();
+  // Counselor view: only applications and assignments of the counselor's own leads, so nothing about other leads is sent.
+  let appQuery={colid:req.colid,academicyear:year};
+  if(actor.my){
+    const ids=new Set(leads.map(l=>String(l._id)));
+    assignments=assignments.filter(a=>ids.has(String(a.leadid)));
+    const emails=[...new Set(leads.map(l=>String(l.email||'').trim()).filter(Boolean))];
+    appQuery={...appQuery,$or:[{crmleadid:{$in:[...ids]}},...(emails.length?[{email:{$in:emails.map(e=>new RegExp(`^${escapeRx(e)}$`,'i'))}}]:[])]};
+  }
+  const [applications,programs,capacities]=await Promise.all([
+    Application.find(appQuery).select('crmleadid email programapplied programcode applicationstatus paymentstatus paidamount enrollmentstatus').lean(),
     Program.find({colid:req.colid,year}).select('program programcode').lean(),
     Capacity.find({colid:req.colid,academicyear:year}).select('program programcode capacity').lean()
   ]);
@@ -91,24 +109,25 @@ router.get('/dashboard2',wrap(async(req,res)=>{
   const usernames=new Map(leads.map(l=>[String(l._id),l.username||l.email]));
   const data=require('../services/crm2AdminDashboard2').buildDashboard2({year,leads:leads.map(({password,passwordvault,...l})=>l),assignments,applications,programs,capacities});
   data.leads=data.leads.map(l=>({...l,username:usernames.get(l._id)||l.email,password:states.get(l._id)}));
+  if(actor.my)data.mode='my';
   res.json(data);
 }));
 // Quick search across all academic years by name, email or phone.
 router.get('/dashboard2/search',wrap(async(req,res)=>{
-  await dash2(req);
+  const actor=await dash2(req);
   const q=String(req.query.q||'').trim().slice(0,100);
   if(q.length<2)return res.json({data:[]});
   const rx=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),digits=q.replace(/\D/g,'');
   const or=[{name:rx},{email:rx},{phone:rx}];if(digits.length>=4)or.push({phone:new RegExp(digits.split('').join('\\D*'))});
-  const data=await Lead.find({colid:req.colid,$or:or}).select('name email phone academicyear counsellorname pipeline admitted').sort({updatedAt:-1}).limit(20).lean();
+  const data=await Lead.find({colid:req.colid,$or:or,...ownLeads(req,actor)}).select('name email phone academicyear counsellorname pipeline admitted').sort({updatedAt:-1}).limit(20).lean();
   res.json({data});
 }));
 const LEAD_HIDDEN=/^(password|passwordvault|usernamekey|emailkey|phonekey|authenticator.*|expo.*token|__v)$/i;
 router.get('/dashboard2/lead/:id',wrap(async(req,res)=>{
-  await dash2(req);
+  const actor=await dash2(req);
   if(!mongoose.isValidObjectId(req.params.id))throw Error('Invalid lead');
-  const lead=await Lead.findOne({_id:req.params.id,colid:req.colid}).select('+password +passwordvault').lean();
-  if(!lead)throw Error('Lead not found');
+  const lead=await Lead.findOne({_id:req.params.id,colid:req.colid,...ownLeads(req,actor)}).select('+password +passwordvault').lean();
+  if(!lead)throw Error(actor.my?'Lead not found among the leads assigned to you':'Lead not found');
   const email=String(lead.email||'').trim();
   const {Task,Note}=require('../Models/crm2leadrecordsds');
   const [assignments,applications,tasks,notes]=await Promise.all([
@@ -122,10 +141,10 @@ router.get('/dashboard2/lead/:id',wrap(async(req,res)=>{
 }));
 // Reveal one lead's portal login. POST so the password never sits in a URL or cache.
 router.post('/dashboard2/lead/:id/credentials',wrap(async(req,res)=>{
-  await dash2(req);
+  const actor=await dash2(req);
   if(!mongoose.isValidObjectId(req.params.id))throw Error('Invalid lead');
-  const lead=await Lead.findOne({_id:req.params.id,colid:req.colid}).select('+password +passwordvault email username').lean();
-  if(!lead)throw Error('Lead not found');
+  const lead=await Lead.findOne({_id:req.params.id,colid:req.colid,...ownLeads(req,actor)}).select('+password +passwordvault email username').lean();
+  if(!lead)throw Error(actor.my?'Lead not found among the leads assigned to you':'Lead not found');
   const {state,password}=vault.reveal(lead);
   res.set('Cache-Control','no-store').json({username:lead.username||lead.email||'',state,password});
 }));

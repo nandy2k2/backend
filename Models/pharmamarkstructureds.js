@@ -1,9 +1,12 @@
 const mongoose=require('mongoose');
-// Pharmacy marks structure: full marks scaled to a final figure, split across components E, M, I and V.
+// Marks structure: full marks scaled to a final figure, split across components (E, M, I, V for pharmacy; any names for general).
+// Each component has a Regular and an optional Remedial sub-component set; remedial marks may be capped at maxmarks.
 const sub=new mongoose.Schema({name:{type:String,required:true,trim:true},fullmarks:{type:Number,required:true},scaledmarks:{type:Number,required:true},questions:{type:Number,required:true}});
-const component=new mongoose.Schema({code:{type:String,enum:['E','M','I','V'],required:true},name:{type:String,trim:true},fullmarks:{type:Number,default:0},subcomponents:[sub]},{_id:false});
+const remedial=new mongoose.Schema({maxmarks:{type:Number,default:null},copied:{type:Boolean,default:false},subcomponents:[sub]},{_id:false});
+const component=new mongoose.Schema({code:{type:String,required:true,trim:true},name:{type:String,trim:true},fullmarks:{type:Number,default:0},subcomponents:[sub],remedial:{type:remedial,default:()=>({})}},{_id:false});
 const schema=new mongoose.Schema({
   colid:{type:Number,required:true,index:true},
+  kind:{type:String,enum:['pharmacy','general'],default:'pharmacy'},
   name:{type:String,required:true,trim:true},
   description:{type:String,trim:true},
   fullmarks:{type:Number,required:true},

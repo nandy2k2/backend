@@ -38,6 +38,13 @@ definitions.crm2profileversion = { type: Number, default: 2 };
 definitions.leadgroup = { type: String };
 definitions.utmsource = {type:String,trim:true};
 definitions.campuswalkin = {type:Boolean,default:false};
+// Admission office (services/crm2AdmissionOffice.js): profile verification and the student record created on admission.
+const admissionFields = {
+  profileverified: { type: Boolean, default: false }, profileverifiedby: String, profileverifiedat: Date, profileremarks: String,
+  regno: String, studentuserid: String, studentemail: String, admittedat: Date, admittedby: String, admittedbyname: String,
+  admittedprogram: String, admittedprogramcode: String, admittedacademicyear: String, admitlock: { type: Boolean, default: false }
+};
+Object.assign(definitions, admissionFields);
 const educationFields = [];
 for (const level of ["12th", "10th"]) for (const suffix of ["institution", "passingyear", "grade", "marks", "board"]) {
   const field = `${level}${suffix}`; educationFields.push(field); definitions[field] = { type: suffix === "marks" ? Number : String };
@@ -51,6 +58,7 @@ const groups = {
 };
 const managed = new Set(["colid", "user", "addedby", "authenticatordate", "authenticatorsetupdate", "crm2profileversion"]);
 for (const field of ['dateadded', 'stage', 'stagetime', 'wizardcompleted','campuswalkin']) managed.add(field);
+for (const field of Object.keys(admissionFields)) managed.add(field);
 const profileSchema = new mongoose.Schema(definitions);
 const fields = Object.keys(definitions).filter(field => !field.includes(".$") && !managed.has(field)).map(field => {
   const original = profileSchema.path(field);

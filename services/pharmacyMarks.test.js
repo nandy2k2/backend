@@ -48,3 +48,42 @@ test('progress counts only roll students and assigned sub-components; window use
   assert.equal(pm.windowState(a,'2026-03-01'),'Upcoming');assert.equal(pm.windowState(a,'2026-03-05'),'Open');assert.equal(pm.windowState(a,'2026-03-06'),'Closed');
   assert.equal(pm.isDate('2026-02-30'),false);assert.equal(pm.isDate('2026-02-28'),true);
 });
+
+const sub=(n,name,full,scaled,q=1)=>({_id:id(n),name,fullmarks:full,scaledmarks:scaled,questions:q});
+test('remedial set: validated like regular, max marks optional and not above the component full marks',()=>{
+  const s=pm.normaliseStructure({name:'T',fullmarks:100,scaledfullmarks:100,components:[{code:'E',fullmarks:100,subcomponents:[{name:'Paper',fullmarks:100,scaledmarks:100,questions:5}],remedial:{maxmarks:'',copied:true,subcomponents:[{name:'Paper',fullmarks:100,scaledmarks:100,questions:5}]}},{code:'M',fullmarks:0}]});
+  assert.equal(s.components[0].remedial.maxmarks,null);assert.equal(s.components[0].remedial.copied,true);assert.equal(s.components[0].remedial.subcomponents.length,1);
+  assert.deepEqual(s.components[1].remedial,{maxmarks:null,copied:false,subcomponents:[]});
+  assert.throws(()=>pm.normaliseStructure({name:'T',fullmarks:100,scaledfullmarks:100,components:[{code:'E',fullmarks:40,remedial:{maxmarks:50}}]}),/cannot be more than its full marks 40/);
+  assert.throws(()=>pm.normaliseStructure({name:'T',fullmarks:100,scaledfullmarks:100,components:[{code:'E',fullmarks:40,remedial:{subcomponents:[{name:'a',fullmarks:5,scaledmarks:5,questions:1},{name:'A',fullmarks:5,scaledmarks:5,questions:1}]}}]}),/E \(Remedial\) must be unique/);
+  const bad={...s,components:s.components.map((c,i)=>i?c:{...c,remedial:{...c.remedial,subcomponents:[{name:'Paper',fullmarks:100,scaledmarks:80,questions:5}]}})};
+  assert.deepEqual(pm.structureIssues(bad),['E remedial sub-components scale to 80 of 100']);
+});
+test('general structure: free component names, stable C codes, unique names, 1-20 components',()=>{
+  const g=pm.normaliseStructure({name:'Lab',fullmarks:50,scaledfullmarks:50,components:[{code:'C2',name:'Practical',fullmarks:30,subcomponents:[{name:'Exp',fullmarks:30,scaledmarks:30,questions:3}]},{name:'Record',fullmarks:20,subcomponents:[{name:'Book',fullmarks:10,scaledmarks:20,questions:1}]}]},'general');
+  assert.equal(g.kind,'general');assert.deepEqual(g.components.map(c=>[c.code,c.name]),[['C2','Practical'],['C1','Record']]);assert.deepEqual(pm.structureIssues(g),[]);
+  g.components[1].fullmarks=10;assert.deepEqual(pm.structureIssues(g),['Components allocate 40 of 50 full marks','Record sub-components scale to 20 of 10']);
+  assert.throws(()=>pm.normaliseStructure({name:'x',fullmarks:10,scaledfullmarks:10,components:[]},'general'),/at least one component/);
+  assert.throws(()=>pm.normaliseStructure({name:'x',fullmarks:10,scaledfullmarks:10,components:[{name:'A'},{name:'a'}]},'general'),/Component names must be unique/);
+  assert.throws(()=>pm.normaliseStructure({name:'x',fullmarks:10,scaledfullmarks:10,components:[{name:''}]},'general'),/name for component 1/);
+});
+test('remedial processing: remedial component replaces regular, capped at max marks; blank max = actual marks; others stay regular',()=>{
+  const s={name:'T',fullmarks:100,scaledfullmarks:50,roundoff:false,components:[
+    {code:'E',name:'External',fullmarks:60,subcomponents:[sub(1,'Paper',60,60)],remedial:{maxmarks:30,subcomponents:[sub(11,'Paper',60,60)]}},
+    {code:'M',name:'Mid',fullmarks:40,subcomponents:[sub(2,'Test',40,40)],remedial:{maxmarks:null,subcomponents:[sub(12,'Retest',20,40)]}},
+    {code:'I',fullmarks:0,subcomponents:[]},{code:'V',fullmarks:0,subcomponents:[]}]};
+  const reg=pm.processStudent(s,{[id(1)]:{total:20},[id(2)]:{total:10}});
+  assert.equal(reg.mode,'Regular');assert.equal(reg.obtained,30);
+  const r=pm.processStudent(s,{[id(1)]:{total:20},[id(2)]:{total:10},[id(11)]:{total:50},[id(12)]:{total:15}},'Remedial');
+  assert.deepEqual(r.components.map(c=>[c.code,c.obtained,c.remedial,c.actual]),[['E',30,true,50],['M',30,true,30]]);
+  assert.equal(r.obtained,60);assert.equal(r.scaled,30);assert.equal(r.status,'Complete');
+  assert.deepEqual(r.subcomponents.map(x=>[x.componentcode,x.set,x.name]),[['E','Remedial','Paper'],['M','Remedial','Retest']]);
+  const onlyE=pm.processStudent(s,{[id(2)]:{total:25},[id(11)]:{total:10}},'Remedial');
+  assert.deepEqual(onlyE.components.map(c=>[c.code,c.obtained,c.remedial]),[['E',10,true],['M',25,false]],'a component without remedial marks keeps its regular marks');
+});
+test('marks entered in a remedial sub-component cannot be removed or moved to regular; findSub reports the set',()=>{
+  const before={components:[{code:'E',subcomponents:[sub(1,'Paper',60,60)],remedial:{subcomponents:[sub(11,'Paper',60,60,2)]}}]};
+  assert.equal(pm.findSub(before,id(11)).mode,'Remedial');assert.equal(pm.findSub(before,id(1)).mode,'Regular');
+  assert.deepEqual(pm.breakingEdits(before,{components:[{code:'E',subcomponents:[sub(1,'Paper',60,60)],remedial:{subcomponents:[]}}]},new Set([id(11)])),['E · Paper (Remedial) already has marks and cannot be removed']);
+  assert.deepEqual(pm.breakingEdits(before,{components:[{code:'E',subcomponents:[sub(11,'Paper',60,60,2)],remedial:{subcomponents:[]}}]},new Set([id(11)])),['E · Paper (Remedial) already has marks and cannot move']);
+});

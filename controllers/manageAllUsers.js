@@ -191,6 +191,32 @@ router.post('/umd/users',auth('umd',async(req,res,a)=>{
  try{const row=await User.create(payload);res.json({message:'User added',user:await User.findById(row._id).select(umd.listFields).lean()});}
  catch(e){if(e.code===11000)return res.status(409).json({message:'A user with this email already exists'});throw e;}
 }));
+/* Search any user of the institution by name, email or phone; view and edit their full record. */
+router.get('/umd/search',auth('umd',async(req,res,a)=>{
+ const rows=await User.find(umd.searchFilter(a.colid,req.query.q)).select(umd.searchFields).sort({name:1,_id:1}).limit(25).lean();
+ res.json({rows});
+}));
+const userTypes=()=>Object.fromEntries(Object.entries(User.schema.paths).filter(([k])=>!k.includes('.')).map(([k,p])=>[k,p.instance]));
+router.get('/umd/user/:id',auth('umd',async(req,res,a)=>{
+ if(!mongoose.isValidObjectId(req.params.id))throw Error('Select a valid user');
+ const doc=await User.collection.findOne({_id:new mongoose.Types.ObjectId(req.params.id),colid:a.colid});
+ if(!doc)return res.status(404).json({message:'User not found in your institution'});
+ const types=userTypes();
+ res.json({user:umd.publicUser(doc),types:Object.fromEntries(Object.entries(types).filter(([k])=>!umd.HIDDEN.has(k))),readonly:[...umd.READONLY],canedit:!/^(All|Sysadmin)$/i.test(doc.role)||/^(All|Sysadmin)$/i.test(a.role),self:String(doc.email||'').toLowerCase()===String(a.email||'').toLowerCase()});
+}));
+router.post('/umd/user/:id',auth('umd',async(req,res,a)=>{
+ if(!mongoose.isValidObjectId(req.params.id))throw Error('Select a valid user');
+ const _id=new mongoose.Types.ObjectId(req.params.id),current=await User.collection.findOne({_id,colid:a.colid});
+ if(!current)return res.status(404).json({message:'User not found in your institution'});
+ const role=text(req.body?.changes?.role);
+ const knownRole=!role||(await roles(a.colid)).some(r=>r.name.toLowerCase()===role.toLowerCase())||!!await User.exists({colid:a.colid,role:exact(role)});
+ const {set,extra}=umd.userChanges(current,req.body.changes,userTypes(),a,knownRole);
+ if(set.email&&set.email!==String(current.email||'').toLowerCase()&&await User.exists({email:exact(set.email),_id:{$ne:_id}}))return res.status(409).json({message:'Another user already has this email'});
+ if(Object.keys(set).length)await User.updateOne({_id,colid:a.colid},{$set:set},{runValidators:true});
+ if(Object.keys(extra).length)await User.collection.updateOne({_id,colid:a.colid},{$set:extra});
+ const doc=await User.collection.findOne({_id,colid:a.colid});
+ res.json({message:`${doc.name} updated`,user:umd.publicUser(doc),changed:[...Object.keys(set),...Object.keys(extra)].filter(k=>k!=='password'),password:'password' in set});
+}));
 /* Student role access = Student menu management rules (studentcustommenuds), per academic year and program. */
 const studentScope=(source,colid)=>{const academicyear=text(source.academicyear),programcode=text(source.programcode);if(!academicyear||academicyear.length>20||!programcode||programcode.length>100)throw Error('Select an academic year and a program');return {colid,academicyear,programcode};};
 router.get('/umd/student-menu/options',auth('umd',async(req,res,a)=>{

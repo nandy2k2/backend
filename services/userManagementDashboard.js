@@ -95,4 +95,80 @@ function studentMenuChanges(body = {}) {
   return { add: cleanAdd, remove: [...new Set(remove.map(p => p.trim()))] };
 }
 
-module.exports = { listFields, groupOf, summarise, newUser, isStudent, appControlled, reserved, studentScopes, studentMenuChanges };
+
+/* ---------- user search, details and edit ---------- */
+// Never shown or changed from the dashboard: secrets, device tokens and system bookkeeping.
+const HIDDEN = new Set(['_id', '__v', 'password', 'authenticatorsecret', 'authenticator', 'authenticatordate', 'authenticatorsetupdate', 'expotoken', 'expopushtoken', 'customFields', 'colid', 'emailkey', 'passwordviewkey']);
+const READONLY = new Set(['lastlogin', 'user', 'addedby', 'createdAt', 'updatedAt', 'scholarshipapplicationrevision', 'feecategorytransferrevision', 'enrollmentprofilerevision', 'crmleadid', 'education']);
+const searchFields = 'name email phone role regno program programcode department designation photo status';
+const escape = v => text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function searchFilter(colid, q) {
+  const query = text(q);
+  if (query.length < 2) throw Error('Type at least 2 characters');
+  if (query.length > 100) throw Error('Search text is too long');
+  const digits = query.replace(/\D/g, '');
+  const or = [{ name: new RegExp(escape(query), 'i') }, { email: new RegExp(escape(query), 'i') }];
+  if (digits.length >= 3) or.push({ phone: new RegExp(digits.split('').join('[\\s+\\-]*')) });
+  else or.push({ phone: new RegExp(escape(query)) });
+  return { colid, $or: or };
+}
+
+// Full user for the detail view, without secrets. Extra fields (e.g. education fields created at admission) are kept.
+function publicUser(doc) {
+  const out = {};
+  for (const [k, v] of Object.entries(doc || {})) if (!HIDDEN.has(k)) out[k] = v;
+  out._id = String(doc._id);
+  return out;
+}
+
+// Validate an edit. schemaPaths: { field: 'String' | 'Number' | 'Date' | 'Boolean' }. Returns { set, extra }.
+function userChanges(current, changes, schemaPaths, actor, knownRole) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw Error('Nothing to save');
+  const keys = Object.keys(changes);
+  if (!keys.length) throw Error('Nothing to save');
+  if (keys.length > 200) throw Error('Too many changes');
+  const actorFull = fullAccess(actor.role), self = key(current.email) === key(actor.email);
+  if (fullAccess(current.role) && !actorFull) throw Error(`Only All or Sysadmin users can edit a ${current.role} user`);
+  const set = {}, extra = {};
+  for (const field of keys) {
+    if (HIDDEN.has(field) && field !== 'password') throw Error(`${field} cannot be changed here`);
+    if (READONLY.has(field)) throw Error(`${field} cannot be changed here`);
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field)) throw Error(`Invalid field ${field}`);
+    let v = changes[field];
+    const type = schemaPaths[field];
+    if (field === 'password') {
+      if (typeof v !== 'string' || v.length < 6 || v.length > 256) throw Error('Password must be at least 6 characters');
+      set.password = v; continue;
+    }
+    if (!type && !Object.prototype.hasOwnProperty.call(current, field)) throw Error(`Unknown field ${field}`);
+    if (type === 'Number' || (!type && typeof current[field] === 'number')) {
+      if (v === '' || v === null) v = null; else { v = Number(v); if (!Number.isFinite(v)) throw Error(`${field} must be a number`); }
+    } else if (type === 'Date') {
+      if (v === '' || v === null) v = null; else { const d = new Date(v); if (Number.isNaN(d.getTime())) throw Error(`${field} must be a date`); v = d; }
+    } else if (type === 'Boolean') {
+      v = v === true || v === 'true';
+    } else {
+      if (v != null && typeof v !== 'string' && typeof v !== 'number') throw Error(`Invalid ${field}`);
+      v = text(v); if (v.length > 2000) throw Error(`${field} is too long`);
+    }
+    (type ? set : extra)[field] = v;
+  }
+  if ('name' in set && !set.name) throw Error('Enter the name');
+  if ('email' in set) { set.email = String(set.email).toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(set.email)) throw Error('Enter a valid email'); }
+  if ('phone' in set && !/^[0-9+\-\s]{6,20}$/.test(set.phone)) throw Error('Enter a valid phone number');
+  if ('status' in set && ![0, 1].includes(set.status)) throw Error('Status must be Active or Inactive');
+  if (self && 'status' in set && set.status !== 1) throw Error('You cannot deactivate your own account');
+  if ('role' in set) {
+    const role = text(set.role);
+    if (self) throw Error('You cannot change your own role');
+    if (isStudent(role) !== isStudent(current.role)) throw Error('A student cannot be changed to a staff role or back here');
+    if (fullAccess(role) && !actorFull) throw Error(`Only All or Sysadmin users can give the ${role} role`);
+    if (!isStudent(role) && !knownRole) throw Error('Select a role from the role list');
+    set.role = isStudent(role) ? 'Student' : role;
+  }
+  for (const req of ['regno', 'programcode', 'admissionyear', 'semester', 'section', 'department']) if (req in set && !text(String(set[req] ?? ''))) throw Error(`${req} cannot be empty`);
+  return { set, extra };
+}
+
+module.exports = { searchFields, searchFilter, publicUser, userChanges, HIDDEN, READONLY, listFields, groupOf, summarise, newUser, isStudent, appControlled, reserved, studentScopes, studentMenuChanges };

@@ -70,3 +70,27 @@ test('assigning to years x programs upserts each pair, reports moved ones, and a
   r = await call('post', '/workflows/:id/delete', { params: { id: WF } });
   assert.equal(r.code, 409); assert.match(r.data.message, /3 programs/);
 });
+
+test('counselor document list shows only requests for leads assigned to them, with counts', async () => {
+  stub(User, 'findOne', () => chain({ _id: 'u2', colid: 30, role: 'Counselor', email: 'riya@x', name: 'Riya' }));
+  stub(Menu, 'exists', async q => q.path === '/crm2-counselor-dashboard-2'); stub(Excl, 'exists', async () => null); stub(extra, 'hasPage', async () => false);
+  const { Lead } = require('../Models/crm2ds');
+  let leadQ, reqQ;
+  stub(Lead, 'distinct', async (f, q) => { leadQ = q; return ['L1']; });
+  const past = new Date(Date.now() - 86400000);
+  stub(ApprovalRequest, 'find', q => { reqQ = q; return chain([
+    { _id: 'r1', leadid: 'L1', status: 'Pending', currentstep: 1, currentdue: past, steps: [{ name: 'Counselor check', status: 'Approved' }, { name: 'Registrar', approvername: 'Meera', status: 'Pending' }] },
+    { _id: 'r2', leadid: 'L1', status: 'Sent back', currentstep: 0, steps: [{ name: 'Counselor check', status: 'Sent back', remarks: 'Blurred scan' }] },
+    { _id: 'r3', leadid: 'L1', status: 'Approved', currentstep: 0, steps: [{ name: 'Counselor check', status: 'Approved' }] }]); });
+  const r = await call('get', '/my-leads');
+  assert.equal(r.code, 200, JSON.stringify(r.data));
+  assert.ok(leadQ.counselloremail.test('RIYA@x') && !leadQ.counselloremail.test('priya@x'));
+  assert.deepEqual(reqQ, { colid: 30, leadid: { $in: ['L1'] } });
+  assert.deepEqual(r.data.counts, { total: 3, pending: 1, overdue: 1, approved: 1, sentback: 1, leads: 1 });
+  assert.equal(r.data.data[0].stepname, 'Registrar'); assert.equal(r.data.data[0].approvername, 'Meera'); assert.equal(r.data.data[0].overdue, true);
+  assert.equal(r.data.data[1].remarks, 'Blurred scan'); assert.equal(r.data.data[0].steps, undefined);
+  saved.length = 0;
+  stub(User, 'findOne', () => chain({ _id: 'u2', colid: 30, role: 'Counselor', email: 'riya@x' }));
+  stub(Menu, 'exists', async () => false); stub(Excl, 'exists', async () => null); stub(extra, 'hasPage', async () => false);
+  assert.equal((await call('get', '/my-leads')).code, 403);
+});

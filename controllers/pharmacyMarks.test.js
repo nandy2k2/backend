@@ -72,3 +72,48 @@ test('exam options come from Create exam for the academic year only, de-duplicat
     r.code=200;const r2=res();await handle('get','/options/exams')({actor:admin,query:{}},r2);assert.equal(r2.code,400);
   }finally{s.restore();}
 });
+
+const RemedialResult=require('../Models/pharmamarkresultremedialds'),Result=require('../Models/pharmamarkresultds');
+const remStructure={...structure,components:structure.components.map(c=>c.code==='E'?{...c,remedial:{maxmarks:40,subcomponents:[{_id:id(2),name:'Paper',fullmarks:80,scaledmarks:100,questions:2}]}}:c)};
+test('remedial and general assignments: right set, right page, right kind',async()=>{
+  const s=stub([[CourseMap,'find'],[Structure,'findOne'],[User,'findOne'],[Exams,'findOne'],[Assign,'findOne'],[Assign,'insertMany'],[Menu,'exists'],[extra,'hasPage']]);let inserted;
+  const body={academicyear:'2026-27',regulation:'R1',programcode:'BP',semester:'1',coursecodes:['C1'],componentcode:'E',subcomponentids:[id(1)],useremail:'t@test',startdate:'2026-01-01',enddate:'2026-01-10',examcode:'EX1',mode:'Remedial'};
+  s.set(CourseMap,'find',()=>q([{coursecode:'C1',structureid:id(9),course:'One'}]));s.set(Structure,'findOne',()=>q(remStructure));
+  s.set(User,'findOne',()=>q({name:'T',email:'t@test'}));s.set(Exams,'findOne',()=>q({examname:'Final',examcode:'EX1'}));s.set(Assign,'findOne',()=>q(null));s.set(Assign,'insertMany',async rows=>{inserted=rows;});
+  try{
+    let r=res();await handle('post','/assignments')({actor:admin,body},r);assert.match(r.data.message,/Select remedial sub-components/);
+    r=res();await handle('post','/assignments')({actor:admin,body:{...body,subcomponentids:[id(2)]}},r);assert.equal(r.code,200);assert.equal(inserted[0].mode,'Remedial');assert.equal(inserted[0].kind,'pharmacy');
+    r=res();await handle('post','/assignments')({actor:admin,body:{...body,subcomponentids:[id(2)],kind:'general'}},r);assert.match(r.data.message,/pharmacy structure; use Marks entry assignment/);
+    s.set(Structure,'findOne',()=>q({...structure,components:structure.components.slice(1)}));
+    r=res();await handle('post','/assignments')({actor:admin,body:{...body,mode:'Regular'}},r);assert.match(r.data.message,/Select a component/);
+    // a role with only the pharmacy page cannot create a general assignment
+    s.set(Menu,'exists',async f=>f.path==='/pharmacy-marks-entry-assignment');s.set(extra,'hasPage',async()=>false);
+    r=res();await handle('post','/assignments')({actor:faculty,body:{...body,kind:'general'}},r);assert.equal(r.code,403);
+  }finally{s.restore();}
+});
+test('general structures are listed and created only through the general page',async()=>{
+  const s=stub([[Structure,'find'],[Structure,'create'],[CourseMap,'find'],[Assign,'countDocuments'],[Menu,'exists'],[extra,'hasPage']]);let filter,saved;
+  s.set(Structure,'find',f=>{filter=f;return q([]);});s.set(CourseMap,'find',()=>q([]));s.set(Assign,'countDocuments',async()=>0);s.set(Structure,'create',async d=>{saved=d;return {toObject:()=>d};});
+  try{
+    let r=res();await handle('get','/structures')({actor:admin,query:{kind:'general'},params:{}},r);assert.deepEqual(filter,{colid:30,kind:'general'});
+    r=res();await handle('get','/structures')({actor:admin,query:{},params:{}},r);assert.deepEqual(filter,{colid:30,kind:{$ne:'general'}});
+    r=res();await handle('post','/structures')({actor:admin,body:{kind:'general',name:'Lab',fullmarks:10,scaledfullmarks:10,components:[{name:'Practical',fullmarks:10,subcomponents:[{_id:id(4),name:'Exp',fullmarks:10,scaledmarks:10,questions:2}],remedial:{subcomponents:[{_id:id(5),name:'Exp',fullmarks:10,scaledmarks:10,questions:2}]}}]}},r);
+    assert.equal(r.code,200);assert.equal(saved.kind,'general');assert.equal(saved.components[0].code,'C1');assert.equal(saved.components[0].remedial.subcomponents[0]._id,undefined);
+    s.set(Menu,'exists',async f=>f.path==='/pharmacy-marks-structures');s.set(extra,'hasPage',async()=>false);
+    r=res();await handle('get','/structures')({actor:faculty,query:{kind:'general'},params:{}},r);assert.equal(r.code,403);
+  }finally{s.restore();}
+});
+test('remedial processing writes to the remedial results only, for students with remedial marks',async()=>{
+  const s=stub([[Assign,'find'],[CourseMap,'findOne'],[Structure,'findOne'],[Roll,'find'],[Entry,'find'],[RemedialResult,'bulkWrite'],[RemedialResult,'find'],[Result,'bulkWrite']]);let ops,assignFilter;
+  s.set(Assign,'find',f=>{assignFilter=f;return q([{academicyear:'2026-27',regulation:'R1',programcode:'BP',semester:'1',coursecode:'C1',course:'One',examcode:'EX1',structureid:id(9)}]);});
+  s.set(CourseMap,'findOne',()=>q({structureid:id(9)}));s.set(Structure,'findOne',()=>q({...remStructure,fullmarks:100,components:remStructure.components.map(c=>c.code==='E'?c:{...c,fullmarks:0,subcomponents:[]})}));
+  s.set(Roll,'find',()=>q([{regno:'R1',student:'A'},{regno:'R2',student:'B'}]));
+  s.set(Entry,'find',()=>q([{regno:'R1',subcomponentid:id(1),total:20},{regno:'R1',subcomponentid:id(2),total:72},{regno:'R2',subcomponentid:id(1),total:70}]));
+  s.set(RemedialResult,'bulkWrite',async o=>{ops=o;});s.set(RemedialResult,'find',()=>q([]));s.set(Result,'bulkWrite',async()=>{throw Error('regular results must not change');});
+  try{
+    const r=res();await handle('post','/process')({actor:admin,body:{academicyear:'2026-27',examcode:'EX1',programcode:'BP',semester:'1',mode:'Remedial'}},r);
+    assert.equal(r.code,200,r.data?.message);assert.deepEqual(assignFilter.mode,'Remedial');assert.equal(r.data.mode,'Remedial');
+    assert.deepEqual(ops.map(o=>o.updateOne.filter.regno),['R1']);
+    const set=ops[0].updateOne.update.$set;assert.equal(set.mode,'Remedial');assert.deepEqual(set.components.map(c=>[c.code,c.obtained,c.actual]),[['E',40,90]]);
+  }finally{s.restore();}
+});

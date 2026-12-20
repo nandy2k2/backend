@@ -13,6 +13,7 @@ const schema=new mongoose.Schema({
   examcode:{type:String,required:true},
   structureid:{type:mongoose.Schema.Types.ObjectId,required:true},
   componentcode:{type:String,required:true},
+  mode:{type:String,default:'Regular'},
   subcomponentid:{type:String,required:true},
   subcomponent:String,
   regno:{type:String,required:true},

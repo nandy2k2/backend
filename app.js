@@ -138,6 +138,7 @@ app.use(cookieParser());
 app.use(require('./middleware/protectedDeletion').protectedDeletion);
 app.use('/api/v2/delete-audit-log', require('./controllers/deleteauditlogctlrds'));
 app.use('/api/v2/fee-configuration-new', require('./controllers/feeconfigurationnewctlrds'));
+app.use('/api/v2/fee-structure-dashboard', require('./controllers/feestructuredashctlrds'));
 app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
 app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
 app.use('/api/v2/undertaking-1', require('./controllers/undertaking1ctlrds'));
@@ -7500,6 +7501,8 @@ app.use('/api/v2/crm2-partner-payments', require('./controllers/crm2partnerpayme
 app.use('/api/v2/crm2-admin', require('./controllers/crm2admindashboard'));
 app.use('/api/v2/crm2-lead-admin', require('./controllers/crm2leadadminctlrds').router);
 app.use('/api/v2/crm2-doc-approval', require('./controllers/crm2docapprovalctlrds'));
+app.use('/api/v2/crm2-form-setup', require('./controllers/crm2formsetupctlrds'));
+app.use('/api/v2/crm2-admission-office', require('./controllers/crm2admissionofficectlrds'));
 require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));

@@ -1,0 +1,127 @@
+// CRM 2 form setup (/api/v2/crm2-form-setup): admission forms for CRM 2 applications, built in the drag-and-drop form
+// builder on CRM 2 Admin Dashboard 2, with validation criteria and assignment to academic years and programs.
+// Same records as Dynamic admission form and CRM 2 Program form mapping. Staff login, colid from the token; needs page
+// access to CRM 2 Admin Dashboard 2, Dynamic admission form or Program form mapping (All / Sysadmin always).
+const express = require('express');
+const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
+const User = require('../Models/user');
+const Program = require('../Models/mprograms');
+const Form = require('../Models/admissiondynamicform');
+const Field = require('../Models/admissionformfield');
+const Criteria = require('../Models/admissionvalidationcriteria');
+const { FormMapping } = require('../Models/crm2configurationds');
+const setup = require('../services/crm2FormSetup');
+const { canOpen } = require('../services/crm2PageAccess');
+
+const PAGES = ['/crm2-admin-dashboard-2', '/dynamic-admission-form', '/crm2-program-form-mapping'];
+const NOT_STAFF = /^(Student|Agent|Publisher)$/i;
+const { text, fail } = setup;
+const router = express.Router();
+
+const guard = fn => async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const token = text(req.get('authorization') || req.body?.token || req.query.token).replace(/^Bearer\s+/i, '');
+    const identity = jwt.verify(token, process.env.JWT_SECRET);
+    const actor = await User.findOne({ colid: Number(identity.colid), email: text(identity.user || identity.email).toLowerCase(), role: { $not: NOT_STAFF } }).select('_id role colid email name').lean();
+    if (!actor) throw fail('Authorized staff login required', 401);
+    if (!await canOpen(actor, PAGES)) throw fail('You do not have access to form setup. Ask an admin to grant /crm2-admin-dashboard-2 or /dynamic-admission-form in Menu access.', 403);
+    req.actor = actor; req.colid = actor.colid;
+    await fn(req, res);
+  } catch (e) {
+    const status = e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError' ? 401 : e.status || (e.code === 11000 ? 409 : 400);
+    res.status(status).json({ success: false, message: e.code === 11000 ? 'A form with this ID already exists' : e.message });
+  }
+};
+// The default form also owns old fields saved without a form id.
+const formFilter = formid => (formid === 'default' ? { $or: [{ formid }, { formid: { $exists: false } }] } : { formid });
+const formOf = async (colid, formid) => { const f = await Form.findOne({ colid, formid }).lean(); if (!f) throw fail('Form not found', 404); return f; };
+
+router.get('/forms', guard(async (req, res) => {
+  const colid = req.colid;
+  const [forms, fieldStats, criteria, mappings] = await Promise.all([
+    Form.find({ colid }).sort({ title: 1 }).lean(),
+    Field.aggregate([{ $match: { colid, isactive: 'Yes' } }, { $group: { _id: { $ifNull: ['$formid', 'default'] }, fields: { $sum: 1 }, required: { $sum: { $cond: [{ $eq: ['$isrequired', 'Yes'] }, 1, 0] } }, pages: { $addToSet: '$page' } } }]),
+    Criteria.find({ colid }).select('formid mandatorycriteria validationcriteria').lean(),
+    FormMapping.find({ colid }).select('formid academicyear programcode').lean()
+  ]);
+  res.json({ success: true, ...setup.summarise(forms, fieldStats, criteria, mappings), types: setup.TYPES });
+}));
+
+router.get('/forms/:formid', guard(async (req, res) => {
+  const colid = req.colid, form = await formOf(colid, text(req.params.formid));
+  const [fields, criteria, mappings] = await Promise.all([
+    Field.find({ colid, ...formFilter(form.formid) }).sort({ order: 1, createdAt: 1, label: 1 }).lean(),
+    Criteria.findOne({ colid, formid: form.formid }).lean(),
+    FormMapping.find({ colid, formid: form.formid }).sort({ academicyear: -1, program: 1 }).lean()
+  ]);
+  res.json({ success: true, form, fields: fields.map(f => ({ ...f, _id: String(f._id) })), criteria: { mandatorycriteria: criteria?.mandatorycriteria || '', validationcriteria: criteria?.validationcriteria || '' }, mappings });
+}));
+
+// Create or update a form with all its fields (in builder order) and its validation criteria.
+router.post('/forms/save', guard(async (req, res) => {
+  const colid = req.colid, body = req.body || {}, input = body.form || {};
+  const title = text(input.title);
+  if (!title) throw fail('Enter the form title');
+  if (title.length > 200) throw fail('Form title is too long');
+  const fields = setup.normaliseFields(body.fields), criteria = setup.normaliseCriteria(body.criteria);
+  const meta = { title, level: text(input.level), description: text(input.description).slice(0, 2000), isactive: input.isactive === 'No' ? 'No' : 'Yes', user: req.actor.email };
+  let form;
+  if (text(input.formid)) {
+    form = await Form.findOneAndUpdate({ colid, formid: text(input.formid) }, { $set: meta }, { new: true }).lean();
+    if (!form) throw fail('Form not found', 404);
+  } else {
+    const formid = setup.cleanFormId(text(input.newformid) || title);
+    if (await Form.exists({ colid, formid })) throw fail(`A form with the ID "${formid}" already exists. Change the title or form ID.`, 409);
+    form = (await Form.create({ colid, formid, ...meta })).toObject();
+  }
+  const filter = formFilter(form.formid);
+  const existing = await Field.find({ colid, ...filter }).select('fieldname').lean();
+  const keep = new Set(fields.map(f => f.fieldname));
+  await Field.bulkWrite(fields.map(f => ({ updateOne: { filter: { colid, fieldname: f.fieldname, ...filter }, update: { $set: { ...f, formid: form.formid, colid } }, upsert: true } })), { ordered: false });
+  // Fields taken out of the builder are switched off, not deleted: submitted applications still refer to them.
+  const removed = existing.filter(f => !keep.has(f.fieldname)).map(f => f.fieldname);
+  if (removed.length) await Field.updateMany({ colid, ...filter, fieldname: { $in: removed } }, { $set: { isactive: 'No' } });
+  await Criteria.findOneAndUpdate({ colid, formid: form.formid }, { $set: { formname: form.title, ...criteria, user: req.actor.email } }, { upsert: true });
+  await FormMapping.updateMany({ colid, formid: form.formid }, { $set: { formtitle: form.title } });
+  res.json({ success: true, message: `${form.title} saved · ${fields.filter(f => f.isactive === 'Yes').length} active fields`, formid: form.formid, removed });
+}));
+
+router.post('/forms/:formid/status', guard(async (req, res) => {
+  const form = await Form.findOneAndUpdate({ colid: req.colid, formid: text(req.params.formid) }, { $set: { isactive: req.body?.active ? 'Yes' : 'No', user: req.actor.email } }, { new: true }).lean();
+  if (!form) throw fail('Form not found', 404);
+  res.json({ success: true, message: `${form.title} is now ${form.isactive === 'Yes' ? 'active' : 'inactive'}` });
+}));
+
+router.get('/programs', guard(async (req, res) => {
+  const rows = await Program.find({ colid: req.colid }).select('year program programcode').lean();
+  const years = [...new Set(rows.map(r => text(r.year)).filter(Boolean))].sort().reverse();
+  const programs = new Map();
+  for (const r of rows) { const code = text(r.programcode); if (code && !programs.has(code)) programs.set(code, { programcode: code, program: text(r.program) || code, years: [] }); if (code) programs.get(code).years.push(text(r.year)); }
+  res.json({ success: true, years, programs: [...programs.values()].sort((a, b) => a.program.localeCompare(b.program)) });
+}));
+
+// Preview (dry run) or assign the form to every chosen academic year × program offered that year.
+router.post('/forms/:formid/assign', guard(async (req, res) => {
+  const colid = req.colid, form = await formOf(colid, text(req.params.formid));
+  const years = req.body?.academicyears, codes = req.body?.programcodes;
+  const [programs, existing] = await Promise.all([
+    Program.find({ colid, year: { $in: (years || []).map(text) }, programcode: { $in: (codes || []).map(text) } }).select('year program programcode').lean(),
+    FormMapping.find({ colid, academicyear: { $in: (years || []).map(text) }, programcode: { $in: (codes || []).map(text) } }).select('academicyear programcode formid formtitle').lean()
+  ]);
+  const plan = setup.assignmentPlan(years, codes, programs, existing, form.formid);
+  if (req.body?.preview) return res.json({ success: true, preview: true, ...plan });
+  if (!plan.create.length) return res.json({ success: true, message: 'Nothing new to assign', ...plan, created: 0 });
+  const result = await FormMapping.bulkWrite(plan.create.map(p => ({ updateOne: { filter: { colid, academicyear: p.academicyear, programcode: p.programcode, formid: form.formid }, update: { $setOnInsert: { ...p, colid, formid: form.formid, formtitle: form.title, user: req.actor.email } }, upsert: true } })), { ordered: false });
+  res.json({ success: true, message: `${form.title} assigned to ${result.upsertedCount} program-year${result.upsertedCount === 1 ? '' : 's'}`, created: result.upsertedCount, ...plan });
+}));
+
+router.post('/forms/:formid/unassign', guard(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 2000 || ids.some(id => !mongoose.isValidObjectId(id))) throw fail('Select assignments to remove');
+  const result = await FormMapping.deleteMany({ colid: req.colid, formid: text(req.params.formid), _id: { $in: ids } });
+  res.json({ success: true, message: `${result.deletedCount} assignment${result.deletedCount === 1 ? '' : 's'} removed`, removed: result.deletedCount });
+}));
+
+module.exports = router;

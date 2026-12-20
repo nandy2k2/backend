@@ -191,6 +191,21 @@
   },
   {
     "group": "Dashboard",
+    "title": "CRM 2 Counselor Dashboard 2",
+    "path": "/crm2-counselor-dashboard-2"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Fees dashboard admin",
+    "path": "/fees-dashboard-admin"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Admission officer dashboard",
+    "path": "/crm2-admission-office-dashboard"
+  },
+  {
+    "group": "Dashboard",
     "title": "Purchase 2 Manager Dashboard",
     "path": "/purchase2-manager-dashboard"
   },
@@ -243,6 +258,16 @@
     "group": "Pharmacy marks processing",
     "title": "Marks entry assignment",
     "path": "/pharmacy-marks-entry-assignment"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "General marks structures",
+    "path": "/general-marks-structures"
+  },
+  {
+    "group": "Pharmacy marks processing",
+    "title": "General marks entry assignment",
+    "path": "/general-marks-entry-assignment"
   },
   {
     "group": "Pharmacy marks processing",

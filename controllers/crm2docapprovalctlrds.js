@@ -171,6 +171,24 @@ router.post('/assignments/delete', wrap(async (req, res) => {
 /* ---------- approval inbox (approvers: any staff login) ---------- */
 const PUBLIC_REQUEST = '-__v';
 const escape = v => text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// CRM 2 Counselor Dashboard 2: approval status of documents of the leads assigned to the signed-in counselor (read only).
+router.get('/my-leads', staff(async (req, res) => {
+  if (!req.admin && !(await canOpen(req.actor, ['/crm2-counselor-dashboard-2']))) throw fail('You do not have access to CRM 2 Counselor Dashboard 2', 403);
+  const ids = await Lead.distinct('_id', { colid: req.colid, counselloremail: new RegExp(`^${escape(req.actor.email)}$`, 'i') });
+  const rows = await Request.find({ colid: req.colid, leadid: { $in: ids } })
+    .select('leadid leadname leademail leadphone academicyear program programcode documentname title url uploadedat workflowname steps currentstep currentdue status completedat updatedAt').sort({ updatedAt: -1 }).limit(1000).lean();
+  const now = new Date();
+  const counts = { total: rows.length, pending: 0, overdue: 0, approved: 0, sentback: 0, leads: new Set(rows.map(r => String(r.leadid))).size };
+  const data = rows.map(r => {
+    const step = r.steps?.[r.currentstep];
+    if (r.status === 'Pending') { counts.pending += 1; if (r.currentdue && r.currentdue < now) counts.overdue += 1; }
+    if (r.status === 'Approved') counts.approved += 1;
+    if (r.status === 'Sent back') counts.sentback += 1;
+    const remarks = [...(r.steps || [])].reverse().find(x => x.status === 'Sent back')?.remarks || '';
+    return { ...r, steps: undefined, stepcount: r.steps?.length || 0, stepname: step?.name || '', approvername: step?.approvername || step?.approver || '', overdue: r.status === 'Pending' && !!r.currentdue && r.currentdue < now, remarks };
+  });
+  res.json({ success: true, data, counts });
+}));
 router.get('/inbox', staff(async (req, res) => {
   const box = ['mine', 'done', 'all'].includes(req.query.box) ? req.query.box : 'mine';
   if (box === 'all' && !req.admin) throw fail('Only document approval admins can see all requests', 403);

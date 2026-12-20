@@ -720,6 +720,17 @@ exports.uploadApplicationDocument = async (req, res) => {
   }
 };
 
+// With a tab scope, keep only failed issues about that tab (or one of its fields); the AI may still mention later steps.
+const scopedIssues = (issues, scope) => {
+  if (!scope) return issues;
+  const tab = scope.tab.toLowerCase(), fields = new Set(scope.fields.map((f) => f.toLowerCase()));
+  return issues.filter((issue) => {
+    const issueTab = textValue(issue.tab).toLowerCase(), issueField = textValue(issue.field).toLowerCase();
+    return (issueField && fields.has(issueField)) || (!issueField && issueTab === tab) || (issueTab === tab && (!issueField || fields.has(issueField) || (scope.documents && /document|upload|file/.test(issueField))));
+  });
+};
+exports.scopedIssues = scopedIssues;
+
 exports.validateApplicationWithAi = async (req, res) => {
   try {
     const payload = applicationPayload(req.body || {});
@@ -767,7 +778,13 @@ exports.validateApplicationWithAi = async (req, res) => {
 
     const documents = payload.documents || [];
     const extraFields = payload.extraFields || {};
-    const includeDocumentValidation = criteriaRequiresDocumentValidation(combinedCriteria);
+    // Optional tab scope (Smart admission form): check only criteria about this tab's fields.
+    const scope = req.body.validationscope && typeof req.body.validationscope === 'object' ? {
+      tab: textValue(req.body.validationscope.tab).slice(0, 120),
+      fields: (Array.isArray(req.body.validationscope.fields) ? req.body.validationscope.fields : []).map((f) => textValue(f).slice(0, 120)).filter(Boolean).slice(0, 80),
+      documents: !!req.body.validationscope.documents
+    } : null;
+    const includeDocumentValidation = criteriaRequiresDocumentValidation(combinedCriteria) && (!scope || scope.documents);
     const prompt = `
 You are validating an admission application. Return ONLY JSON with:
 {
@@ -784,12 +801,32 @@ ${additionalValidationCriteria ? `\nAdditional validation criteria for this form
 ${includeDocumentValidation ? 'Document validation is requested by the configured criteria. Use attached documents where relevant. If required document content is unreadable, mark the relevant criterion as Fail.' : 'Document validation is not requested by the configured criteria. Do not fail the application because documents are missing or unreadable.'}
 When a mandatory or additional criterion fails, add one criteriaissues item with criteriaType, tab, field, status and a correction-oriented comment. Use tab names such as Basic Registration, Applicant Details, Documents, or the custom page name when it is clear. Use field names exactly as shown in the application where possible.
 
+${scope ? `\nSCOPE: The applicant is on the "${scope.tab}" step and has only filled the form up to here. Check ONLY criteria that can be decided from these fields: ${scope.fields.join(', ')}${scope.documents ? ', uploaded documents' : ''}. Criteria that need fields from later steps are NOT failures now: leave them out of criteriaissues. Use "${scope.tab}" as the tab of every issue and the exact field label in field.` : ''}
+
 Application:
 ${JSON.stringify({
   name: payload.name,
   email: payload.email,
   phone: payload.phone,
   category: payload.category,
+  gender: payload.gender,
+  dateofbirth: payload.dateofbirth,
+  age: payload.age,
+  academicyear: payload.academicyear,
+  address: payload.address,
+  pin: payload.pin,
+  country: payload.country_form,
+  state: payload.state_form,
+  district: payload.district_form,
+  ews: payload.ews,
+  ph: payload.ph,
+  minority: payload.minority,
+  class10: { resultstatus: payload.result_status_10th, board: payload.board_10th, markstype: payload.marks_type_10th, marks: payload.marks_10, cgpaorgrade: payload.cgpa_10 },
+  class12: { resultstatus: payload.result_status_12th, board: payload.board_12th, markstype: payload.marks_type_12th, marks: payload.marks_12, cgpaorgrade: payload.cgpa_12 },
+  ug: { resultstatus: payload.result_status_UG, university: payload.University_UG, markstype: payload.marks_type_UG, marks: payload.marks_UG, cgpaorgrade: payload.cgpa_UG },
+  pg: { resultstatus: payload.result_status_PG, university: payload.University_PG, markstype: payload.marks_type_PG, marks: payload.marks_PG, cgpaorgrade: payload.cgpa_PG },
+  tenthsubjectmarks: payload.tenthsubjectmarks,
+  twelvesubjectmarks: payload.twelvesubjectmarks,
   program: payload.programapplied,
   programcode: payload.programcode,
   extraFields,
@@ -808,18 +845,21 @@ ${JSON.stringify({
     const aiComments = textValue(aiResult.validationcomments || aiResult.summary);
     const aiChecksText = JSON.stringify(aiResult.checks || aiResult);
     const hasManualOrFailedDocumentCheck = includeDocumentValidation && /manual|unreadable|cannot be completed|could not be read/i.test(aiChecksText);
-    const criteriaIssues = Array.isArray(aiResult.criteriaissues) ? aiResult.criteriaissues : [];
+    const criteriaIssues = scopedIssues(Array.isArray(aiResult.criteriaissues) ? aiResult.criteriaissues : [], scope);
     const mandatoryCriteriaFailed = criteriaIssues.some((issue) => (
       /mandatory/i.test(textValue(issue.criteriaType || issue.type)) && /^fail$/i.test(textValue(issue.status))
-    )) || /^fail$/i.test(textValue(aiResult.mandatorycriteriaresult));
+    )) || (!scope && /^fail$/i.test(textValue(aiResult.mandatorycriteriaresult)));
     const combinedComments = [
       includeDocumentValidation ? 'Document validation enabled by configured criteria.' : 'Document validation skipped because configured criteria did not request it.',
       'AI validation summary:',
       aiComments || JSON.stringify(aiResult.checks || aiResult)
     ].join('\n').trim();
 
-    const status = hasManualOrFailedDocumentCheck ? 'Fail' : (/^fail$/i.test(aiResult.validationstatus) ? 'Fail' : 'Pass');
+    const status = scope
+      ? (criteriaIssues.some((issue) => /^fail$/i.test(textValue(issue.status))) || hasManualOrFailedDocumentCheck ? 'Fail' : 'Pass')
+      : hasManualOrFailedDocumentCheck ? 'Fail' : (/^fail$/i.test(aiResult.validationstatus) ? 'Fail' : 'Pass');
     res.json({
+      scope: scope ? scope.tab : undefined,
       validationstatus: status,
       validationcomments: combinedComments,
       summary: combinedComments,

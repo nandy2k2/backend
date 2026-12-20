@@ -262,6 +262,8 @@ exports.updateMFees = async (req, res) => {
   try {
     const id = req.body.id;
     const payload = cleanPayload(req.body);
+    // This form has no category / quota inputs: keep the values a row already has (e.g. rows made by Fees dashboard admin).
+    ["category", "quota"].forEach((key) => { if (!(key in req.body)) delete payload[key]; });
     const error = validate(payload);
     if (error) return res.status(400).json({ success: false, message: error });
 

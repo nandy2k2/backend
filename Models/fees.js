@@ -3,6 +3,8 @@ const mongoose=require('mongoose');
 const feesschema = new mongoose.Schema({
     institution: { type: String, trim: true },
     feeconfignewkey: { type: String },
+    feestructure: { type: String, trim: true },   // Fees dashboard admin: structure name
+    feestructureid: { type: String, index: true }, // Fees dashboard admin: structure _id
     category: String,
     quota: String,
     scholarshiprevision: Number,
