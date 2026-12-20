@@ -1,7 +1,11 @@
 const router = require('express').Router();
 const { fields, Lead, masterModels } = require('../Models/crm2ds');
 const Session = require('../Models/crm2leadportalsessionds');
-const { login, authenticate } = require('../services/crm2LeadPortalAuth');
+const { randomBytes, scrypt } = require('node:crypto');
+const derive = require('node:util').promisify(scrypt);
+const { login, authenticate, verify, digest } = require('../services/crm2LeadPortalAuth');
+const Payment = require('../Models/crm2leadpaymentds');
+const vault = require('../services/crm2PasswordVault');
 const Program = require('../Models/mprograms');
 const Application = require('../Models/admissionapplicationdynamic');
 const { Address } = require('../Models/crm2configurationds');
@@ -10,7 +14,7 @@ const applications = require('./crm2applicationsctlrds').router;
 const text = value => String(value ?? '').trim();
 const escaped = value => text(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const exact = value => new RegExp(`^${escaped(value)}$`, 'i');
-const internal = new Set(['password', 'active', 'admitted', 'admissionstatus', 'isdisabled', 'scholarship', 'followupdate', 'campusvisitdate', 'campuscounsellor', 'campuscounseloremail', 'agentname', 'agentemail', 'admissionoffice', 'admissionofficeid', 'telecallername', 'telecalleremail', 'dateadded']);
+const internal = new Set(['uilanguage', 'scholarshipapplicationrevision', 'feecategory', 'feecategorytransferrevision', 'comments', 'enrollmentprofilerevision', 'degree', 'academicyear', 'department', 'joiningdate', 'utmsource', 'password', 'active', 'admitted', 'admissionstatus', 'isdisabled', 'scholarship', 'followupdate', 'campusvisitdate', 'campuscounsellor', 'campuscounseloremail', 'agentname', 'agentemail', 'admissionoffice', 'admissionofficeid', 'telecallername', 'telecalleremail', 'dateadded']);
 const profileFields = fields.filter(field => !internal.has(field.field) && ['Identity', 'Family & Address', 'Education & Work', 'Additional Details'].includes(field.group) && ['String','Number','Date','Boolean'].includes(field.type));
 // Explicitly exclude operational fields even when they originate in the general User schema.
 const blocked = /password|token|secret|authenticat|approval|status|permission|access|payment|paid|balance|salary|role|colid|createdby|updatedby|lastlogin|^login|^expiry|^isadmin|^mfa|^otp|^excluded|^menu|^user$|^addedby$/i;
@@ -75,5 +79,54 @@ router.post('/upload', (req, res, next) => {
   req.portalUpload = true;
   crm(req, res, next);
 });
+// The lead's own payments (manual receipts and QR / link payments). A pending online payment carries its pay link token.
+// Approval status of the lead's own documents (latest request per file). Approver names and emails are not shown.
+router.get('/documents/status', wrap(async (req, res) => {
+  const { ApprovalRequest } = require('../Models/crm2docapprovalds');
+  const rows = await ApprovalRequest.find({ colid: req.portalLead.colid, leadid: req.portalLead._id, status: { $ne: 'Withdrawn' } }).select('url documentname status currentstep steps.name steps.status steps.remarks updatedAt').sort({ createdAt: -1 }).lean();
+  const data = rows.map(r => {
+    const back = r.steps.find(st => st.status === 'Sent back');
+    return { url: r.url, documentname: r.documentname, status: r.status, step: r.status === 'Pending' ? r.currentstep + 1 : null, steps: r.steps.length,
+      stepname: r.status === 'Pending' ? r.steps[r.currentstep]?.name : '', remarks: back?.remarks || '', updatedAt: r.updatedAt };
+  });
+  res.json({ success: true, data });
+}));
+router.get('/payments', wrap(async (req, res) => {
+  const { expire } = require('./crm2leadadminctlrds');
+  const rows = await Payment.find({ colid: req.portalLead.colid, leadid: req.portalLead._id, status: { $ne: 'Cancelled' } }).sort({ createdAt: -1 }).limit(100).lean();
+  const data = [];
+  for (const row of rows) {
+    const p = await expire(row);
+    data.push({ _id: p._id, purpose: p.purpose, program: p.program, programcode: p.programcode, academicyear: p.academicyear, amount: p.amount, mode: p.mode, method: p.method, status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, createdAt: p.createdAt, expiresAt: p.expiresAt, paytoken: p.status === 'Pending' && p.mode === 'Online' && p.token ? p.token : '',
+      items: (p.items || []).map(item => ({ semester: item.semester, feegroup: item.feegroup, feeitem: item.feeitem, amount: item.amount })) });
+  }
+  res.json({ success: true, data });
+}));
+// Program fees from fee configuration for one of the lead's programs interested (due, paid and upcoming items).
+router.get('/fees', wrap(async (req, res) => {
+  const { feeStructure } = require('../services/crm2LeadFees');
+  res.json({ success: true, data: await feeStructure(req.portalLead, { academicyear: req.query.academicyear, programcode: req.query.programcode }) });
+}));
+// Starts an online payment for the selected due fee items; the lead completes it on the secure pay page.
+router.post('/fees/pay', wrap(async (req, res) => {
+  const { createFeePayment } = require('../services/crm2LeadFees');
+  const { activeConfig } = require('./crm2leadadminctlrds');
+  const payment = await createFeePayment(req.portalLead, req.body, { config: await activeConfig(req.portalLead.colid) });
+  res.json({ success: true, data: { _id: payment._id, amount: payment.amount, paytoken: payment.token, expiresAt: payment.expiresAt } });
+}));
+// Self-service password change. Other sessions end; this browser gets a fresh session token.
+router.post('/password', wrap(async (req, res) => {
+  const current = String(req.body.current || ''), next = String(req.body.password || '');
+  if (!await verify(current, req.portalLead.password)) throw new Error('Your current password is not correct');
+  if (next.length < 8 || next.length > 128) throw new Error('New password must be 8 to 128 characters');
+  if (next === current) throw new Error('Choose a new password that is different from the current one');
+  const salt = randomBytes(16).toString('hex'), hash = `scrypt:${salt}:${(await derive(next, salt, 64)).toString('hex')}`;
+  const { _id, colid } = req.portalLead;
+  await Lead.updateOne({ _id, colid }, { $set: { password: hash, passwordvault: vault.seal(next) } });
+  await Session.deleteMany({ leadid: _id, colid });
+  const token = randomBytes(32).toString('hex');
+  await Session.create({ tokenhash: digest(token), leadid: _id, colid, credentialhash: digest(hash), expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000) });
+  res.json({ success: true, token, message: 'Password changed. Other devices have been signed out.' });
+}));
 router.use('/applications', applications);
 module.exports = { router, allowed, profile, editable };

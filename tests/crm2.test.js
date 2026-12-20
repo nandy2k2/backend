@@ -247,7 +247,7 @@ test('lead duplicate warning identifies the matched field and uses institution-s
   assert.equal(query.colid, 42);
   assert.equal(query.active, undefined);
   const unique = schema.Lead.schema.indexes().filter(([, options]) => options.unique).map(([keys]) => keys);
-  assert.deepEqual(unique, [{ colid: 1, emailkey: 1 }, { colid: 1, phonekey: 1 }]);
+  assert.deepEqual(unique, [{ colid: 1, emailkey: 1 }, { colid: 1, phonekey: 1 }, { colid: 1, usernamekey: 1 }]);
 });
 test('admission office stores a canonical Address Master location and coordinates', async () => {
   const f = fixture();

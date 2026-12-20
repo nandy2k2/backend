@@ -25,7 +25,7 @@ test('verifies Lead master scrypt passwords and rejects bad or malformed credent
 test('login stores only a token digest with lead and institution scope and expiry', async () => {
   const f = fixture({ candidates: [{ _id: 'lead1', colid: 42, password: stored }] });
   const result = await f.login('ANN@EXAMPLE.COM', password, 42);
-  assert.equal(f.queries[0].emailkey, 'ann@example.com'); assert.equal(f.queries[0].colid, 42);
+  assert.equal(JSON.stringify(f.queries[0].$or), JSON.stringify([{ emailkey: 'ann@example.com' }, { usernamekey: 'ann@example.com' }])); assert.equal(f.queries[0].colid, 42);
   assert.match(result.token, /^[a-f0-9]{64}$/); assert.equal(f.sessions[0].tokenhash, f.digest(result.token));
   assert.notEqual(f.sessions[0].tokenhash, result.token); assert.equal(f.sessions[0].leadid, 'lead1');
   assert.equal(f.sessions[0].credentialhash, f.digest(stored)); assert.ok(f.sessions[0].expiresAt > new Date());

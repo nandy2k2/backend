@@ -186,6 +186,11 @@
   },
   {
     "group": "Dashboard",
+    "title": "CRM 2 Admin Dashboard 2",
+    "path": "/crm2-admin-dashboard-2"
+  },
+  {
+    "group": "Dashboard",
     "title": "Purchase 2 Manager Dashboard",
     "path": "/purchase2-manager-dashboard"
   },
@@ -218,6 +223,16 @@
     "group": "Dashboard",
     "title": "Purchase 2 dashboard",
     "path": "/purchase2-dashboard"
+  },
+  {
+    "group": "Lead document approval",
+    "title": "Lead document approval dashboard",
+    "path": "/crm2-lead-doc-approval"
+  },
+  {
+    "group": "Lead document approval",
+    "title": "Document approvals",
+    "path": "/crm2-doc-approvals"
   },
   {
     "group": "Pharmacy marks processing",
@@ -2888,6 +2903,21 @@
     "group": "Result processing 2",
     "title": "TR",
     "path": "/exammodel2tr"
+  },
+  {
+    "group": "MCA marksheet",
+    "title": "MCA marksheet data",
+    "path": "/mca-marksheet-entry"
+  },
+  {
+    "group": "MCA marksheet",
+    "title": "Generate MCA marksheet",
+    "path": "/mca-marksheet-print"
+  },
+  {
+    "group": "MCA marksheet",
+    "title": "Generate MCA marksheet 2",
+    "path": "/mca-marksheet-print-2"
   },
   {
     "group": "Online examination",

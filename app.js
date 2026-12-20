@@ -1186,6 +1186,7 @@ app.post('/api/v2/mca-marksheet/process-final-grade', mcaMarksheetController.pro
 app.get('/api/v2/mca-marksheet/print', mcaMarksheetController.marksheet);
 app.get('/api/v2/mca-marksheet/grading-template', mcaMarksheetController.gradingTemplate);
 app.post('/api/v2/mca-marksheet/student-semesters', mcaMarksheetController.studentSemesters);
+app.get('/api/v2/public/mca-marksheet/verify', mcaMarksheetController.publicVerify);
 app.post('/api/v2/mca-marksheet/blockchain-store', mcaMarksheetController.storeMarksheetBlockchain);
 app.get('/api/v2/casnew/options', casNewController.options);
 app.get('/api/v2/casnew/workloads', casNewController.getWorkloads);
@@ -7497,6 +7498,10 @@ app.use('/api/v2/fees-template-reports', require('./controllers/feesTemplateRepo
 app.use('/api/v2/crm2-admissions', require('./controllers/crm2admissionctlrds'));
 app.use('/api/v2/crm2-partner-payments', require('./controllers/crm2partnerpaymentsctlrds'));
 app.use('/api/v2/crm2-admin', require('./controllers/crm2admindashboard'));
+app.use('/api/v2/crm2-lead-admin', require('./controllers/crm2leadadminctlrds').router);
+app.use('/api/v2/crm2-doc-approval', require('./controllers/crm2docapprovalctlrds'));
+require('./services/crm2DocApprovalMail').startReminderScheduler();
+app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));
 app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds').staff);
 app.use('/api/v2/crm2-merge-wizard', require('./controllers/crm2mergewizard'));

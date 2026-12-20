@@ -14,8 +14,10 @@ async function verify(password, stored) {
   return timingSafeEqual(Buffer.from(digest(password), 'hex'), Buffer.from(digest(stored), 'hex'));
 }
 async function login(email, password, colid) {
-  const query = { emailkey: String(email || '').trim().toLowerCase() };
-  if (!query.emailkey || !password) throw new Error('Enter email and password');
+  // Leads sign in with their email or the username staff assigned to them.
+  const loginkey = String(email || '').trim().toLowerCase();
+  if (!loginkey || !password) throw new Error('Enter email and password');
+  const query = { $or: [{ emailkey: loginkey }, { usernamekey: loginkey }] };
   if (colid) {
     if (!Number.isFinite(Number(colid)) || Number(colid) <= 0) throw new Error('Invalid institution ID');
     query.colid = Number(colid);

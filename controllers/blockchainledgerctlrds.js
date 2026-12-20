@@ -167,3 +167,14 @@ exports.verifyChain = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// Hash of a payload exactly as appendBlock stores it, and a check that a stored block was not altered.
+exports.payloadHash = (payload) => sha256(stableStringify(payload || {}));
+exports.blockIntegrity = (block) => {
+  const datahashOk = block.datahash === exports.payloadHash(block.payload);
+  const hashOk = block.hash === buildHash({
+    colid: block.colid, blockindex: block.blockindex, modelname: block.modelname, collectionname: block.collectionname, recordid: block.recordid,
+    action: block.action, datahash: block.datahash, previoushash: block.previoushash, timestamp: new Date(block.timestamp).toISOString(), user: block.user
+  });
+  return { datahashOk, hashOk, valid: datahashOk && hashOk };
+};

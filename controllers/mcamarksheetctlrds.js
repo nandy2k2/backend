@@ -7,7 +7,8 @@ const MoocStudent = require("../Models/moocvalueaddedstudentds");
 const Institution = require("../Models/insdetails");
 const GradingTemplateDetail = require("../Models/exammodel2gradingtemplatedetailds");
 const ClassConfiguration = require("../Models/exammodel2classconfigurationds");
-const { appendBlock } = require("./blockchainledgerctlrds");
+const { appendBlock, payloadHash, blockIntegrity } = require("./blockchainledgerctlrds");
+const BlockchainLedger = require("../Models/blockchainledgerds");
 
 const fields = [
   "academicyear", "regulation", "program", "programcode", "semester", "course", "coursecode", "student", "regno",
@@ -355,6 +356,29 @@ const mcaVerificationUrl = (origin, { colid, regno, hash }) => {
   return `${origin}/verify-mca-marksheet?${params.toString()}`;
 };
 
+// Design snapshot stored with the block so the public copy looks like the printed one. Only known keys, capped sizes, http(s)/data-image links.
+const safeUrl = (value) => { const v = text(value).slice(0, 2000); return /^(https?:\/\/|data:image\/)/i.test(v) ? v : ""; };
+const short = (value, max = 600) => text(value).slice(0, max);
+const lines = (value) => (Array.isArray(value) ? value : []).slice(0, 20).map((v) => short(v));
+function cleanPresentation(input = {}) {
+  const s = input.settings || {};
+  const settings = {
+    title: short(s.title, 120), tagline: short(s.tagline, 160), establishedline: short(s.establishedline, 240), signatorytitle: short(s.signatorytitle, 80),
+    signatureurl: safeUrl(s.signatureurl), watermarkurl: safeUrl(s.watermarkurl), issuedate: /^\d{4}-\d{2}-\d{2}$/.test(text(s.issuedate)) ? text(s.issuedate) : "",
+    textwatermark: s.textwatermark !== false, logowatermark: s.logowatermark !== false,
+    watermarkopacity: Math.min(0.4, Math.max(0.02, number(s.watermarkopacity, 0.08))), watermarksize: Math.min(560, Math.max(120, number(s.watermarksize, 300))),
+    showevaluation: s.showevaluation !== false, showEmptyMooc: !!s.showEmptyMooc,
+    evaluationintro: short(s.evaluationintro, 1200), spitext: short(s.spitext, 1200),
+    notes: lines(s.notes), schemenotes: lines(s.schemenotes), abbreviations: lines(s.abbreviations)
+  };
+  const sc = input.scheme || {};
+  const scheme = {
+    grades: (Array.isArray(sc.grades) ? sc.grades : []).slice(0, 40).map((g) => ({ frommarks: number(g.frommarks, 0), tomarks: number(g.tomarks, 0), gradepoint: number(g.gradepoint, 0), grade: short(g.grade, 20) })),
+    classes: (Array.isArray(sc.classes) ? sc.classes : []).slice(0, 20).map((c) => ({ fromsgpa: number(c.fromsgpa, 0), tosgpa: number(c.tosgpa, 0), classassigned: short(c.classassigned, 80) }))
+  };
+  return { settings, scheme };
+}
+
 exports.storeMarksheetBlockchain = async (req, res) => {
   try {
     const colid = number(req.body.colid, undefined);
@@ -374,13 +398,18 @@ exports.storeMarksheetBlockchain = async (req, res) => {
     });
     if (!(payload?.rows || []).length) return res.status(404).json({ success: false, message: "No MCA marksheet rows found for blockchain storage" });
     const first = payload.rows[0] || {};
-    const block = await appendBlock({
+    // Plain JSON (ObjectIds become strings) so the stored payload hashes the same when read back.
+    const blockPayload = JSON.parse(JSON.stringify({ ...payload, presentation: req.body.presentation ? cleanPresentation(req.body.presentation) : undefined }));
+    const recordid = `${regno}-${text(req.body.academicyear || first.academicyear)}-${text(req.body.examcode || first.examcode)}-${text(req.body.semester || first.semester)}`;
+    // Storing the same marksheet again reuses its block instead of issuing a new statement number.
+    const existing = await BlockchainLedger.findOne({ colid, modelname: "mcamarksheet", recordid, datahash: payloadHash(blockPayload) }).sort({ blockindex: -1 });
+    const block = existing || await appendBlock({
       colid,
       modelname: "mcamarksheet",
       collectionname: "mcamarksheetds",
-      recordid: `${regno}-${text(req.body.academicyear || first.academicyear)}-${text(req.body.examcode || first.examcode)}-${text(req.body.semester || first.semester)}`,
+      recordid,
       action: "MCA_MARKSHEET",
-      payload,
+      payload: blockPayload,
       metadata: {
         regno,
         academicyear: req.body.academicyear || first.academicyear,
@@ -396,8 +425,48 @@ exports.storeMarksheetBlockchain = async (req, res) => {
     );
     const origin = text(req.body.origin) || "";
     const verificationurl = origin ? mcaVerificationUrl(origin, { colid, regno, hash: block.hash }) : "";
-    res.json({ success: true, message: "MCA marksheet stored in blockchain", data: { ...block.toObject(), statementno, verificationurl } });
+    const { payload: _stored, ...blockInfo } = block.toObject();
+    res.json({ success: true, message: existing ? "MCA marksheet already stored in blockchain; reused the same record" : "MCA marksheet stored in blockchain", data: { ...blockInfo, statementno, verificationurl, reused: !!existing } });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Public, no login: the stored copy of an MCA marksheet by its blockchain hash, with an integrity check.
+const publicRowFields = ["coursecode", "course", "credit", "ccegrade", "cceobtained", "ccetotal", "seetheorygrade", "seetheoryobtained", "seetheorytotal", "seepracticalgrade", "seepracticalobtained", "seepracticaltotal", "overallgrade", "program", "specialization", "regno", "oldenrolmmentno", "exam", "examcode", "semester", "academicyear", "mediumofinstruction", "abcid", "student", "photo", "statementno", "blockchainrecordid"];
+const only = (source = {}, keys = []) => Object.fromEntries(keys.filter((k) => source[k] !== undefined).map((k) => [k, source[k]]));
+exports.publicVerify = async (req, res) => {
+  try {
+    const hash = text(req.query.hash);
+    if (!/^[a-f0-9]{64}$/i.test(hash)) return res.status(400).json({ success: false, message: "A valid verification code is required" });
+    const block = await BlockchainLedger.findOne({ hash, modelname: "mcamarksheet" }).lean();
+    // number(x, undefined) falls back to 0, so only compare colid when the link carries one.
+    const colid = text(req.query.colid) ? Number(req.query.colid) : undefined;
+    if (!block || (colid !== undefined && block.colid !== colid) || (text(req.query.regno) && text(block.metadata?.regno) && text(req.query.regno).toLowerCase() !== text(block.metadata.regno).toLowerCase())) {
+      return res.status(404).json({ success: false, message: "No marksheet was found for this verification code" });
+    }
+    const integrity = blockIntegrity(block);
+    const newer = await BlockchainLedger.findOne({ colid: block.colid, modelname: "mcamarksheet", recordid: block.recordid, blockindex: { $gt: block.blockindex } }).select("timestamp").sort({ blockindex: -1 }).lean();
+    const p = block.payload || {};
+    res.json({
+      success: true,
+      valid: integrity.valid,
+      superseded: !!newer,
+      supersededat: newer?.timestamp || null,
+      storedat: block.timestamp,
+      statementno: String(block._id),
+      hash: block.hash,
+      data: {
+        rows: (p.rows || []).map((r, i) => ({ _id: String(r._id || i), ...only(r, publicRowFields) })),
+        student: only(p.student || {}, ["name", "regno", "abcid", "photo", "program", "programcode", "semester", "academicyear"]),
+        mooc: (p.mooc || []).map((m, i) => ({ _id: String(m._id || i), ...only(m, ["valueaddedcourse", "provider", "universityname"]) })),
+        institution: only(p.institution || {}, ["institutionname", "university", "address", "logolink"]),
+        summary: only(p.summary || {}, ["creditsOffered", "creditsEarned", "gradePointsEarned", "spi", "result", "classassigned"]),
+        statementno: String(block._id)
+      },
+      presentation: p.presentation || null
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Unable to verify this marksheet right now" });
   }
 };

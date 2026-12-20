@@ -214,7 +214,11 @@ const ledgerstudschema = new mongoose.Schema({
     feetransferretired: {type:Boolean,default:false},
     admissionyear: {
        type: String,
-    }
+    },
+    // Set for fees paid by CRM 2 leads before enrollment (regno is the lead email until the student is created).
+    email: { type: String },
+    phone: { type: String },
+    crmleadid: { type: String }
 })
 //
 

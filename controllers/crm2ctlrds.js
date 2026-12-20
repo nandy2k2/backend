@@ -216,7 +216,7 @@ async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { c
     if (managed.has(field) || body[field] === undefined) continue;
     const value = body[field];
     if (field === "password") {
-      if (text(value)) { const salt = randomBytes(16).toString("hex"); payload.password = `scrypt:${salt}:${(await deriveKey(String(value), salt, 64)).toString("hex")}`; }
+      if (text(value)) { const salt = randomBytes(16).toString("hex"); payload.password = `scrypt:${salt}:${(await deriveKey(String(value), salt, 64)).toString("hex")}`; payload.passwordvault = require("../services/crm2PasswordVault").seal(String(value)); }
     }
     else if (field === "customFields" && typeof value === "string") {
       try { payload[field] = value.trim() ? JSON.parse(value) : {}; } catch { throw error("Custom fields must contain valid JSON"); }
@@ -346,7 +346,12 @@ async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { c
   if (payload.counselloremail && (!existing || emailKey(payload.counselloremail) !== emailKey(existing.counselloremail))) payload.counsellorassignedat = new Date();
   if (payload.telecalleremail && (!existing || emailKey(payload.telecalleremail) !== emailKey(existing.telecalleremail))) payload.telecallerassignedat = new Date();
   try {
-    return await (existing ? Lead.findOneAndUpdate({ _id: body.id, colid, ...(ownedField ? { [ownedField]: exactEmail(owner.email) } : {}) }, payload, { new: true, runValidators: true }) : Lead.create(payload));
+    const saved = await (existing ? Lead.findOneAndUpdate({ _id: body.id, colid, ...(ownedField ? { [ownedField]: exactEmail(owner.email) } : {}) }, payload, { new: true, runValidators: true }) : Lead.create(payload));
+    // New or removed documents start or withdraw their approval requests (Lead document approval). Never blocks the save.
+    if (saved && (saved.documents?.length || existing?.documents?.length)) {
+      try { await require('../services/crm2DocApproval').syncLeadDocuments(saved.toObject ? saved.toObject() : saved); } catch (e) { console.error('Lead document approval sync failed', e.message); }
+    }
+    return saved;
   } catch (err) {
     if (!existing && err.code === 11000) {
       const raced = await Lead.find({ colid, $or: [{ emailkey }, { phonekey }, { email: exactEmail(input.email) }] }).lean();

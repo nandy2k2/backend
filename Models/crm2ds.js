@@ -8,7 +8,7 @@ const masters = {
   admissionoffice: "Admission office", interactionmode: "Interaction mode", agent: "Agent", publisher: "Publisher"
 };
 const masterLeadFields = { category: "crmcategory", mediumofinstruction: "Mediumofinstruction", document: "documents.documentname", interactionmode: "interactions.mode", agent: "agentname", publisher: "publisher" };
-const excluded = new Set(["_id", "__v", "program", "programcode", "semester", "Major", "Minor", "MDC", "IDC", "VAC", "SEC", "major", "minor", "mdc", "idc", "vac", "sec", "minorsub", "mdcsub", "vocationalsub", "authenticatorsecret"]);
+const excluded = new Set(["_id", "__v", "program", "programcode", "semester", "Major", "Minor", "MDC", "IDC", "VAC", "SEC", "major", "minor", "mdc", "idc", "vac", "sec", "minorsub", "mdcsub", "vocationalsub", "authenticatorsecret", "usernamekey", "passwordvault"]);
 const definitions = {};
 excluded.add("srno"); excluded.add("expotoken");
 excluded.add('biometricid'); excluded.add('notification');
@@ -75,6 +75,9 @@ Object.assign(definitions, {
 const leadSchema = new mongoose.Schema(definitions, { timestamps: true });
 leadSchema.index({ colid: 1, emailkey: 1 }, { unique: true });
 leadSchema.index({ colid: 1, phonekey: 1 }, { unique: true });
+// Portal login name (besides email) and an encrypted, viewable copy of the password. Not editable through the generic lead save.
+leadSchema.add({ username: { type: String, trim: true }, usernamekey: { type: String, select: false }, passwordvault: { type: String, select: false } });
+leadSchema.index({ colid: 1, usernamekey: 1 }, { unique: true, partialFilterExpression: { usernamekey: { $type: 'string' } } });
 const masterModels = Object.fromEntries(Object.keys(masters).map(key => {
   const schema = new mongoose.Schema({ colid: { type: Number, required: true, index: true }, name: { type: String, required: true, trim: true }, namekey: { type: String, required: true }, description: String, status: { type: String, enum: ["Active", "Inactive"], default: "Active" }, order: { type: Number, default: 0 }, createdby: String }, { timestamps: true });
   if (key === "agent") {
