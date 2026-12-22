@@ -4030,6 +4030,501 @@
     "path": "/gst/audit"
   },
   {
+    "group": "Financial Accounting & Statements",
+    "title": "Financial accounting dashboard",
+    "path": "/fa-statements/dashboard"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Chart of accounts",
+    "path": "/fa-statements/accounts"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Party master",
+    "path": "/fa-statements/parties"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Voucher entry",
+    "path": "/fa-statements/vouchers"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Balance Sheet",
+    "path": "/fa-statements/balance-sheet"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Income & Expenditure Account",
+    "path": "/fa-statements/income-expenditure"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Trial Balance (Opening, Debit, Credit and Closing)",
+    "path": "/fa-statements/trial-balance"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Receipts & Payments Account",
+    "path": "/fa-statements/receipts-payments"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Cash Flow Statement (Direct and Indirect Method)",
+    "path": "/fa-statements/cash-flow"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "General Ledger Report",
+    "path": "/fa-statements/general-ledger"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Party-wise Ledger Report",
+    "path": "/fa-statements/party-ledger"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Day Book",
+    "path": "/fa-statements/day-book"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Month Book",
+    "path": "/fa-statements/month-book"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Journal Register",
+    "path": "/fa-statements/journal-register"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Reverse Journal Register",
+    "path": "/fa-statements/reverse-journal-register"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Payment Register",
+    "path": "/fa-statements/payment-register"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Receipt Register",
+    "path": "/fa-statements/receipt-register"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Contra and Adjustment Voucher Register",
+    "path": "/fa-statements/contra-adjustment-register"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Bank Book",
+    "path": "/fa-statements/bank-book"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Cash Book",
+    "path": "/fa-statements/cash-book"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Schedule-wise Financial Statements",
+    "path": "/fa-statements/schedule-statements"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Comparative Financial Statements (Current vs Previous Year)",
+    "path": "/fa-statements/comparative-statements"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Monthly, Quarterly and Annual Financial Statements",
+    "path": "/fa-statements/periodic-statements"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Financial Ratios and KPI Reports",
+    "path": "/fa-statements/ratios-kpi"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Audit Trail / User Activity Log",
+    "path": "/fa-statements/audit-trail"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Voucher Modification and Deletion Report",
+    "path": "/fa-statements/voucher-modifications"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget control dashboard",
+    "path": "/budget-control/dashboard"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Annual budget entry and approval",
+    "path": "/budget-control/budgets"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget revisions and approval",
+    "path": "/budget-control/revisions"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "PO commitments",
+    "path": "/budget-control/commitments"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Annual Budget (Department / Cost Centre-wise)",
+    "path": "/budget-control/annual-budget"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Revised Budget Report",
+    "path": "/budget-control/revised-budget"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget vs Actual Income & Expenditure",
+    "path": "/budget-control/budget-vs-actual"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget Utilisation Report",
+    "path": "/budget-control/utilisation"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget Balance / Available Budget Report",
+    "path": "/budget-control/available-budget"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Committed Expenditure Report (PO-wise)",
+    "path": "/budget-control/committed-expenditure"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Uncommitted Budget Report",
+    "path": "/budget-control/uncommitted-budget"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget Variance Analysis",
+    "path": "/budget-control/variance-analysis"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Capital and Revenue Budget Reports",
+    "path": "/budget-control/capital-revenue"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Department-wise Budget Utilisation",
+    "path": "/budget-control/department-utilisation"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Project-wise Budget Utilisation",
+    "path": "/budget-control/project-utilisation"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Monthly and Quarterly Budget Performance",
+    "path": "/budget-control/performance"
+  },
+  {
+    "group": "Budgeting & Budgetary Control",
+    "title": "Budget Approval and Revision History",
+    "path": "/budget-control/approval-history"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost accounting dashboard",
+    "path": "/cost-accounting/dashboard"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost centre master",
+    "path": "/cost-accounting/costcentres"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Allocation and apportionment rules",
+    "path": "/cost-accounting/allocations"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Student strength",
+    "path": "/cost-accounting/strengths"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost Centre-wise Income & Expenditure",
+    "path": "/cost-accounting/costcentre-ie"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Department-wise Cost Reports",
+    "path": "/cost-accounting/department-cost"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Course-wise Cost Analysis",
+    "path": "/cost-accounting/course-cost"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Programme-wise Profitability / Surplus Analysis",
+    "path": "/cost-accounting/programme-surplus"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost Category-wise Expenditure",
+    "path": "/cost-accounting/category-expenditure"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Direct and Indirect Cost Reports",
+    "path": "/cost-accounting/direct-indirect"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Fixed and Variable Cost Analysis",
+    "path": "/cost-accounting/fixed-variable"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Employee Cost / Salary Cost by Department",
+    "path": "/cost-accounting/employee-cost"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost Allocation and Apportionment Reports",
+    "path": "/cost-accounting/allocation-apportionment"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Campus-wise and Activity-wise Cost Reports",
+    "path": "/cost-accounting/campus-activity"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Cost per Student Analysis",
+    "path": "/cost-accounting/cost-per-student"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Revenue per Student Analysis",
+    "path": "/cost-accounting/revenue-per-student"
+  },
+  {
+    "group": "Cost Accounting & Cost Centres",
+    "title": "Unit-wise Profitability / Contribution Report",
+    "path": "/cost-accounting/unit-contribution"
+  },
+  {
+    "group": "Exam Ayurveda",
+    "title": "Exams and examiners",
+    "path": "/exam-ayurveda/dashboard"
+  },
+  {
+    "group": "Exam Ayurveda",
+    "title": "My marks entry",
+    "path": "/exam-ayurveda/marks-entry"
+  },
+  {
+    "group": "Exam Ayurveda",
+    "title": "Compare and final marks",
+    "path": "/exam-ayurveda/results"
+  },
+  {
+    "group": "Exam Ayurveda",
+    "title": "Student marksheets",
+    "path": "/exam-ayurveda/marksheet"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Create exam",
+    "path": "/pre-exam-ayurveda/create-exam"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Exam schedule",
+    "path": "/pre-exam-ayurveda/schedule"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Exam form entry",
+    "path": "/pre-exam-ayurveda/exam-form"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Exam form print",
+    "path": "/pre-exam-ayurveda/form-print"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Confirm students for exam",
+    "path": "/pre-exam-ayurveda/confirm"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Seat numbers",
+    "path": "/pre-exam-ayurveda/seat-numbers"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Print hall tickets",
+    "path": "/pre-exam-ayurveda/hall-ticket"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Invite practical examiner",
+    "path": "/pre-exam-ayurveda/invite-examiner"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Approve examiners",
+    "path": "/pre-exam-ayurveda/approve-examiner"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Syllabus and paper format",
+    "path": "/pre-exam-ayurveda/course-files"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Paper setter order",
+    "path": "/pre-exam-ayurveda/setter-order"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Submit paper",
+    "path": "/pre-exam-ayurveda/submit-paper"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Paper selection",
+    "path": "/pre-exam-ayurveda/paper-selection"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Answer book barcodes",
+    "path": "/pre-exam-ayurveda/barcodes"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Internal marks entry",
+    "path": "/pre-exam-ayurveda/internal-marks"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Elective marks entry",
+    "path": "/pre-exam-ayurveda/elective-marks"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Practical marks entry",
+    "path": "/pre-exam-ayurveda/practical-marks"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Attendance",
+    "path": "/post-exam-ayurveda/attendance"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Attendance report",
+    "path": "/post-exam-ayurveda/attendance-report"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Answer sheet upload",
+    "path": "/post-exam-ayurveda/answer-sheets"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Answer sheet view",
+    "path": "/post-exam-ayurveda/answer-sheet-view"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "OMR upload",
+    "path": "/post-exam-ayurveda/omr"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Upload solution",
+    "path": "/post-exam-ayurveda/solutions"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Assessment order",
+    "path": "/post-exam-ayurveda/assessment-order"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Rechecking allocation",
+    "path": "/post-exam-ayurveda/recheck-allocation"
+  },
+  {
+    "group": "Ayurveda Post Exam",
+    "title": "Suspicious list (UFM cases)",
+    "path": "/post-exam-ayurveda/ufm"
+  },
+  {
+    "group": "Ayurveda Practical",
+    "title": "Practical allocation",
+    "path": "/ayurveda-practical/allocation"
+  },
+  {
+    "group": "Ayurveda Practical",
+    "title": "Practical marks entry",
+    "path": "/ayurveda-practical/marks-entry"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Enter marks",
+    "path": "/ayurveda-marks/enter-marks"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Finalize marks",
+    "path": "/ayurveda-marks/finalize"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Rechecking marks",
+    "path": "/ayurveda-marks/recheck-marks"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Grace marks rule",
+    "path": "/ayurveda-marks/grace-rules"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Apply grace marks",
+    "path": "/ayurveda-marks/apply-grace"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Marksheet",
+    "path": "/ayurveda-marks/marksheet"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Marks dashboard",
+    "path": "/ayurveda-marks/dashboard"
+  },
+  {
     "group": "Additional Reports",
     "title": "Chart of Accounts Master",
     "path": "/additional-reports/accounts"
@@ -4168,6 +4663,11 @@
     "group": "Settings",
     "title": "Dummy purchase new data",
     "path": "/settings-dummy-purchase-new-data"
+  },
+  {
+    "group": "Settings",
+    "title": "Ayurveda exam dummy data generator",
+    "path": "/settings-ayurveda-exam-dummy-data"
   },
   {
     "group": "Settings",
