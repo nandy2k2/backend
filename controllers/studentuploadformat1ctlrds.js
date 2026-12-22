@@ -106,7 +106,8 @@ router.post('/save', run(async (req, res) => {
     const email = await generatedEmail(query.colid, values.regno);
     student = new User({ ...query, email, password, status: 1, admissionyear: values.admissionyear || values.academicyear, department: values.department || 'NA' });
   }
-  if (existing && (body.context || /@student\.invalid$/i.test(existing.email))) student.email = await generatedEmail(query.colid, values.regno);
+  // keepEmail (Onboarding > Student upload) leaves the login email of an existing student unchanged.
+  if (existing && !body.keepEmail && (body.context || /@student\.invalid$/i.test(existing.email))) student.email = await generatedEmail(query.colid, values.regno);
   student.set(values);
   await student.validate();
   let photo;

@@ -11,6 +11,8 @@ const Form = require('../Models/admissiondynamicform');
 const Field = require('../Models/admissionformfield');
 const Criteria = require('../Models/admissionvalidationcriteria');
 const { FormMapping } = require('../Models/crm2configurationds');
+const FormDocument = require('../Models/admissionformdocument');
+const documentRules = require('../utils/admissionDocuments');
 const setup = require('../services/crm2FormSetup');
 const { canOpen } = require('../services/crm2PageAccess');
 
@@ -40,23 +42,26 @@ const formOf = async (colid, formid) => { const f = await Form.findOne({ colid, 
 
 router.get('/forms', guard(async (req, res) => {
   const colid = req.colid;
-  const [forms, fieldStats, criteria, mappings] = await Promise.all([
+  const [forms, fieldStats, criteria, mappings, documentStats] = await Promise.all([
     Form.find({ colid }).sort({ title: 1 }).lean(),
     Field.aggregate([{ $match: { colid, isactive: 'Yes' } }, { $group: { _id: { $ifNull: ['$formid', 'default'] }, fields: { $sum: 1 }, required: { $sum: { $cond: [{ $eq: ['$isrequired', 'Yes'] }, 1, 0] } }, pages: { $addToSet: '$page' } } }]),
     Criteria.find({ colid }).select('formid mandatorycriteria validationcriteria').lean(),
-    FormMapping.find({ colid }).select('formid academicyear programcode').lean()
+    FormMapping.find({ colid }).select('formid academicyear programcode').lean(),
+    FormDocument.aggregate([{ $match: { colid, status: 'Active' } }, { $group: { _id: '$formid', documents: { $sum: 1 } } }])
   ]);
-  res.json({ success: true, ...setup.summarise(forms, fieldStats, criteria, mappings), types: setup.TYPES });
+  const documents = new Map(documentStats.map(d => [d._id, d.documents])), { rows, summary } = setup.summarise(forms, fieldStats, criteria, mappings);
+  res.json({ success: true, rows: rows.map(r => ({ ...r, documents: documents.get(r.formid) || 0 })), summary, types: setup.TYPES });
 }));
 
 router.get('/forms/:formid', guard(async (req, res) => {
   const colid = req.colid, form = await formOf(colid, text(req.params.formid));
-  const [fields, criteria, mappings] = await Promise.all([
+  const [fields, criteria, mappings, documents] = await Promise.all([
     Field.find({ colid, ...formFilter(form.formid) }).sort({ order: 1, createdAt: 1, label: 1 }).lean(),
     Criteria.findOne({ colid, formid: form.formid }).lean(),
-    FormMapping.find({ colid, formid: form.formid }).sort({ academicyear: -1, program: 1 }).lean()
+    FormMapping.find({ colid, formid: form.formid }).sort({ academicyear: -1, program: 1 }).lean(),
+    FormDocument.find({ colid, formid: form.formid }).sort({ displayorder: 1, documentname: 1 }).lean()
   ]);
-  res.json({ success: true, form, fields: fields.map(f => ({ ...f, _id: String(f._id) })), criteria: { mandatorycriteria: criteria?.mandatorycriteria || '', validationcriteria: criteria?.validationcriteria || '' }, mappings });
+  res.json({ success: true, form, fields: fields.map(f => ({ ...f, _id: String(f._id) })), criteria: { mandatorycriteria: criteria?.mandatorycriteria || '', validationcriteria: criteria?.validationcriteria || '' }, mappings, documents: documents.map(d => ({ ...d, _id: String(d._id) })) });
 }));
 
 // Create or update a form with all its fields (in builder order) and its validation criteria.
@@ -65,7 +70,7 @@ router.post('/forms/save', guard(async (req, res) => {
   const title = text(input.title);
   if (!title) throw fail('Enter the form title');
   if (title.length > 200) throw fail('Form title is too long');
-  const fields = setup.normaliseFields(body.fields), criteria = setup.normaliseCriteria(body.criteria);
+  const fields = setup.normaliseFields(body.fields), criteria = setup.normaliseCriteria(body.criteria), documents = documentRules.normaliseDocuments(body.documents);
   const meta = { title, level: text(input.level), description: text(input.description).slice(0, 2000), isactive: input.isactive === 'No' ? 'No' : 'Yes', user: req.actor.email };
   let form;
   if (text(input.formid)) {
@@ -84,6 +89,7 @@ router.post('/forms/save', guard(async (req, res) => {
   const removed = existing.filter(f => !keep.has(f.fieldname)).map(f => f.fieldname);
   if (removed.length) await Field.updateMany({ colid, ...filter, fieldname: { $in: removed } }, { $set: { isactive: 'No' } });
   await Criteria.findOneAndUpdate({ colid, formid: form.formid }, { $set: { formname: form.title, ...criteria, user: req.actor.email } }, { upsert: true });
+  if (documents) await documentRules.saveDocuments(FormDocument, { colid, form, user: req.actor.email }, documents, body.removeddocuments);
   await FormMapping.updateMany({ colid, formid: form.formid }, { $set: { formtitle: form.title } });
   res.json({ success: true, message: `${form.title} saved · ${fields.filter(f => f.isactive === 'Yes').length} active fields`, formid: form.formid, removed });
 }));

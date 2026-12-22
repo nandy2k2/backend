@@ -643,4 +643,5 @@ router.post('/update-interaction/save', wrap(async (req, res) => {
 }));
 module.exports = router;
 module.exports.saveLead = saveLead;
+module.exports.saveInteraction = saveInteraction;
 module.exports.saveMaster = saveMaster;

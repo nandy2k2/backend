@@ -30,7 +30,7 @@ test('exam validation: academic year, program, semester, date order and attendan
 
 test('schedule validation: course of the exam, type, date window, time, duplicates, clashes and 100% per course', () => {
   const row = { coursecode: 'ks', type: 'Paper 1', examdate: '2026-05-04', examtime: '2:00 PM', percentage: 50 };
-  assert.deepEqual(R.cleanSchedule(row, exam, courses, []), { course: 'Kriya Sharira', coursecode: 'KS', type: 'Paper 1', examdate: '2026-05-04', examtime: '14:00', percentage: 50 });
+  assert.deepEqual(R.cleanSchedule(row, exam, courses, []), { course: 'Kriya Sharira', coursecode: 'KS', type: 'Paper 1', examdate: '2026-05-04', examtime: '14:00', examendtime: '', percentage: 50 });
   assert.equal(R.cleanSchedule({ ...row, examdate: '04/05/2026', examtime: 0.4375 }, exam, courses, []).examtime, '10:30');
   assert.equal(R.cleanSchedule({ ...row, examdate: 46146 }, exam, courses, []).examdate, '2026-05-04');
   rejects(() => R.cleanSchedule({ ...row, coursecode: 'XX' }, exam, courses, []), /not a course of BAMS semester 1/);
@@ -41,6 +41,8 @@ test('schedule validation: course of the exam, type, date window, time, duplicat
   const peers = [{ coursecode: 'KS', type: 'Paper 1', examdate: '2026-05-02', examtime: '10:00', percentage: 60 }];
   assert.throws(() => R.cleanSchedule(row, exam, courses, peers), err => err.duplicate && /already scheduled/.test(err.message));
   rejects(() => R.cleanSchedule({ ...row, coursecode: 'RS', examdate: '2026-05-02', examtime: '10:00' }, exam, courses, peers), /students of this exam cannot sit two papers at once/);
+  const long = [{ ...peers[0], coursecode: 'RS', type: 'Paper 2', examdate: '2026-05-04', examtime: '10:00', examendtime: '13:00' }], at = (examtime, examendtime) => R.cleanSchedule({ ...row, examtime, examendtime }, exam, courses, long);
+  assert.equal(at('13:00', '4:00 PM').examendtime, '16:00'); rejects(() => at('12:00', ''), /10:00 to 13:00; students/); rejects(() => at('09:00', '10:30'), /two papers at once/); rejects(() => at('14:00', '13:30'), /after the exam time/); rejects(() => at('14:00', 'late'), /end time must look like/);
   rejects(() => R.cleanSchedule({ ...row, type: 'Practical', percentage: 50 }, exam, courses, peers), /would total 110%/);
   assert.deepEqual(R.attendanceStatus(15, 20, 75), { present: 15, total: 20, percent: 75, status: 'Eligible' });
   assert.equal(R.attendanceStatus(14, 20, 75).status, 'Short attendance');

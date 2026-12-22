@@ -1,7 +1,7 @@
 const router=require('express').Router(),mongoose=require('mongoose'),jwt=require('jsonwebtoken'),crypto=require('crypto');
 const {Lead,masterModels}=require('../Models/crm2ds');
 const User=require('../Models/user'),Menu=require('../Models/menuaccessds');
-const Form=mongoose.model('crm2publicleadform',new mongoose.Schema({colid:Number,key:{type:String,unique:true},title:String,source:String,utmsource:String,fields:[String],active:Boolean,campus:Boolean},{timestamps:true}));
+const Form=mongoose.model('crm2publicleadform',new mongoose.Schema({colid:Number,key:{type:String,unique:true},title:String,source:String,utmsource:String,fields:[String],active:Boolean,campus:Boolean,templateid:String,appurl:String},{timestamps:true}));
 const Program=require('../Models/mprograms'),Level=require('../Models/crm2campusqueuelevel');
 const {Token,Sequence}=require('../Models/crm2campusqueue');
 const isCampus=req=>req.body?.campus===true||req.query.campus==='true';
@@ -28,19 +28,39 @@ const text=v=>typeof v==='string'?v.trim():'';
 const auth=fn=>async(req,res)=>{
  try{
  let identity;try{identity=jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i,''),process.env.JWT_SECRET);}catch{return res.sendStatus(401);}
- const a=await User.findOne({colid:Number(identity.colid),email:identity.user}).select('colid role').lean();
+ const a=await User.findOne({colid:Number(identity.colid),email:identity.user}).select('colid role email').lean();
  if(!a||/^(student|agent|publisher)$/i.test(a.role))return res.sendStatus(403);
  const path=req.path.startsWith('/performance')?'/crm2-performance-report':isCampus(req)?'/crm2-campus-visit-form':'/crm2-lead-form';
- if(!/^(all|crmadmin)$/i.test(a.role)&&!await Menu.exists({colid:a.colid,role:a.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(a,path))return res.sendStatus(403);
+ if(!/^(all|crmadmin)$/i.test(a.role)&&!await Menu.exists({colid:a.colid,role:a.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(a,path)&&!(path==='/crm2-lead-form'&&await require('../services/crm2PageAccess').canOpen(a,['/crm2-admin-dashboard-2'])))return res.sendStatus(403);
  await fn(req,res,a);
  }catch(e){res.status(400).json({message:e.message});}
 };
-router.get('/setup',auth(async(req,res,a)=>res.json({fields:allowed,forms:await Form.find({colid:a.colid,campus:isCampus(req)?true:{$ne:true}}).sort({createdAt:-1}).lean(),sources:await masterModels.source.find({colid:a.colid}).select('name').lean(),utmsources:await masterModels.utmsource.find({colid:a.colid}).select('name').lean()})));
+router.get('/setup',auth(async(req,res,a)=>{
+ const campus=isCampus(req);
+ const [forms,sources,utmsources]=await Promise.all([Form.find({colid:a.colid,campus:campus?true:{$ne:true}}).sort({createdAt:-1}).lean(),masterModels.source.find({colid:a.colid}).select('name').lean(),masterModels.utmsource.find({colid:a.colid}).select('name').lean()]);
+ if(campus)return res.json({fields:allowed,forms,sources,utmsources});
+ const {Template,EmailLog}=require('../Models/crm2leadformemailds');
+ const [templates,leads,emails]=await Promise.all([
+  Template.find({colid:a.colid}).select('name active showcredentials showlogin').sort({name:1}).lean(),
+  Lead.aggregate([{$match:{colid:a.colid,addedby:'Lead form',campuswalkin:{$ne:true}}},{$group:{_id:{source:'$source',utmsource:'$utmsource'},n:{$sum:1}}}]),
+  EmailLog.aggregate([{$match:{colid:a.colid}},{$group:{_id:'$formid',sent:{$sum:{$cond:[{$eq:['$status','Sent']},1,0]}},notsent:{$sum:{$cond:[{$eq:['$status','Sent']},0,1]}}}}])]);
+ // Leads are counted by source and UTM source, so two forms with the same pair show the same number.
+ const rows=forms.map(f=>{const e=emails.find(x=>x._id===String(f._id));return {...f,leads:leads.find(x=>x._id.source===f.source&&x._id.utmsource===f.utmsource)?.n||0,sent:e?.sent||0,notsent:e?.notsent||0};});
+ res.json({fields:allowed,forms:rows,sources,utmsources,templates});
+}));
 router.post('/save',auth(async(req,res,a)=>{
  const b=req.body,fields=[...new Set([...required,...(Array.isArray(b.fields)?b.fields:[])])];
  if(!text(b.title)||!text(b.source)||!text(b.utmsource)||fields.some(field=>!allowed.includes(field)))throw Error('Enter title, source, UTM source and valid fields');
  if(!await masterModels.source.exists({colid:a.colid,name:b.source})||!await masterModels.utmsource.exists({colid:a.colid,name:b.utmsource}))throw Error('Select sources from master');
- const payload={title:text(b.title),source:b.source,utmsource:b.utmsource,fields,active:b.active===true,campus:isCampus(req)};
+ if(await Form.exists({colid:a.colid,campus:isCampus(req)?true:{$ne:true},title:new RegExp('^'+text(b.title).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i'),...(b.id?{_id:{$ne:b.id}}:{})}))throw Error(`A ${isCampus(req)?'campus visit':'lead'} form with this title already exists`);
+ // The email template is sent only by the lead form editor; other callers leave it as it is.
+ let templateid;
+ if(!isCampus(req)&&b.templateid!==undefined){
+  templateid=text(b.templateid);
+  if(templateid&&(!mongoose.isValidObjectId(templateid)||!await require('../Models/crm2leadformemailds').Template.exists({_id:templateid,colid:a.colid})))throw Error('Select an email template from the list');
+ }
+ const site=text(req.get?.('origin'));
+ const payload={title:text(b.title),source:b.source,utmsource:b.utmsource,fields,active:b.active===true,campus:isCampus(req),...(templateid===undefined?{}:{templateid}),...(/^https?:\/\/[^\s/]+$/i.test(site)?{appurl:site}:{})};
  const row=b.id?await Form.findOneAndUpdate({_id:b.id,colid:a.colid,campus:isCampus(req)?true:{$ne:true}},{$set:payload},{new:true}):await Form.create({...payload,colid:a.colid,key:crypto.randomBytes(24).toString('hex')});
  if(!row)throw Error('Form not found');
  res.json(row);
@@ -81,6 +101,8 @@ router.post('/public/:key',limitPublic,async(req,res)=>{
   catch(e){if(e.code!==11000)throw e;matches=await Lead.find(duplicateQuery).lean();if(!matches.length)throw e;}
  }
  for(const lead of matches)await require('../services/crm2LeadHistory').recordDuplicate(lead,input,'Public lead form','Lead form: '+form.title+' | '+form.source+' | '+form.utmsource);
+ // Automatic email from the linked template. When email and phone match two leads, the one with this email gets it.
+ if(!form.campus)require('../services/crm2LeadFormMail').queue(form,created||matches.find(l=>text(l.email).toLowerCase()===emailkey)||matches[0]);
  let token;
  if(form.campus){
   const lead=created||matches[0];
@@ -106,4 +128,5 @@ router.post('/performance',auth(async(req,res,a)=>{
  const query=require('../utils/crm2LeadFilters').applyFilters({colid:a.colid},req.body);
  res.json(await Lead.find(query).select('name email phone source utmsource academicyear pipeline admitted active counsellorname agentname dateadded').sort({dateadded:-1}).lean());
 }));
+require('./crm2LeadFormEmails')(router,auth,Form);
 module.exports=router;

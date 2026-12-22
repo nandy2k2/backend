@@ -44,9 +44,37 @@ function normDate(v) {
   return '';
 }
 
+// Papers clash when they start together or one starts before the other ends. A paper without an end time only blocks its own start time.
+const timesClash = (a, b) => a.examtime === b.examtime || (!!a.examendtime && b.examtime > a.examtime && b.examtime < a.examendtime) || (!!b.examendtime && a.examtime > b.examtime && a.examtime < b.examendtime);
+
+// ---------- Hall ticket details ----------
+const ticketInstructions = [
+  'Student has to check Name, Subject, Photo and University Enrolment Number in the issued Examination Hall Ticket.',
+  'After checking, if any changes are required, it should be verified by the Dean/Principal of the concerned institute.',
+  'In case of any changes, the copy of the Examination Hall Ticket with changes duly certified by the Dean/Principal with sign and stamp has to be submitted to the office of the University before the commencement of the Examination.',
+  'Do not bring mobile and other precious belongings to the examination hall.',
+  'Student has to keep the Examination Hall Ticket during the examination and show it on demand to the supervisor or any authority of the university.',
+  'It is mandatory to have the sign and stamp of the Dean/Principal on the photograph printed on the Examination Hall Ticket.',
+  'Preserve the Examination Hall Ticket till you get the original mark sheet from the university.'
+];
+function cleanTicket(input) {
+  const line = (v, max, label) => { const s = String(v ?? '').trim().replace(/\s+/g, ' '); if (s.length > max) throw fail(`${label} can have at most ${max} characters`); return s; };
+  const t = { name: line(input.name, 150, 'University name'), address: line(input.address, 250, 'Address'), email: line(input.email, 120, 'Email'), website: line(input.website, 120, 'Website'), faculty: line(input.faculty, 80, 'Faculty') };
+  if (t.name.length < 3) throw fail('University name must have at least 3 characters');
+  if (!t.address) throw fail('Address is required');
+  if (!t.faculty) throw fail('Faculty is required');
+  if (t.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.email)) throw fail('Email is not valid');
+  if (t.website && !/^(https?:\/\/)?[^\s/.]+(\.[^\s/.]+)+(\/\S*)?$/i.test(t.website)) throw fail('Website must look like www.example.edu.in');
+  t.instructions = (Array.isArray(input.instructions) ? input.instructions : []).map(x => line(x, 300, 'Each instruction')).filter(Boolean);
+  if (!t.instructions.length) throw fail('Enter at least one instruction');
+  if (t.instructions.length > 10) throw fail('At most 10 instructions fit on the hall ticket');
+  if (new Set(t.instructions.map(x => x.toLowerCase())).size !== t.instructions.length) throw fail('The same instruction is entered twice');
+  return t;
+}
+
 // courses: allowed [{course, coursecode}] for the exam. peers: other schedule rows of the same exam.
 function cleanSchedule(input, exam, courses, peers) {
-  const coursecode = text(input.coursecode, 40), type = text(input.type, 20), examdate = normDate(input.examdate), examtime = normTime(input.examtime);
+  const coursecode = text(input.coursecode, 40), type = text(input.type, 20), examdate = normDate(input.examdate), examtime = normTime(input.examtime), examendtime = normTime(input.examendtime);
   const course = courses.find(c => same(c.coursecode, coursecode));
   if (!coursecode) throw fail('Choose a course');
   if (!course) throw fail(`Course ${coursecode} is not a course of ${exam.programcode} semester ${exam.semester}`);
@@ -54,12 +82,14 @@ function cleanSchedule(input, exam, courses, peers) {
   if (!examdate) throw fail('Exam date must be a valid date');
   if (examdate < exam.startdate || examdate > exam.enddate) throw fail(`Exam date must be between ${exam.startdate} and ${exam.enddate}`);
   if (!examtime) throw fail('Exam time must look like 09:30 or 2:00 PM');
+  if (!examendtime && String(input.examendtime ?? '').trim()) throw fail('Exam end time must look like 12:30 or 5:00 PM');
+  if (examendtime && examendtime <= examtime) throw fail('Exam end time must be after the exam time');
   const percentage = Number(input.percentage);
   if (input.percentage === '' || input.percentage === undefined || !(percentage > 0 && percentage <= 100)) throw fail('Percentage must be more than 0 and at most 100');
-  const row = { course: course.course, coursecode: course.coursecode, type, examdate, examtime, percentage: r2(percentage) };
+  const row = { course: course.course, coursecode: course.coursecode, type, examdate, examtime, examendtime, percentage: r2(percentage) };
   if (peers.some(p => same(p.coursecode, row.coursecode) && p.type === row.type)) throw fail(`${row.coursecode} ${row.type} is already scheduled in this exam`, 409, { duplicate: true });
-  const clash = peers.find(p => p.examdate === row.examdate && p.examtime === row.examtime);
-  if (clash) throw fail(`${clash.coursecode} ${clash.type} is already scheduled on ${row.examdate} at ${row.examtime}; students of this exam cannot sit two papers at once`, 409);
+  const clash = peers.find(p => p.examdate === row.examdate && timesClash(p, row));
+  if (clash) throw fail(`${clash.coursecode} ${clash.type} is already scheduled on ${row.examdate} at ${clash.examtime}${clash.examendtime ? ` to ${clash.examendtime}` : ''}; students of this exam cannot sit two papers at once`, 409);
   const used = peers.filter(p => same(p.coursecode, row.coursecode)).reduce((t, p) => t + Number(p.percentage || 0), 0);
   if (r2(used + row.percentage) > 100) throw fail(`Percentages for ${row.coursecode} would total ${r2(used + row.percentage)}%; the most is 100%`, 409);
   return row;
@@ -71,4 +101,4 @@ function attendanceStatus(present, total, min) {
   return { present, total, percent, status: percent >= min ? 'Eligible' : 'Short attendance' };
 }
 
-module.exports = { fail, text, types, validDay, validYear, same, r2, examCode, cleanExam, examsOverlap, normTime, normDate, cleanSchedule, attendanceStatus };
+module.exports = { fail, text, types, validDay, validYear, same, r2, examCode, cleanExam, examsOverlap, normTime, normDate, cleanSchedule, timesClash, ticketInstructions, cleanTicket, attendanceStatus };

@@ -1,3 +1,5 @@
+const { photoOf } = require('../utils/admissionPhoto');
+const addressBlock = require('../utils/admissionAddressBlock');
 const nodemailer = require('nodemailer');
 const mongoose = require('mongoose');
 const AdmissionApplication = require('../Models/admissionapplicationdynamic');
@@ -22,6 +24,8 @@ const baseFields = [
   'country_form',
   'state_form',
   'district_form',
+  ...addressBlock.COLUMNS,
+  addressBlock.SAME,
   'result_status_12th',
   'board_12th',
   'marks_type_12th',
@@ -90,6 +94,7 @@ const labels = {
   country_form: 'Country',
   state_form: 'State',
   district_form: 'District',
+  ...addressBlock.LABELS,
   programtype: 'Program Type',
   programapplied: 'Program',
   programcode: 'Program Code',
@@ -389,19 +394,20 @@ exports.generalAdmissionBulkAdmit = async (req, res) => {
         semester,
         section,
         gender: clean(application.gender) || 'NA',
-        state: clean(application.state || application.extraFields?.state) || 'NA',
+        state: clean(application.state || application.extraFields?.state || application.permanent_state) || 'NA',
         city: clean(application.city || application.extraFields?.city) || 'NA',
-        district: clean(application.district || application.extraFields?.district) || 'NA',
-        pincode: clean(application.pincode || application.pin || application.extraFields?.pincode) || 'NA',
+        district: clean(application.district || application.extraFields?.district || application.permanent_district) || 'NA',
+        pincode: clean(application.pincode || application.pin || application.extraFields?.pincode || application.permanent_pin) || 'NA',
         department: program,
         category: clean(application.category) || 'NA',
-        address: clean(application.address) || 'NA',
+        address: clean(application.address || application.permanent_address) || 'NA',
         guardianname: clean(application.guardianname || application.extraFields?.guardianname) || 'NA',
         guardianmobile: clean(application.guardianmobile || application.extraFields?.guardianmobile) || 'NA',
         guardianemail: clean(application.guardianemail || application.extraFields?.guardianemail) || 'NA',
         fathername: clean(application.fathername || application.extraFields?.fathername) || 'NA',
         mothername: clean(application.mothername || application.extraFields?.mothername) || 'NA',
         dob: clean(application.dateofbirth || application.dob || application.extraFields?.dob) || 'NA',
+        ...(photoOf(application) ? { photo: photoOf(application) } : {}),
         colid,
         status: 1,
         user: email,

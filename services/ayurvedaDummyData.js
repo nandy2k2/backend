@@ -98,7 +98,7 @@ const steps = [
     for (const [which, name, from, to] of [['done', 'Completed exam', -45, -30], ['open', 'Practice exam', -10, 20]]) {
       const { exam } = await office.pre('post', '/create-exam/exam/save', { data: { examname: `${run.tag} ${name}`, examcode: `D${run.tag.slice(5)}${which === 'done' ? 'C' : 'P'}`, academicyear: d.academicyear, ...run.program, semester: T.SEMESTER, startdate: addDays(from), enddate: addDays(to), minattendance: 75 } });
       await Exam.updateOne({ _id: exam._id, colid }, { $set: { studentids: run.students.map(s => s.studentid) } }); d.pre[which] = exam._id;
-      for (const [i, x] of d.courses.entries()) await office.pre('post', `/schedule/exam/${exam._id}/schedule/save`, { data: { coursecode: x.coursecode, type: x.coursetype === 'Practical' ? 'Practical' : 'Paper 1', examdate: addDays(from + 1 + i * 2), examtime: '10:00', percentage: 100 } });
+      for (const [i, x] of d.courses.entries()) await office.pre('post', `/schedule/exam/${exam._id}/schedule/save`, { data: { coursecode: x.coursecode, type: x.coursetype === 'Practical' ? 'Practical' : 'Paper 1', examdate: addDays(from + 1 + i * 2), examtime: '10:00', ...(x.coursetype === 'Practical' ? {} : { examendtime: '13:00' }), percentage: 100 } });
     }
     return '2 exams with 5 scheduled papers each';
   }],
@@ -112,10 +112,10 @@ const steps = [
     }
     return '5 students approved with seat numbers in both exams';
   }],
-  ['Pre Exam: paper setters and course files', 'Pre Exam Ayurveda > Invite practical examiner, Approve examiners, Syllabus and paper format', async c => {
+  ['Pre Exam: paper setters and course files', 'Pre Exam Ayurveda > Invite theory examiner, Invite practical examiner, Approve examiners, Syllabus and paper format', async c => {
     const { d, run, office } = c; d.invites = { done: {}, open: {} };
     for (const which of ['done', 'open']) for (const [i, x] of d.courses.entries()) {
-      const id = d.pre[which], { invite } = await office.pre('post', `/invite-examiner/exam/${id}/invites/save`, { data: { coursecode: x.coursecode, email: run.staff[i % 3].email, type: i % 2 ? 'Internal' : 'External', fromdate: addDays(which === 'done' ? -45 : -10), todate: addDays(60), status: 'Sent for approval', notify: false } });
+      const id = d.pre[which], { invite } = await office.pre('post', `/${x.coursetype === 'Practical' ? 'invite-examiner' : 'invite-theory-examiner'}/exam/${id}/invites/save`, { data: { coursecode: x.coursecode, email: run.staff[i % 3].email, type: i % 2 ? 'Internal' : 'External', fromdate: addDays(which === 'done' ? -45 : -10), todate: addDays(60), status: 'Sent for approval', notify: false } });
       d.invites[which][x.key] = invite._id;
       if (which === 'done' || x.key !== 'RS') await office.pre('post', `/approve-examiner/approvals/${invite._id}/decide`, { decision: 'Approve', revision: invite.revision });
       const full = topicsOf(x);
@@ -237,7 +237,7 @@ function collections(run, examIds, paperIds) {
   return [
     ['Marksheets released', post.Marksheet, byExam], ['UFM cases', post.Ufm, byExam], ['Rechecking', post.Recheck, byExam], ['Final marks', post.Result, byExam], ['Examiner marks sheets', post.Sheet, byExam], ['Assessment orders', post.Order, byExam], ['OMR results', post.Omr, byExam], ['OMR answer keys', post.OmrKey, byExam], ['Uploaded files', post.File, byExam], ['Attendance', post.Attendance, byExam],
     ['Grace marks', pr.Grace, byExam], ['Grace rules', pr.GraceRule, byExam], ['Practical marks sheets', pr.PracticalSheet, byExam], ['Practical allocations', pr.PracticalOrder, byExam],
-    ['Internal, elective and practical marks', pre.Marks, byExam], ['Barcodes', pre.Barcode, byExam], ['Question papers', pre.Paper, byExam], ['Syllabus and format', pre.CourseFile, byExam], ['Course files', pre.File, byExam], ['Paper setter invites', pre.Invite, byExam], ['Exam forms', require('../Models/preexamayurvedarollds'), byExam], ['Schedule', require('../Models/preexamayurvedaschedds'), byExam], ['Pre Exam exams', require('../Models/preexamayurvedads'), { colid, _id: { $in: examIds } }],
+    ['Internal, elective and practical marks', pre.Marks, byExam], ['Barcodes', pre.Barcode, byExam], ['Question papers', pre.Paper, byExam], ['Syllabus and format', pre.CourseFile, byExam], ['Course files', pre.File, byExam], ['Paper setter invites', pre.Invite, byExam], ['Examiner message log', pre.Message, byExam], ['Exam forms', require('../Models/preexamayurvedarollds'), byExam], ['Schedule', require('../Models/preexamayurvedaschedds'), byExam], ['Pre Exam exams', require('../Models/preexamayurvedads'), { colid, _id: { $in: examIds } }],
     ['Exam Ayurveda results', require('../Models/ayurvedaexamresultds'), byPaper], ['Exam Ayurveda marks sheets', require('../Models/ayurvedaexamsheetds'), byPaper], ['Exam Ayurveda papers', require('../Models/ayurvedaexampaperds'), { colid, _id: { $in: paperIds } }]
   ];
 }

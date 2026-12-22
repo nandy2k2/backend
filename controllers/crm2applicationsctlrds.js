@@ -78,9 +78,18 @@ router.post('/save', wrap(async (req, res, context) => {
   const protectedFields = new Set(['_id','colid','crmleadid','formid','academicyear','programcode','programapplied','programtype','applicationid','applicationnumber','createdAt','updatedAt','__v','user','password','applicationstatus','applicationcomments','validationstatus','validationcomments','enrollmentstatus']);
   const data = Object.fromEntries(Object.keys(Application.schema.paths).filter(field => !protectedFields.has(field) && !/payment|paid|feeamount/i.test(field) && Object.prototype.hasOwnProperty.call(req.body, field)).map(field => [field, req.body[field]]));
   if (!text(data.name || current.name) || !text(data.email || current.email) || !text(data.phone || current.phone)) throw new Error('Name, email and phone are required');
+  const birthProblem = req.body.submit && require('../utils/admissionMinimumAge').birthDateProblem(req.body, data.dateofbirth ?? current.dateofbirth);
+  if (birthProblem) throw new Error(birthProblem);
+  const addressBlock = require('../utils/admissionAddressBlock');
+  Object.assign(data, addressBlock.addressFields(req.body));
+  const addressProblem = req.body.submit && req.body.smartform && await addressBlock.submittedAddressProblem(require('../Models/admissionformfield'), current, { ...current.toObject?.(), ...data });
+  if (addressProblem) throw new Error(addressProblem);
+  const documentProblem = req.body.submit && req.body.smartform && await require('../utils/admissionDocuments').missingDocuments(require('../Models/admissionformdocument'), current, data.documents ?? current.documents);
+  if (documentProblem) throw new Error(documentProblem);
   if (req.body.submit && current.applicationstatus === 'Draft') data.applicationstatus = 'Applied';
   const row = await Application.findOneAndUpdate({ _id: current._id, colid: context.colid, applicationstatus: current.applicationstatus }, { $set: { ...data, user: context.user } }, { new: true, runValidators: true });
   if (!row) throw new Error('Application was already submitted; reload it');
+  await require('../utils/admissionPhoto').linkPhoto(row);
   res.json(row);
 }));
 module.exports = { router };

@@ -9,9 +9,9 @@ const cleanName = v => text(v).replace(/[^a-zA-Z0-9_]/g, '_').replace(/_+/g, '_'
 const cleanFormId = v => cleanName(v) || 'default';
 
 // Types the applicant pages render. Panels are whole blocks (address, education) and may appear once per form.
-const TYPES = ['text', 'number', 'date', 'dropdown', 'textarea', 'addresspanel', 'educationpanel10th', 'educationpanel12th', 'educationpanelug', 'educationpanelpg'];
+const TYPES = ['text', 'number', 'date', 'dropdown', 'textarea', 'addresspanel', 'addresspanel2', 'educationpanel10th', 'educationpanel12th', 'educationpanelug', 'educationpanelpg'];
 const PANELS = new Set(TYPES.filter(t => t.includes('panel')));
-const PANEL_NAMES = { addresspanel: 'address_panel', educationpanel10th: 'education_10th', educationpanel12th: 'education_12th', educationpanelug: 'education_ug', educationpanelpg: 'education_pg' };
+const PANEL_NAMES = { addresspanel: 'address_panel', addresspanel2: 'address_panel_2', educationpanel10th: 'education_10th', educationpanel12th: 'education_12th', educationpanelug: 'education_ug', educationpanelpg: 'education_pg' };
 const yesNo = v => (v === true || /^(yes|true|1)$/i.test(text(v)) ? 'Yes' : 'No');
 
 // Validate the builder's fields and give each its page, section and global order (applicant pages sort by order).
@@ -37,7 +37,7 @@ function normaliseFields(input) {
     out.push({
       fieldname, label, type, options,
       page: text(f.page) || 'Page 1', section: text(f.section) || 'Additional Details',
-      isrequired: PANELS.has(type) ? 'No' : yesNo(f.isrequired), isactive: f.isactive === undefined ? 'Yes' : yesNo(f.isactive),
+      isrequired: PANELS.has(type) && type !== 'addresspanel2' ? 'No' : yesNo(f.isrequired), isactive: f.isactive === undefined ? 'Yes' : yesNo(f.isactive),
       order: (i + 1) * 10
     });
   });

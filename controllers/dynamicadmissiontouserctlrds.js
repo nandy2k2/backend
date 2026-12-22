@@ -1,3 +1,4 @@
+const { photoOf } = require("../utils/admissionPhoto");
 const AdmissionApplication = require("../Models/admissionapplicationdynamic");
 const AdmissionFormField = require("../Models/admissionformfield");
 const RegulationMaster = require("../Models/regulationmasterds");
@@ -465,7 +466,7 @@ exports.admitDynamicApplicantToUser = async (req, res) => {
       gender: clean(userData.gender || application.gender),
       department: clean(userData.department || getProgramName(application)),
       category: clean(userData.category || application.category),
-      address: clean(userData.address || application.address),
+      address: clean(userData.address || application.address || application.permanent_address),
       status: Number(userData.status || 1),
       colid,
       user: clean(userData.user),
@@ -479,7 +480,8 @@ exports.admitDynamicApplicantToUser = async (req, res) => {
       AEC: clean(userData.AEC),
       SEC: clean(userData.SEC),
       VAC: clean(userData.VAC),
-      IDC: clean(userData.IDC)
+      IDC: clean(userData.IDC),
+      ...(photoOf(application) ? { photo: photoOf(application) } : {})
     };
 
     const requiredFields = ["name", "email", "phone", "password", "role", "regno", "programcode", "admissionyear", "semester", "section", "department", "colid", "status"];

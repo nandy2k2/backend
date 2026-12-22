@@ -132,9 +132,10 @@ function combineMarksheets(sheets, papers, marks) {
 }
 
 // Random 10-digit numbers: they scan well and do not reveal the student on the answer book.
+// Six digits keep the Code 39 bars as short as on the university label.
 function newCodes(count, taken) {
   const out = new Set();
-  while (out.size < count) { const c = String(crypto.randomInt(1000000000, 10000000000)); if (!taken.has(c)) out.add(c); }
+  while (out.size < count) { const c = String(crypto.randomInt(100000, 1000000)); if (!taken.has(c)) out.add(c); }
   return [...out];
 }
 
@@ -149,4 +150,26 @@ function inviteMail(exam, invite, order) {
 <p>Please log in and open <b>Pre Exam Ayurveda &gt; Submit paper</b> to see your courses${practical ? '' : ' and submit the question paper within these dates'}.</p><p>Examination Section</p></div></body></html>`
   };
 }
-module.exports = { kinds, seatNumbers, nextSeat, cleanInvite, cleanFile, isMcq, defaultInstructions, blankQuestions, cleanQuestions, cleanMarks, combineMarksheets, newCodes, inviteMail, day };
+function cancelMail(exam, invite) {
+  const rows = [['Exam', `${exam.examname} (${exam.examcode})`], ['Course', `${invite.course} (${invite.coursecode})`], ['From', day(invite.fromdate)], ['To', day(invite.todate)], ['Reason', invite.reason]];
+  return {
+    subject: `Invitation cancelled: ${invite.course} (${invite.coursecode}), ${exam.examname}`,
+    html: `<!doctype html><html><body style="margin:0;background:#f1f5f9;padding:24px 12px;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#0f172a"><div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px">
+<h2 style="margin:0 0 14px;color:#b91c1c">Invitation cancelled</h2><p>Dear ${esc(invite.name)},</p><p>Your appointment as ${esc(String(invite.type).toLowerCase())} ${invite.coursetype === 'Practical' ? 'practical examiner' : 'paper setter'} for the examination below has been cancelled. No further action is needed.</p>
+<table style="width:100%;border-collapse:collapse;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#64748b;width:34%">${esc(k)}</td><td style="padding:8px 10px;border:1px solid #e2e8f0;font-weight:600">${esc(v)}</td></tr>`).join('')}</table>
+<p>Examination Section</p></div></body></html>`
+  };
+}
+// Checks what the user typed before anything reaches Ping. Ten digits are taken as an Indian number, as Ping sending does elsewhere.
+function cleanWhatsapp(input, template) {
+  let phone = String(input.phone || '').replace(/[\s()+-]/g, '');
+  if (/^\d{10}$/.test(phone)) phone = `91${phone}`;
+  if (!/^[1-9]\d{9,14}$/.test(phone)) throw fail('Enter a valid WhatsApp number, with country code when it is not Indian');
+  if (!template) throw fail('Choose an active Ping template');
+  const language = text(input.language, 10) || 'en', values = (Array.isArray(input.values) ? input.values : []).map(v => String(v ?? '').trim());
+  if (!/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/.test(language)) throw fail('Language code must look like en or en_US');
+  if (values.length !== Number(template.noofvariables || 0) || values.some(v => !v)) throw fail('Fill every value of the template');
+  if (values.some(v => v.length > 1000 || /[\n\t]| {5,}/.test(v))) throw fail('Template values can have at most 1000 characters and no line breaks');
+  return { phone, language, values };
+}
+module.exports = { cancelMail, cleanWhatsapp, kinds, seatNumbers, nextSeat, cleanInvite, cleanFile, isMcq, defaultInstructions, blankQuestions, cleanQuestions, cleanMarks, combineMarksheets, newCodes, inviteMail, day };

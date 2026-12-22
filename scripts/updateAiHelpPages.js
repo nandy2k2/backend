@@ -24,7 +24,7 @@ function visit(node,group=''){
  }
  if(node.type==='ArrayExpression'&&node.elements?.length===2){
   const [route,title]=node.elements.map(value);
-  if(route.startsWith('/')&&title&&(selected(group,route)||route==='/help-purchase-new'||route.startsWith('/budget2-')||route.startsWith('/gst/')||route.startsWith('/post-exam-ayurveda/')||route.startsWith('/ayurveda-marks/')||route.startsWith('/ayurveda-practical/')||route.startsWith('/fa-statements/')||route.startsWith('/budget-control/')||route.startsWith('/cost-accounting/')||route.startsWith('/exam-ayurveda/')||route.startsWith('/pre-exam-ayurveda/')||route.startsWith('/additional-reports/')||route.startsWith('/journal-management/')||route.startsWith('/result-processing-3/')))pages.push({group,title,path:route});
+  if(route.startsWith('/')&&title&&(selected(group,route)||route==='/help-purchase-new'||route.startsWith('/budget2-')||route.startsWith('/gst/')||route.startsWith('/post-exam-ayurveda/')||route.startsWith('/ayurveda-marks/')||route.startsWith('/ayurveda-practical/')||route.startsWith('/onboarding/')||route==='/help-onboarding'||route.startsWith('/fa-statements/')||route.startsWith('/budget-control/')||route.startsWith('/cost-accounting/')||route.startsWith('/exam-ayurveda/')||route.startsWith('/pre-exam-ayurveda/')||route.startsWith('/additional-reports/')||route.startsWith('/journal-management/')||route.startsWith('/result-processing-3/')))pages.push({group,title,path:route});
  }
  for(const [key,child] of Object.entries(node))if(!['loc','start','end','extra'].includes(key)){if(Array.isArray(child))for(const item of child)visit(item,group);else if(child&&typeof child==='object')visit(child,group);}
 }

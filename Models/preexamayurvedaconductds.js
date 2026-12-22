@@ -9,9 +9,14 @@ const make = (name, fields, indexes) => {
 };
 const Invite = make('preexamayurvedainviteds', {
   course: String, coursecode: String, coursetype: String, email: String, name: String, type: { type: String, enum: ['External', 'Internal'] }, fromdate: String, todate: String,
-  status: { type: String, enum: ['Draft', 'Sent for approval', 'Approved', 'Rejected'], default: 'Draft' }, notify: { type: Boolean, default: false }, reason: String, decidedBy: String, decidedAt: Date,
-  notifiedAt: Date, notifyError: String, orderSentAt: Date, revision: { type: Number, default: 0 }
+  status: { type: String, enum: ['Draft', 'Sent for approval', 'Approved', 'Rejected', 'Cancelled'], default: 'Draft' }, notify: { type: Boolean, default: false }, reason: String, decidedBy: String, decidedAt: Date,
+  notifiedAt: Date, notifyError: String, orderSentAt: Date, whatsappAt: Date, cancelledBy: String, cancelledAt: Date, revision: { type: Number, default: 0 }
 }, [[{ colid: 1, examid: 1, coursecode: 1, email: 1 }, { unique: true }], [{ colid: 1, email: 1, status: 1 }]]);
+// Every email and WhatsApp message tried for an invite, sent or failed. Kept when the invite is deleted.
+const Message = make('preexamayurvedamessageds', {
+  inviteid: String, channel: { type: String, enum: ['Email', 'WhatsApp'] }, kind: { type: String, enum: ['Invitation', 'Order', 'Cancellation'] }, to: String, name: String, course: String, coursecode: String, coursetype: String,
+  subject: String, body: String, status: { type: String, enum: ['Sent', 'Failed', 'Unconfirmed'] }, error: String, messageid: String
+}, [[{ colid: 1, examid: 1, createdAt: -1 }, {}], [{ colid: 1, inviteid: 1 }, {}]]);
 const CourseFile = make('preexamayurvedacoursefileds', { coursecode: String, course: String, kind: { type: String, enum: ['syllabus', 'format'] }, fileid: String, name: String, size: Number }, [[{ colid: 1, examid: 1, coursecode: 1, kind: 1 }, { unique: true }]]);
 const File = make('preexamayurvedafileds', { purpose: { type: String, enum: ['course', 'question'] }, coursecode: String, inviteid: String, name: String, mime: String, size: Number, data: Buffer }, []);
 const Paper = make('preexamayurvedapaperds', {
@@ -24,4 +29,4 @@ const Marks = make('preexamayurvedamarkds', {
   kind: { type: String, enum: ['Internal', 'Elective', 'Practical'] }, course: String, coursecode: String, maxmarks: Number, passpercent: Number, source: String, entries: { type: mongoose.Schema.Types.Mixed, default: {} },
   submitted: { type: Boolean, default: false }, submittedAt: Date, reopenReason: String, revision: { type: Number, default: 0 }
 }, [[{ colid: 1, examid: 1, coursecode: 1 }, { unique: true }]]);
-module.exports = { Invite, CourseFile, File, Paper, Barcode, Marks };
+module.exports = { Invite, Message, CourseFile, File, Paper, Barcode, Marks };

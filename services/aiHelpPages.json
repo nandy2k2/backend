@@ -171,6 +171,11 @@
   },
   {
     "group": "Help",
+    "title": "Onboarding help",
+    "path": "/help-onboarding"
+  },
+  {
+    "group": "Help",
     "title": "User management demo",
     "path": "/user-management-demo"
   },
@@ -1493,6 +1498,26 @@
     "group": "Visitor Management",
     "title": "Visitor meeting report",
     "path": "/visitor-meeting-report"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Employee onboarding",
+    "path": "/onboarding/employees"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student upload",
+    "path": "/onboarding/students"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Combined course assessment",
+    "path": "/onboarding/course-assessment"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Teacher Subject",
+    "path": "/onboarding/teacher-subjects"
   },
   {
     "group": "User management",
@@ -4388,6 +4413,11 @@
     "group": "Pre Exam Ayurveda",
     "title": "Invite practical examiner",
     "path": "/pre-exam-ayurveda/invite-examiner"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Invite theory examiner",
+    "path": "/pre-exam-ayurveda/invite-theory-examiner"
   },
   {
     "group": "Pre Exam Ayurveda",

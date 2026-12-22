@@ -1,11 +1,22 @@
 // Pre Exam Ayurveda, exam conduct routes. Attached to the router in preExamAyurveda.js, so its login, page access and colid guard applies to all of them.
-const Sched = require('../Models/preexamayurvedaschedds'), Roll = require('../Models/preexamayurvedarollds'), Exam = require('../Models/preexamayurvedads'), User = require('../Models/user');
-const { Invite, CourseFile, File, Paper, Barcode, Marks } = require('../Models/preexamayurvedaconductds');
+const Sched = require('../Models/preexamayurvedaschedds'), Roll = require('../Models/preexamayurvedarollds'), Exam = require('../Models/preexamayurvedads'), Ticket = require('../Models/preexamayurvedahallticketds'), User = require('../Models/user');
+const { Invite, Message, CourseFile, File, Paper, Barcode, Marks } = require('../Models/preexamayurvedaconductds');
 const R = require('../services/preExamAyurvedaRules'), C = require('../services/preExamAyurvedaConductRules'), D = require('../services/preExamAyurvedaData');
 const { defaultPattern } = require('../services/ayurvedaExamRules');
 
-const pages = ['seat-numbers', 'hall-ticket', 'invite-examiner', 'approve-examiner', 'course-files', 'setter-order', 'submit-paper', 'paper-selection', 'barcodes', ...Object.keys(C.kinds)];
+const pages = ['seat-numbers', 'hall-ticket', 'invite-examiner', 'invite-theory-examiner', 'approve-examiner', 'course-files', 'setter-order', 'submit-paper', 'paper-selection', 'barcodes', ...Object.keys(C.kinds)];
+// Two pages share the invites: one for practical courses only, one for all other (theory) courses.
+const inviting = ['invite-examiner', 'invite-theory-examiner'];
+const forTheory = req => req.params.page === 'invite-theory-examiner';
+const inviteKind = req => ({ coursetype: forTheory(req) ? { $ne: 'Practical' } : 'Practical' });
+const fitsPage = (req, course) => (course.coursetype === 'Practical') !== forTheory(req);
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const ping = () => require('./pingwhatsappsendctlrds');
+// The Ping sender is an Express handler; this calls it for one institution and returns its answer.
+const pingCall = (action, colid, body = {}) => new Promise((resolve, reject) => {
+  let status = 200;
+  Promise.resolve(action({ user: { colid }, body, query: {} }, { status(code) { status = code; return this; }, json(data) { if (status >= 400) reject(new Error(data?.error || 'Ping request failed')); else resolve(data); } })).catch(reject);
+});
 const mail = () => require('../services/crm2DocApprovalMail').deps;
 
 function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos, examCode }) {
@@ -49,30 +60,71 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     await Roll.bulkWrite(list.map(l => ({ updateOne: { filter: { _id: l._id, ...where, seatno: { $exists: false } }, update: { $set: { seatno: l.seatno } } } })));
     res.json({ generated: list.length });
   }));
-  router.get('/:page/exam/:examid/halltickets', handle(async (req, res) => {
+  // Hall tickets of one or many exams together. Details not saved yet are suggested from Institution details.
+  const ticketOf = async colid => {
+    const [saved, ins] = await Promise.all([Ticket.findOne({ colid }).lean(), institutionOf(colid)]);
+    return { name: saved?.name || ins.university || ins.name, address: saved?.address || ins.address, email: saved?.email || '', website: saved?.website || '', faculty: saved?.faculty || '', instructions: saved?.instructions?.length ? saved.instructions : R.ticketInstructions, logo: ins.logo, saved: !!saved, revision: saved?.revision || 0 };
+  };
+  const examsOf = async (req, list) => {
+    if (!list.length) throw R.fail('Select at least one exam');
+    if (list.length > 100) throw R.fail('Select at most 100 exams at a time');
+    const exams = await Exam.find({ _id: { $in: list }, colid: req.actor.colid }).sort({ startdate: 1, examname: 1 }).lean();
+    if (exams.length !== list.length) throw R.fail('An exam was not found. Reload the page.', 404);
+    return exams;
+  };
+  router.post('/:page/halltickets', handle(async (req, res) => {
     only(req, 'hall-ticket');
-    const exam = await examOf(req), approved = (await approvedOf(req, exam)).sort(bySeat);
-    const [schedule, institution] = await Promise.all([Sched.find(scope(req, exam)).sort({ examdate: 1, examtime: 1 }).lean(), institutionOf(req.actor.colid)]);
-    res.json({ exam, roll: approved.filter(r => r.seatno), noSeat: approved.filter(r => !r.seatno).length, schedule, institution });
+    const colid = req.actor.colid, exams = await examsOf(req, ids(req.body?.examids)), sets = [];
+    const [settings, sched] = await Promise.all([ticketOf(colid), Sched.find({ colid, examid: { $in: exams.map(e => String(e._id)) } }).sort({ examdate: 1, examtime: 1 }).lean()]);
+    for (const e of exams) {
+      const exam = { ...e, _id: String(e._id), examcode: examCode(e) }, approved = (await approvedOf(req, exam)).sort(bySeat);
+      sets.push({
+        exam, noSeat: approved.filter(r => !r.seatno).length, schedule: sched.filter(s => s.examid === exam._id),
+        roll: approved.filter(r => r.seatno).map(r => ({ studentid: r.studentid, seatno: r.seatno, regno: r.regno, name: r.name, photo: r.photo, category: r.category, courses: r.courses }))
+      });
+    }
+    res.json({ settings, sets });
+  }));
+  router.post('/:page/halltickets/settings', handle(async (req, res) => {
+    only(req, 'hall-ticket');
+    const colid = req.actor.colid, data = R.cleanTicket(req.body?.settings || {}), revision = Number(req.body?.revision) || 0;
+    const lines = (Array.isArray(req.body?.exams) ? req.body.exams : []).slice(0, 100).map(x => ({ id: String(x?.id || ''), ticketspeciality: String(x?.speciality ?? '').trim(), ticketstandard: String(x?.standard ?? '').trim() }));
+    if (lines.some(l => l.ticketspeciality.length > 120 || l.ticketstandard.length > 160)) throw R.fail('Speciality can have at most 120 characters and Year/Semester of Std. at most 160');
+    if (lines.length) await examsOf(req, [...new Set(lines.map(l => l.id))]);
+    // A first save creates the record (the unique colid stops two first saves); later saves need the revision that was loaded.
+    if (revision) {
+      const saved = await Ticket.findOneAndUpdate({ colid, revision }, { $set: { ...data, updatedBy: who(req.actor) }, $inc: { revision: 1 } }, { new: true }).lean();
+      if (!saved) throw R.fail(reload, 409);
+    } else {
+      if (await Ticket.exists({ colid })) throw R.fail(reload, 409);
+      await Ticket.create({ ...data, colid, revision: 1, updatedBy: who(req.actor) });
+    }
+    if (lines.length) await Exam.bulkWrite(lines.map(l => ({ updateOne: { filter: { _id: l.id, colid }, update: { $set: { ticketspeciality: l.ticketspeciality, ticketstandard: l.ticketstandard } } } })));
+    res.json({ ok: true });
   }));
 
   // ---------- Examiner invites and approval ----------
-  async function sendMail(invite, exam, order) {
+  // The log never blocks sending: a message that went out must not be reported as failed because its log entry could not be saved.
+  const logMessage = (invite, by, entry) => Message.create({ colid: invite.colid, examid: invite.examid, inviteid: String(invite._id), name: invite.name, course: invite.course, coursecode: invite.coursecode, coursetype: invite.coursetype, createdBy: by, ...entry, error: String(entry.error || '').slice(0, 500) }).catch(err => console.warn(`Examiner message log not saved: ${err.message}`));
+  async function sendMail(invite, exam, by, order) {
+    const { attachments = [], ...info } = order || {}, cancelled = invite.status === 'Cancelled', m = cancelled ? C.cancelMail(exam, invite) : C.inviteMail(exam, invite, order && info);
+    const entry = { channel: 'Email', kind: cancelled ? 'Cancellation' : order ? 'Order' : 'Invitation', to: invite.email, subject: m.subject, body: m.html };
     const config = await mail().config(invite.colid);
-    if (!config) throw R.fail('No active email configuration was found for this institution. Add one in Email configuration first.', 409);
-    const { attachments = [], ...info } = order || {}, m = C.inviteMail(exam, invite, order && info);
+    if (!config) { const error = 'No active email configuration was found for this institution. Add one in Email configuration first.'; await logMessage(invite, by, { ...entry, status: 'Failed', error }); throw R.fail(error, 409); }
     try { await mail().send(config, { to: invite.email, subject: m.subject, html: m.html, ...(attachments.length ? { attachments } : {}) }); }
-    catch (err) { throw R.fail(`The email to ${invite.email} could not be sent: ${err.message}`, 502); }
+    catch (err) { await logMessage(invite, by, { ...entry, status: 'Failed', error: err.message }); throw R.fail(`The email to ${invite.email} could not be sent: ${err.message}`, 502); }
+    await logMessage(invite, by, { ...entry, status: 'Sent' });
   }
-  const inviteById = async (req, id, extra = {}) => { const i = await Invite.findOne({ _id: id, colid: req.actor.colid, ...extra }).lean(); if (!i) throw R.fail('Invite not found', 404); return i; };
+  const inviteById = async (req, id, extra = {}) => { const i = await Invite.findOne({ _id: id, colid: req.actor.colid, ...inviteKind(req), ...extra }).lean(); if (!i) throw R.fail('Invite not found', 404); return i; };
+  const inviteCourses = async (req, exam) => (await coursesOf(req, exam)).filter(c => fitsPage(req, c));
   router.get('/:page/exam/:examid/invites', handle(async (req, res) => {
-    only(req, 'invite-examiner');
+    only(req, ...inviting);
     const exam = await examOf(req);
-    const [invites, courses, staff] = await Promise.all([Invite.find(scope(req, exam)).sort({ coursecode: 1, name: 1 }).lean(), coursesOf(req, exam), staffOf(req.actor.colid)]);
+    const [invites, courses, staff] = await Promise.all([Invite.find({ ...scope(req, exam), ...inviteKind(req) }).sort({ coursecode: 1, name: 1 }).lean(), inviteCourses(req, exam), staffOf(req.actor.colid)]);
     res.json({ exam, invites, courses, staff });
   }));
   router.post('/:page/exam/:examid/invites/save', handle(async (req, res) => {
-    only(req, 'invite-examiner');
+    only(req, ...inviting);
     const exam = await examOf(req), where = scope(req, exam), id = req.body?.id, old = id ? await inviteById(req, id, { examid: where.examid }) : null;
     if (old?.status === 'Approved') {
       // An approved invite is locked, except for giving the examiner more time.
@@ -82,11 +134,14 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
       if (!saved) throw R.fail(reload, 409);
       return res.json({ invite: saved });
     }
-    const data = C.cleanInvite(req.body?.data || {}, await coursesOf(req, exam), await staffOf(req.actor.colid));
-    if (await Invite.exists({ ...where, coursecode: data.coursecode, email: data.email, ...(id ? { _id: { $ne: id } } : {}) })) throw R.fail(`${data.name} is already invited for ${data.coursecode} in this exam`, 409);
-    const overlap = await Invite.findOne({ colid: req.actor.colid, email: data.email, status: { $ne: 'Rejected' }, fromdate: { $lte: data.todate }, todate: { $gte: data.fromdate }, ...(id ? { _id: { $ne: id } } : {}) }).lean();
+    const courses = await coursesOf(req, exam);
+    const chosen = courses.find(c => R.same(c.coursecode, req.body?.data?.coursecode));
+    if (chosen && !fitsPage(req, chosen)) throw R.fail(forTheory(req) ? 'Only theory courses can be chosen here. Use Invite practical examiner for practical courses.' : 'Only practical courses can be chosen here. Use Invite theory examiner for theory courses.');
+    const data = C.cleanInvite(req.body?.data || {}, courses, await staffOf(req.actor.colid));
+    if (await Invite.exists({ ...where, coursecode: data.coursecode, email: data.email, ...(id ? { _id: { $ne: id } } : {}) })) throw R.fail(`${data.name} is already invited for ${data.coursecode} in this exam. If that invite was cancelled, use Invite again on it.`, 409);
+    const overlap = await Invite.findOne({ colid: req.actor.colid, email: data.email, status: { $nin: ['Rejected', 'Cancelled'] }, fromdate: { $lte: data.todate }, todate: { $gte: data.fromdate }, ...(id ? { _id: { $ne: id } } : {}) }).lean();
     const warning = overlap ? `${data.name} also has ${overlap.coursecode} from ${C.day(overlap.fromdate)} to ${C.day(overlap.todate)}.` : '';
-    const set = { ...data, reason: '', decidedBy: '', updatedBy: who(req.actor) };
+    const set = { ...data, reason: '', decidedBy: '', cancelledBy: '', cancelledAt: null, ...(old?.status === 'Cancelled' ? { notifiedAt: null, notifyError: '', orderSentAt: null, whatsappAt: null } : {}), updatedBy: who(req.actor) };
     if (id) {
       const saved = await Invite.findOneAndUpdate({ _id: id, ...where, status: { $ne: 'Approved' }, revision: Number(req.body.revision) }, { $set: set, $inc: { revision: 1 } }, { new: true }).lean();
       if (!saved) throw R.fail(reload, 409);
@@ -95,15 +150,68 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     res.json({ invite: await Invite.create({ ...set, ...where, createdBy: who(req.actor) }), warning });
   }));
   router.post('/:page/invites/:id/delete', handle(async (req, res) => {
-    only(req, 'invite-examiner');
+    only(req, ...inviting);
     const invite = await inviteById(req, req.params.id);
     if (await Paper.exists({ colid: req.actor.colid, inviteid: String(invite._id) })) throw R.fail('This examiner has already started a question paper, so the invite cannot be deleted', 409);
     await Invite.deleteOne({ _id: invite._id, colid: req.actor.colid });
     res.json({ ok: true });
   }));
+  // Cancelling keeps the invite and its log, and takes the course away from the examiner at once.
+  router.post('/:page/exam/:examid/invites/:id/cancel', handle(async (req, res) => {
+    only(req, ...inviting);
+    const exam = await examOf(req), where = scope(req, exam), reason = reasonOf(req, 'a reason'), old = await inviteById(req, req.params.id, { examid: where.examid });
+    if (!['Sent for approval', 'Approved'].includes(old.status)) throw R.fail(old.status === 'Cancelled' ? 'This invite is already cancelled' : 'Only invites that are waiting for approval or approved can be cancelled', 409);
+    if (await Paper.exists({ colid: where.colid, inviteid: String(old._id), status: 'Accepted' })) throw R.fail('A question paper of this examiner is already accepted, so the invite cannot be cancelled', 409);
+    const invite = await Invite.findOneAndUpdate({ _id: old._id, ...where, status: old.status, revision: Number(req.body.revision) }, { $set: { status: 'Cancelled', reason, cancelledBy: who(req.actor), cancelledAt: new Date(), notifyError: '', updatedBy: who(req.actor) }, $inc: { revision: 1 } }, { new: true }).lean();
+    if (!invite) throw R.fail(reload, 409);
+    let emailed = false, emailError = '';
+    if (req.body.email === true) { try { await sendMail(invite, exam, who(req.actor)); emailed = true; } catch (err) { emailError = err.message; await Invite.updateOne({ _id: invite._id, colid: where.colid }, { $set: { notifyError: emailError } }); } }
+    res.json({ invite, emailed, emailError });
+  }));
+
+  // ---------- WhatsApp through Ping ----------
+  const canMessage = { status: { $in: ['Approved', 'Cancelled'] } };
+  router.get('/:page/exam/:examid/invites/:id/whatsapp', handle(async (req, res) => {
+    only(req, ...inviting);
+    const exam = await examOf(req), invite = await inviteById(req, req.params.id, { examid: String(exam._id), ...canMessage });
+    const [options, user, last] = await Promise.all([pingCall(ping().options, invite.colid), User.findOne({ colid: invite.colid, email: exact(invite.email) }).select('phone').lean(), Message.findOne({ colid: invite.colid, inviteid: String(invite._id), channel: 'WhatsApp' }).sort({ createdAt: -1 }).select('status createdAt to').lean()]);
+    res.json({ ...options, phone: String(user?.phone || ''), last });
+  }));
+  router.post('/:page/exam/:examid/invites/:id/whatsapp', handle(async (req, res) => {
+    only(req, ...inviting);
+    const exam = await examOf(req), invite = await inviteById(req, req.params.id, { examid: String(exam._id), ...canMessage }), by = who(req.actor);
+    const options = await pingCall(ping().options, invite.colid), config = options.configs.find(c => String(c._id) === String(req.body?.configid)), template = options.templates.find(t => String(t._id) === String(req.body?.templateid));
+    if (!config) throw R.fail('Choose an active Ping configuration');
+    const m = C.cleanWhatsapp(req.body || {}, template), entry = { channel: 'WhatsApp', kind: invite.status === 'Cancelled' ? 'Cancellation' : 'Invitation', to: m.phone, subject: template.templatename, body: m.values.map((v, i) => `${String(template.variablenames || '').split(',')[i]?.trim() || `Value ${i + 1}`}: ${v}`).join('\n') };
+    let result;
+    try { result = await pingCall(ping().sendDirect, invite.colid, { configid: String(config._id), templateid: String(template._id), language: m.language, values: m.values, mobileNumbers: m.phone, user: by }); }
+    catch (err) { await logMessage(invite, by, { ...entry, status: 'Failed', error: err.message }); throw R.fail(`WhatsApp not sent: ${err.message}`, 409); }
+    const row = result.recipients?.[0] || {}, status = row.status === 'Accepted' ? 'Sent' : row.status === 'Unknown' ? 'Unconfirmed' : 'Failed';
+    await logMessage(invite, by, { ...entry, status, error: row.error, messageid: row.messageid });
+    if (status === 'Failed') throw R.fail(`WhatsApp not sent: ${row.error || 'Ping refused the message'}`, 502);
+    if (status === 'Sent') await Invite.updateOne({ _id: invite._id, colid: invite.colid }, { $set: { whatsappAt: new Date() } });
+    res.json({ status, to: m.phone, balance: result.balance, error: row.error || '' });
+  }));
+
+  // ---------- Message log ----------
+  router.get('/:page/exam/:examid/message-log', handle(async (req, res) => {
+    only(req, ...inviting);
+    const exam = await examOf(req), where = scope(req, exam);
+    const [messages, invites] = await Promise.all([Message.find({ ...where, ...inviteKind(req) }).select('-body').sort({ createdAt: -1 }).limit(2000).lean(), Invite.find({ ...where, ...inviteKind(req) }).lean()]);
+    // Emails sent before this log existed only left their last date on the invite, so they are shown without a text.
+    const has = (i, kind) => messages.some(m => m.inviteid === String(i._id) && m.channel === 'Email' && m.kind === kind);
+    const earlier = invites.flatMap(i => [['Invitation', i.notifiedAt], ['Order', i.orderSentAt]].filter(([kind, at]) => at && !has(i, kind)).map(([kind, at]) => ({ _id: `${i._id}-${kind}`, earlier: true, inviteid: String(i._id), channel: 'Email', kind, to: i.email, name: i.name, course: i.course, coursecode: i.coursecode, subject: '', status: 'Sent', createdAt: at })));
+    res.json({ messages: [...messages, ...earlier].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) });
+  }));
+  router.get('/:page/message/:id', handle(async (req, res) => {
+    only(req, ...inviting);
+    const message = await Message.findOne({ _id: req.params.id, colid: req.actor.colid, ...inviteKind(req) }).lean();
+    if (!message) throw R.fail('Message not found', 404);
+    res.json({ message });
+  }));
   router.get('/:page/approvals', handle(async (req, res) => {
     only(req, 'approve-examiner');
-    const colid = req.actor.colid, invites = await Invite.find({ colid, status: { $ne: 'Draft' } }).sort({ updatedAt: -1 }).limit(2000).lean();
+    const colid = req.actor.colid, invites = await Invite.find({ colid, status: { $nin: ['Draft', 'Cancelled'] } }).sort({ updatedAt: -1 }).limit(2000).lean();
     const exams = new Map((await Exam.find({ colid, _id: { $in: [...new Set(invites.map(i => i.examid))] } }).lean()).map(e => [String(e._id), { ...e, examcode: examCode(e) }]));
     res.json({ invites: invites.map(i => { const e = exams.get(i.examid); return { ...i, examname: e?.examname || 'Deleted exam', examcode: e?.examcode || '', academicyear: e?.academicyear || '', programcode: e?.programcode || '', semester: e?.semester || '' }; }) });
   }));
@@ -116,16 +224,16 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     if (!invite) throw R.fail('This invite is no longer waiting for approval. Reload the page.', 409);
     let emailed = false, emailError = '';
     if (approve && invite.notify) {
-      // A failed email never undoes the approval; it is shown and can be sent again from Invite practical examiner.
-      try { const e = await Exam.findOne({ _id: invite.examid, colid }).lean(); await sendMail(invite, { ...e, examcode: examCode(e || {}) }); emailed = true; } catch (err) { emailError = err.message; }
+      // A failed email never undoes the approval; it is shown and can be sent again from the invite page.
+      try { const e = await Exam.findOne({ _id: invite.examid, colid }).lean(); await sendMail(invite, { ...e, examcode: examCode(e || {}) }, who(req.actor)); emailed = true; } catch (err) { emailError = err.message; }
       await Invite.updateOne({ _id: invite._id, colid }, { $set: emailed ? { notifiedAt: new Date(), notifyError: '' } : { notifyError: emailError } });
     }
     res.json({ status: invite.status, emailed, emailError });
   }));
   router.post('/:page/exam/:examid/invites/:id/notify', handle(async (req, res) => {
-    only(req, 'invite-examiner');
+    only(req, ...inviting);
     const exam = await examOf(req), invite = await inviteById(req, req.params.id, { examid: String(exam._id), status: 'Approved' });
-    await sendMail(invite, exam);
+    await sendMail(invite, exam, who(req.actor));
     await Invite.updateOne({ _id: invite._id, colid: req.actor.colid }, { $set: { notifiedAt: new Date(), notifyError: '' } });
     res.json({ ok: true, to: invite.email });
   }));
@@ -187,7 +295,7 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     for (const invite of invites) {
       const mine = files.filter(f => R.same(f.coursecode, invite.coursecode)), stored = await File.find({ colid: req.actor.colid, _id: { $in: mine.map(f => f.fileid) } }).lean();
       try {
-        await sendMail(invite, exam, { dates: datesOf(courses.find(c => R.same(c.coursecode, invite.coursecode))), files: mine.map(f => `${f.kind === 'syllabus' ? 'Syllabus' : 'Paper format'} (${f.name})`).join(', '), attachments: stored.map(f => ({ filename: f.name, content: Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data.buffer || f.data), contentType: f.mime })) });
+        await sendMail(invite, exam, who(req.actor), { dates: datesOf(courses.find(c => R.same(c.coursecode, invite.coursecode))), files: mine.map(f => `${f.kind === 'syllabus' ? 'Syllabus' : 'Paper format'} (${f.name})`).join(', '), attachments: stored.map(f => ({ filename: f.name, content: Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data.buffer || f.data), contentType: f.mime })) });
         await Invite.updateOne({ _id: invite._id, colid: req.actor.colid }, { $set: { orderSentAt: new Date() } }); sent++;
       } catch (err) { if (err.status === 409) throw err; errors.push(err.message); }
     }
@@ -268,9 +376,13 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     const students = (await approvedOf(req, exam)).filter(r => takes(r, course.coursecode)).sort(bySeat), ready = students.filter(r => r.seatno), key = { ...scope(req, exam), coursecode: course.coursecode, type };
     const have = await Barcode.find(key).lean(), done = new Set(have.map(b => b.studentid)), missing = ready.filter(r => !done.has(r.studentid));
     if (missing.length) {
-      let codes = C.newCodes(missing.length, new Set());
-      const taken = new Set((await Barcode.find({ colid: req.actor.colid, code: { $in: codes } }).select('code').lean()).map(b => b.code));
-      if (taken.size) codes = [...codes.filter(c => !taken.has(c)), ...C.newCodes(taken.size, new Set([...taken, ...codes]))];
+      const codes = [], seen = new Set();
+      for (let turn = 0; codes.length < missing.length && turn < 25; turn++) {
+        const tried = C.newCodes(missing.length - codes.length, seen); tried.forEach(x => seen.add(x));
+        const taken = new Set((await Barcode.find({ colid: req.actor.colid, code: { $in: tried } }).select('code').lean()).map(b => b.code));
+        codes.push(...tried.filter(x => !taken.has(x)));
+      }
+      if (codes.length < missing.length) throw R.fail('New barcode numbers could not be created. Please try again.', 409);
       const rows = missing.map((r, i) => ({ ...key, studentid: r.studentid, code: codes[i], createdBy: who(req.actor) }));
       await Barcode.insertMany(rows); have.push(...rows);
     }

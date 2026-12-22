@@ -1,4 +1,8 @@
 const AdmissionFormField = require('./../Models/admissionformfield');
+const { birthDateProblem } = require('../utils/admissionMinimumAge');
+const addressBlock = require('../utils/admissionAddressBlock');
+const AdmissionFormDocument = require('../Models/admissionformdocument');
+const documentRules = require('../utils/admissionDocuments');
 const AdmissionApplication = require('./../Models/admissionapplicationdynamic');
 const AdmissionDynamicForm = require('./../Models/admissiondynamicform');
 const EmailConfiguration = require('./../Models/emailconfigurationds');
@@ -441,6 +445,8 @@ exports.createField = async (req, res) => {
       return res.status(400).json({ msg: 'Field label is required' });
     }
 
+    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid: cleanFormId(req.body.formid) }, req.body.type)) return res.status(400).json({ msg: 'Address block 2 is already on this form' });
+
     const data = await AdmissionFormField.create({
       colid: Number(req.body.colid),
       formid: cleanFormId(req.body.formid),
@@ -486,6 +492,7 @@ exports.bulkCreateFields = async (req, res) => {
       }
 
       try {
+        if (await addressBlock.blockTaken(AdmissionFormField, { colid, formid }, item.type || item.Type, { fieldname: { $ne: fieldname } })) throw new Error('Address block 2 is already on this form');
         await AdmissionFormField.findOneAndUpdate(
           { colid, formid, fieldname },
           {
@@ -521,6 +528,7 @@ exports.updateField = async (req, res) => {
     const formFilter = formid === 'default'
       ? { $or: [{ formid }, { formid: { $exists: false } }] }
       : { formid };
+    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid }, req.body.type, { _id: { $ne: req.body.id } })) return res.status(400).json({ msg: 'Address block 2 is already on this form' });
     const data = await AdmissionFormField.findOneAndUpdate(
       { _id: req.body.id, colid: Number(req.body.colid), ...formFilter },
       {
@@ -605,6 +613,7 @@ const applicationPayload = (body) => {
   country_form: body.country_form,
   state_form: body.state_form,
   district_form: body.district_form,
+  ...addressBlock.addressFields(body),
   result_status_12th: twelveEducation.resultStatus,
   board_12th: twelveEducation.institution,
   marks_type_12th: twelveEducation.marksType,
@@ -665,7 +674,7 @@ exports.uploadApplicationDocument = async (req, res) => {
     const documenttype = String(req.body.documenttype || '').trim();
     if (!colid) return res.status(400).json({ msg: 'College id is required' });
     if (!documenttype) return res.status(400).json({ msg: 'Document type is required' });
-    if (/^photo$/i.test(documenttype)) {
+    if (documentRules.PHOTO.test(documenttype)) {
       const extension = path.extname(req.file.originalname || '').toLowerCase();
       const allowedMime = ['image/jpeg', 'image/jpg', 'image/png'].includes(req.file.mimetype);
       const allowedExtension = ['.jpg', '.jpeg', '.png'].includes(extension);
@@ -673,6 +682,10 @@ exports.uploadApplicationDocument = async (req, res) => {
         return res.status(400).json({ msg: 'Photo must be a JPG, JPEG, or PNG file' });
       }
     }
+
+    const formid = cleanFormId(req.body.formid);
+    const fileProblem = req.body.smartform && await documentRules.uploadProblem(AdmissionFormDocument, { colid, formid, documenttype }, req.file);
+    if (fileProblem) return res.status(400).json({ msg: fileProblem });
 
     const config = await Awsconfig.findOne({
       colid,
@@ -684,7 +697,6 @@ exports.uploadApplicationDocument = async (req, res) => {
       return res.status(400).json({ msg: 'Default AWS configuration is missing or incomplete' });
     }
 
-    const formid = cleanFormId(req.body.formid);
     const cleanName = path.basename(req.file.originalname).replace(/[^\w.\-() ]/g, '_');
     const cleanType = cleanFieldName(documenttype) || 'document';
     const key = `${colid}/admission-applications/${formid}/${cleanType}/${Date.now()}-${cleanName}`;
@@ -818,6 +830,7 @@ ${JSON.stringify({
   country: payload.country_form,
   state: payload.state_form,
   district: payload.district_form,
+  permanentaddressandcorrespondenceaddress: addressBlock.addressFields(payload),
   ews: payload.ews,
   ph: payload.ph,
   minority: payload.minority,
@@ -872,6 +885,21 @@ ${JSON.stringify({
   }
 };
 
+// One email or mobile can be used in only one public application of an institution. The reply names the repeated
+// field so the form can mark it. Mobiles are compared by their last 10 digits, so +91 or spaces make no difference.
+const duplicateReply = fields => {
+  const what = fields.map(f => (f === 'email' ? 'email' : 'mobile number')).join(' and ');
+  return { code: 'DUPLICATE_APPLICANT', fields, msg: `This ${what || 'email or mobile number'} is already used in another application. Log in to continue that application, or enter a different ${what || 'email or mobile number'}.` };
+};
+const duplicateFields = async (payload, id) => {
+  const digits = String(payload.phone || '').replace(/\D/g, '').slice(-10);
+  const phone = digits.length === 10 ? { $regex: `${digits.split('').join('\\D*')}\\D*$` } : payload.phone;
+  const taken = extra => AdmissionApplication.exists({ colid: payload.colid, ...extra, ...(id ? { _id: { $ne: id } } : {}) });
+  const [email, mobile] = await Promise.all([taken({ email: payload.email }), taken({ phone })]);
+  return [email && 'email', mobile && 'phone'].filter(Boolean);
+};
+const duplicateKeyFields = err => ['email', 'phone'].filter(f => err.keyPattern?.[f]);
+
 exports.createApplication = async (req, res) => {
   try {
     const payload = applicationPayload(req.body);
@@ -883,13 +911,9 @@ exports.createApplication = async (req, res) => {
       return res.status(400).json({ msg: 'Email and phone are required' });
     }
 
-    const duplicate = await AdmissionApplication.findOne({
-      colid: payload.colid,
-      $or: [{ email: payload.email }, { phone: payload.phone }]
-    });
-
-    if (duplicate) {
-      return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    const duplicates = await duplicateFields(payload);
+    if (duplicates.length) {
+      return res.status(400).json(duplicateReply(duplicates));
     }
 
     const data = await AdmissionApplication.create(payload);
@@ -903,7 +927,7 @@ exports.createApplication = async (req, res) => {
     response.mailStatus = mailStatus;
     res.json(response);
   } catch (err) {
-    if (err.code === 11000) return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
     res.status(500).json({ msg: err.message });
   }
 };
@@ -923,15 +947,9 @@ exports.saveDraftApplication = async (req, res) => {
       payload.applicationid = payload.applicationid || id;
       payload.applicationnumber = payload.applicationnumber || id;
     }
-    const duplicateFilter = {
-      colid: payload.colid,
-      $or: [{ email: payload.email }, { phone: payload.phone }]
-    };
-    if (id) duplicateFilter._id = { $ne: id };
-
-    const duplicate = await AdmissionApplication.findOne(duplicateFilter);
-    if (duplicate) {
-      return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    const duplicates = await duplicateFields(payload, id);
+    if (duplicates.length) {
+      return res.status(400).json(duplicateReply(duplicates));
     }
 
     if (id) {
@@ -956,7 +974,7 @@ exports.saveDraftApplication = async (req, res) => {
     const data = await AdmissionApplication.create(payload);
     res.json(normalizeApplicationResponse(data));
   } catch (err) {
-    if (err.code === 11000) return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
     res.status(500).json({ msg: err.message });
   }
 };
@@ -974,13 +992,16 @@ exports.submitDraftApplication = async (req, res) => {
       return res.status(400).json({ msg: 'Email and phone are required' });
     }
 
-    const duplicate = await AdmissionApplication.findOne({
-      _id: { $ne: req.body.id },
-      colid: payload.colid,
-      $or: [{ email: payload.email }, { phone: payload.phone }]
-    });
-    if (duplicate) {
-      return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    const birthProblem = birthDateProblem(req.body, payload.dateofbirth);
+    if (birthProblem) return res.status(400).json({ msg: birthProblem });
+    const addressProblem = req.body.smartform && await addressBlock.submittedAddressProblem(AdmissionFormField, payload, payload);
+    if (addressProblem) return res.status(400).json({ msg: addressProblem });
+    const documentProblem = req.body.smartform && await documentRules.missingDocuments(AdmissionFormDocument, payload, payload.documents);
+    if (documentProblem) return res.status(400).json({ msg: documentProblem });
+
+    const duplicates = await duplicateFields(payload, String(req.body.id));
+    if (duplicates.length) {
+      return res.status(400).json(duplicateReply(duplicates));
     }
 
     const current = await AdmissionApplication.findOne({ _id: req.body.id, colid: payload.colid });
@@ -994,6 +1015,7 @@ exports.submitDraftApplication = async (req, res) => {
       payload,
       { new: true }
     );
+    await require('../utils/admissionPhoto').linkPhoto(data);
     const mailStatus = await sendAdmissionConfirmationMail(data);
     const repaired = await ensureApplicationIdentifiers(data);
     emitAdmissionApplicationSubmitted({
@@ -1005,7 +1027,7 @@ exports.submitDraftApplication = async (req, res) => {
     response.mailStatus = mailStatus;
     res.json(response);
   } catch (err) {
-    if (err.code === 11000) return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
+    if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
     res.status(500).json({ msg: err.message });
   }
 };

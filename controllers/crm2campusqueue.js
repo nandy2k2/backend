@@ -23,12 +23,50 @@ const wrap = (handler, path = '/crm2-campus-queue-management') => async (req, re
     const actor = await User.findOne({ colid, email: new RegExp(`^${escape(email)}$`, 'i') }).select('role').lean();
     const role = text(actor?.role);
     if (!role || /^(Student|Agent|Publisher)$/i.test(role) || path && !/^(All|crmadmin)$/i.test(role) && !(await Menu.exists({ colid, role: actor.role, path, access: 'Allow' })||await require('../services/additionalAccess').hasPage({...actor,colid},path))) return res.status(403).json({ message: 'Campus queue access is not available for this role' });
-    await handler(req, res, { colid, email, userid: actor._id });
+    await handler(req, res, { colid, email, userid: actor._id, role, menurole: actor.role });
   } catch (err) {
     res.status(err.code === 11000 ? 409 : 400).json({ message: err.code === 11000 ? (req.path === '/levels' ? 'This level already exists for the selected program' : 'This counter, booking, or token already exists for the selection') : err.message });
   }
 };
 
+// Campus visit dashboard (CRM 2 Admin Dashboard 2 > Form setup > Campus visit form). Each card's figures are returned
+// only when the user may open that page.
+const DASHBOARD_PAGES = { forms: '/crm2-campus-visit-form', levels: '/crm2-campus-queue-management', counters: '/crm2-queue-counter-master', bookings: '/crm2-queue-counter-admin', tokens: '/crm2-campus-queue', display: '/crm2-campus-queue-display' };
+router.get('/dashboard', wrap(async (req, res, { colid, userid, role, menurole }) => {
+  const day = queueDay(req.query.day), keys = Object.keys(DASHBOARD_PAGES), access = {};
+  if (/^(All|crmadmin)$/i.test(role)) for (const key of keys) access[key] = true;
+  else {
+    const allowed = new Set((await Menu.find({ colid, role: menurole, path: { $in: Object.values(DASHBOARD_PAGES) }, access: 'Allow' }).select('path').lean()).map(row => row.path));
+    const { hasPage } = require('../services/additionalAccess');
+    await Promise.all(keys.map(async key => { access[key] = allowed.has(DASHBOARD_PAGES[key]) || !!await hasPage({ _id: userid, role: menurole, colid }, DASHBOARD_PAGES[key]); }));
+  }
+  const when = (ok, query) => (ok ? query() : null);
+  const [levels, counters, bookings, counts, tokens, forms] = await Promise.all([
+    Level.find({ colid }).select('programcode active campuscounselorid').lean(),
+    when(access.counters || access.levels, () => Counter.find({ colid }).select('levelid active').lean()),
+    when(access.bookings, () => Booking.find({ colid, day }).select('levelid').lean()),
+    Token.aggregate([{ $match: { colid, day } }, { $group: { _id: { programcode: '$programcode', levelid: '$levelid', status: '$status' }, program: { $first: '$program' }, n: { $sum: 1 } } }]),
+    when(access.tokens, () => Token.find({ colid, day }).select('number lead program programcode level title counter status createdAt').sort({ program: 1, number: 1 }).limit(2000).lean()),
+    when(access.forms, () => { require('./crm2PublicLeadForms'); return require('mongoose').model('crm2publicleadform').find({ colid, campus: true }).select('active').lean(); })
+  ]);
+  const active = levels.filter(row => row.active === 'Yes');
+  const total = { Waiting: 0, Serving: 0, Completed: 0 }, programs = new Map();
+  for (const { _id, program, n } of counts) {
+    const row = programs.get(_id.programcode) || { programcode: _id.programcode, program, Waiting: 0, Serving: 0, Completed: 0 };
+    row[_id.status] += n; total[_id.status] += n; programs.set(_id.programcode, row);
+  }
+  const live = new Set((counters || []).filter(row => row.active === 'Yes').map(row => String(row.levelid))), booked = new Set((bookings || []).map(row => String(row.levelid)));
+  const queue = access.tokens || access.levels || access.display;
+  res.set('Cache-Control', 'no-store').json({
+    day, today: today(), access,
+    queue: queue ? { ...total, issued: total.Waiting + total.Serving + total.Completed, programs: [...programs.values()].sort((a, b) => a.program.localeCompare(b.program)) } : null,
+    levels: access.levels ? { active: active.length, inactive: levels.length - active.length, programs: new Set(active.map(row => row.programcode)).size, unassigned: active.filter(row => !row.campuscounselorid).length } : null,
+    counters: access.counters ? { active: counters.filter(row => row.active === 'Yes').length, inactive: counters.filter(row => row.active !== 'Yes').length, levelsWithout: active.filter(row => !live.has(String(row._id))).length } : null,
+    bookings: bookings ? { booked: booked.size, notBooked: active.filter(row => !booked.has(String(row._id))).length } : null,
+    forms: forms ? { active: forms.filter(row => row.active).length, inactive: forms.filter(row => !row.active).length } : null,
+    tokens
+  });
+}, null));
 router.get('/programs', wrap(async (req, res, { colid }) => {
   const search = new RegExp(escape(text(req.query.search).slice(0, 100)), 'i');
   const data = await Program.aggregate([
@@ -119,13 +157,31 @@ router.get('/counter-options', wrap(async (req, res, { colid, userid }) => {
   const savedCounter = booking && await Counter.findOne({ colid, levelid: level._id, _id: booking.counterid }).select('number active building floor').lean();
   res.json({ data, current: booking?.counterid || null, savedCounter: savedCounter || null });
 }, null));
+// Select queue counter card on CRM 2 Counselor Dashboard 2: the signed-in user's own active levels for a day, each with its
+// active counters, the booked counter and its tokens.
+router.get('/my-counters', wrap(async (req, res, { colid, userid }) => {
+  const day = queueDay(req.query.day), levels = await Level.find({ colid, campuscounselorid: userid, active: 'Yes' }).select('program programcode level title description').sort({ program: 1, level: 1 }).lean();
+  const levelid = { $in: levels.map(row => row._id) };
+  const [counters, bookings, tokens] = levels.length ? await Promise.all([
+    Counter.find({ colid, levelid }).select('levelid number building floor active').sort({ number: 1 }).lean(),
+    Booking.find({ colid, levelid, day, userid }).select('levelid counterid').lean(),
+    Token.find({ colid, levelid, day, status: { $in: ['Waiting', 'Serving'] } }).select('levelid status claimedby').lean()
+  ]) : [[], [], []];
+  const same = (a, b) => String(a) === String(b);
+  const data = levels.map(level => {
+    const booking = bookings.find(row => same(row.levelid, level._id)), own = tokens.filter(row => same(row.levelid, level._id));
+    return { ...level, counters: counters.filter(row => row.active === 'Yes' && same(row.levelid, level._id)), booked: booking && counters.find(row => same(row._id, booking.counterid)) || null, waiting: own.filter(row => row.status === 'Waiting').length, serving: own.filter(row => row.status === 'Serving' && same(row.claimedby, userid)).length };
+  });
+  res.set('Cache-Control', 'no-store').json({ day, today: today(), data });
+}, null));
 router.get('/counter-admin', wrap(async (req, res, { colid }) => {
   const day = queueDay(req.query.day);
   const bookings = await Booking.find({ colid, day }).lean();
-  const [levels, counters, users] = await Promise.all([
+  const [levels, counters, users, active] = await Promise.all([
     Level.find({ colid, _id: { $in: bookings.map(row => row.levelid) } }).select('program programcode level title').lean(),
     Counter.find({ colid, _id: { $in: bookings.map(row => row.counterid) } }).select('number building floor').lean(),
-    User.find({ colid, _id: { $in: bookings.map(row => row.userid) } }).select('name email').lean()
+    User.find({ colid, _id: { $in: bookings.map(row => row.userid) } }).select('name email').lean(),
+    Level.find({ colid, active: 'Yes' }).select('program programcode level title campuscounselor campuscounseloremail').lean()
   ]);
   const index = rows => new Map(rows.map(row => [String(row._id), row]));
   const byLevel = index(levels), byCounter = index(counters), byUser = index(users);
@@ -133,7 +189,10 @@ router.get('/counter-admin', wrap(async (req, res, { colid }) => {
     const level = byLevel.get(String(row.levelid)), user = byUser.get(String(row.userid));
     return { _id: row._id, day, program: level?.program, programcode: level?.programcode, level: level?.level, title: level?.title, building:byCounter.get(String(row.counterid))?.building,floor:byCounter.get(String(row.counterid))?.floor,counter: byCounter.get(String(row.counterid))?.number, user: user?.name, email: user?.email };
   }).sort((a, b) => (a.program || '').localeCompare(b.program || '') || (a.level || 0) - (b.level || 0) || (a.counter || '').localeCompare(b.counter || '', undefined, { numeric: true }));
-  res.json({ day, data });
+  // Active levels nobody has booked a counter for on this day.
+  const done = new Set(bookings.map(row => String(row.levelid)));
+  const missing = active.filter(row => !done.has(String(row._id))).map(({ campuscounselor, campuscounseloremail, ...row }) => ({ ...row, user: campuscounselor, email: campuscounseloremail }));
+  res.json({ day, data, missing });
 }, '/crm2-queue-counter-admin'));
 router.post('/book-counter', wrap(async (req, res, { colid, userid }) => {
   const level = await ownLevel(colid, userid, req.body.levelid), day = queueDay(req.body.day);

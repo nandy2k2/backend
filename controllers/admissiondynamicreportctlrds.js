@@ -1,3 +1,4 @@
+const addressBlock = require("../utils/admissionAddressBlock");
 const AdmissionApplication = require("../Models/admissionapplicationdynamic");
 const AdmissionFormField = require("../Models/admissionformfield");
 const Institution = require("../Models/insdetails");
@@ -16,6 +17,8 @@ const baseFields = [
   "country_form",
   "state_form",
   "district_form",
+  ...addressBlock.COLUMNS,
+  addressBlock.SAME,
   "result_status_12th",
   "board_12th",
   "marks_type_12th",
@@ -73,6 +76,7 @@ const labels = {
   country_form: "Country",
   state_form: "State",
   district_form: "District",
+  ...addressBlock.LABELS,
   programtype: "Program Type",
   programapplied: "Program",
   programcode: "Program Code",

@@ -10,7 +10,7 @@ async function coursesOf(colid, exam) {
   if (!mapped.length) mapped = await Map_.find(base).select(fields).limit(2000).lean();
   const sched = await Sched.find({ colid, examid: String(exam._id) }).sort({ examdate: 1, examtime: 1 }).lean(), out = new Map();
   mapped.forEach(c => { const code = R.text(c.coursecode, 40), k = code.toLowerCase(); if (code && !out.has(k)) out.set(k, { course: R.text(c.course), coursecode: code, coursetype: c.coursetype || 'Theory', deliverytype: c.deliverytype || 'Compulsory', mapped: true, papers: [] }); });
-  sched.forEach(s => { const k = s.coursecode.toLowerCase(); if (!out.has(k)) out.set(k, { course: s.course, coursecode: s.coursecode, coursetype: sched.filter(x => R.same(x.coursecode, s.coursecode)).every(x => x.type === 'Practical') ? 'Practical' : 'Theory', deliverytype: 'Compulsory', mapped: false, papers: [] }); out.get(k).papers.push({ type: s.type, examdate: s.examdate, examtime: s.examtime }); });
+  sched.forEach(s => { const k = s.coursecode.toLowerCase(); if (!out.has(k)) out.set(k, { course: s.course, coursecode: s.coursecode, coursetype: sched.filter(x => R.same(x.coursecode, s.coursecode)).every(x => x.type === 'Practical') ? 'Practical' : 'Theory', deliverytype: 'Compulsory', mapped: false, papers: [] }); out.get(k).papers.push({ type: s.type, examdate: s.examdate, examtime: s.examtime, examendtime: s.examendtime || '' }); });
   return [...out.values()].sort((a, b) => a.coursecode.localeCompare(b.coursecode));
 }
 async function rollWithPhotos(colid, exam) {
