@@ -38,7 +38,7 @@ router.get('/program',wrap(async(req,res)=>{const a=await assignment(req),source
 router.get('/details',wrap(async(req,res)=>{
   const {a,exam,filter}=await examScope(req),kind=req.query.kind;if(!['roll','forms','courses','timetable','fees','fines','components','barcode','students'].includes(kind))throw Error('Invalid report category');
   const Model=kind==='timetable'?models.courses:['barcode','students'].includes(kind)?models.roll:models[kind],q=kind==='fines'?{colid:filter.colid,academicyear:filter.academicyear,programcode:filter.programcode,examcode:filter.examcode}:filter;
-  let rows=await Model.find(q).select(kind==='forms'?'-data -documents':kind==='components'?'-approvalhistory':undefined).lean();if(kind==='students')rows=logic.students(rows);res.json({assignment:a,exam,rows,definitions:kind==='forms'?await require('../Models/conductexamformds').find({colid:filter.colid,academicyear:filter.academicyear,programcode:filter.programcode,examtype:exam.type}).lean():[],payments:kind==='fees'?await models.roll.find(filter).lean():[]});
+  let rows=await Model.find(q).select(kind==='forms'?'-data -documents':kind==='components'?'-approvalhistory':undefined).lean();if(kind==='students')rows=logic.students(rows);res.json({assignment:a,exam,rows,definitions:kind==='forms'?await require('../Models/conductexamformds').find({colid:filter.colid,academicyear:filter.academicyear,programcode:filter.programcode,examcode:filter.examcode}).lean():[],payments:kind==='fees'?await models.roll.find(filter).lean():[]});
 }));
 router.get('/marks',wrap(async(req,res)=>{const {a,exam,filter}=await examScope(req);res.json({assignment:a,exam,rows:await Marks.find(filter).sort({semester:1,coursecode:1,regno:1,attempt:1}).lean(),templates:await Template.find({colid:filter.colid,academicyear:filter.academicyear,status:/^Active$/i}).select('academicyear templatedescription').lean()});}));
 const entry=require('../services/examCoordinatorEntry'),CourseMap=require('../Models/regulationcoursemapds'),User=require('../Models/user');
@@ -73,6 +73,7 @@ router.post('/entry',wrap(async(req,res)=>{
   const safe=kind==='marks'?legacy.coordinatorMath.payloadFrom({...payload,type:exam.type==='Supplementary'?'Supplementary':'Regular',attempt:payload.attempt||1,overalltotalmarks:(payload.theorymarks||0)+(payload.practicaltotal||0),overallobtained:(payload.theoryobtained||0)+(payload.practicalmarks||0)}):payload;
   try{const row=await models[kind].create(safe);res.json({message:'Entry saved',id:row._id});}catch(e){if(e.code===11000)throw Error('This entry already exists. No existing record was changed.');throw e;}
 }));
+require('./examFormDesign')(router,{examScope,oid});
 async function interimPreview(filter,body={}){
   let scopedFilter=filter;
   if(body.groups){

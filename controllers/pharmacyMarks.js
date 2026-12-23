@@ -113,6 +113,13 @@ route('get', '/options/users', ASSIGN_PAGES, async (req, res, a) => {
   res.json(await User.find({ colid: a.colid, role: { $not: /^Student$/i }, $or: [{ name: match }, { email: match }, { department: match }] }).select('name email department role').sort({ name: 1 }).limit(25).lean());
 });
 
+// Structures this user may give to a course that has none yet: those whose structures page they can open.
+route('get', '/options/structures', ASSIGN_PAGES, async (req, res, a) => {
+  const kinds = [];
+  for (const kind of ['pharmacy', 'general']) if (await canOpen(a, [kind === 'general' ? PAGES.generalStructures : PAGES.structures])) kinds.push(kind);
+  const rows = kinds.length ? await Structure.find({ colid: a.colid, ...(kinds.length === 2 ? {} : kindFilter(kinds[0])) }).select('name kind fullmarks').sort({ name: 1 }).limit(1000).lean() : [];
+  res.json(rows.map(s => ({ _id: String(s._id), name: s.name, kind: pm.kindOf(s.kind), fullmarks: s.fullmarks })));
+});
 // Components and sub-components of one structure, for the entry-assignment screen.
 route('get', '/options/structure/:id', [...ASSIGN_PAGES, ...STRUCTURE_PAGES], async (req, res, a) => {
   const s = await structureFor(a.colid, req.params.id);
@@ -212,11 +219,22 @@ route('post', '/assignments', ASSIGN_PAGES, async (req, res, a) => {
   if (startdate > enddate) fail('The end date must be on or after the start date');
   const maps = await CourseMap.find({ colid: a.colid, academicyear, regulation, programcode, semester, coursecode: { $in: coursecodes } }).lean();
   const missing = coursecodes.filter(c => !maps.some(m => m.coursecode === c));
-  if (missing.length) fail(`No marks structure is assigned to ${missing.join(', ')}`);
+  if (missing.length && !text(b.structureid)) fail(`Choose a marks structure for ${missing.join(', ')}`);
   const structureIds = new Set(maps.map(m => String(m.structureid)));
+  if (missing.length) structureIds.add(oid(b.structureid));
   if (structureIds.size > 1) fail('The selected courses use different structures; assign them separately');
   const s = await structureFor(a.colid, [...structureIds][0]), comp = s.components.find(c => c.code === componentcode);
-  if (pm.kindOf(s.kind) !== kind) fail(kind === 'general' ? `${s.name} is a pharmacy structure; use Marks entry assignment` : `${s.name} is a general structure; use General marks entry assignment`);
+  // Courses without a structure get the chosen one together with the assignment, once everything else is valid.
+  const fresh = [];
+  if (missing.length) {
+    if (!await canOpen(a, [pm.kindOf(s.kind) === 'general' ? PAGES.generalStructures : PAGES.structures])) fail(`You cannot give a marks structure to ${missing.join(', ')}. Ask for access to ${pm.kindOf(s.kind) === 'general' ? 'General marks structures' : 'Marks structures'}`, 403);
+    const masters = await Courses.find({ colid: a.colid, academicyear, regulation, programcode, semester, coursecode: { $in: missing } }).select('program course coursecode').lean();
+    for (const code of missing) {
+      const m = masters.find(x => x.coursecode === code);
+      if (!m) fail(`${code} is not in the course list for this year and regulation`);
+      fresh.push({ colid: a.colid, structureid: s._id, academicyear, regulation, program: m.program, programcode, semester, course: m.course, coursecode: code, user: a.email });
+    }
+  }
   if (!comp) fail('Select a component');
   const set = mode === 'Remedial' ? comp.remedial?.subcomponents || [] : comp.subcomponents || [];
   if (!set.length) fail(`${pm.compLabel(comp)} has no ${mode.toLowerCase()} sub-components in ${s.name}`);
@@ -227,7 +245,8 @@ route('post', '/assignments', ASSIGN_PAGES, async (req, res, a) => {
   if (!exam) fail('Select an exam for this academic year');
   const clash = await Assign.findOne({ colid: a.colid, academicyear, examcode: exam.examcode, programcode, coursecode: { $in: coursecodes }, subcomponentids: { $in: subids }, status: 'Active' }).lean();
   if (clash) fail(`${clash.course || clash.coursecode} already has one of these sub-components assigned to ${clash.username || clash.useremail}`);
-  const rows = maps.map(m => ({
+  if (fresh.length) await CourseMap.insertMany(fresh);
+  const rows = [...maps, ...fresh].map(m => ({
     colid: a.colid, academicyear, regulation, program: m.program, programcode, semester, course: m.course, coursecode: m.coursecode, structureid: s._id,
     componentcode, mode, kind, subcomponentids: subids, useremail: user.email.toLowerCase(), username: user.name, startdate, enddate, exam: exam.examname, examcode: exam.examcode, status: 'Active', user: a.email
   }));

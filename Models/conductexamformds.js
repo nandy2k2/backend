@@ -38,6 +38,8 @@ const conductExamFormSchema = new mongoose.Schema(
     academicyear: { type: String, required: true, trim: true },
     program: { type: String, required: true, trim: true },
     programcode: { type: String, required: true, trim: true },
+    exam: { type: String, trim: true, default: "" },
+    examcode: { type: String, trim: true, default: "" },
     examtype: { type: String, enum: ["Regular", "Supplementary", "ATKT"], required: true },
     status: { type: String, trim: true, default: "Active" },
     instructions: { type: String, trim: true, default: "" },
@@ -51,5 +53,6 @@ const conductExamFormSchema = new mongoose.Schema(
 );
 
 conductExamFormSchema.index({ colid: 1, formid: 1 }, { unique: true });
+conductExamFormSchema.index({ colid: 1, academicyear: 1, programcode: 1, examcode: 1 });
 
 module.exports = mongoose.model("conductexamformds", conductExamFormSchema);

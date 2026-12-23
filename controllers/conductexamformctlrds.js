@@ -22,6 +22,7 @@ const FormFillupDates = require("../Models/conductexamformfillupdatesds");
 const { examFormDeadline } = require('../utils/examFormDeadline');
 const ExamFine = require('../Models/conductexamfineds');
 const { calculateExamFine, fineToday } = require('../utils/conductExamFine');
+const { matchExam } = require('../services/examFormDesign');
 const { examFormPrintEligibility } = require('../utils/examFormPrintEligibility');
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -111,6 +112,7 @@ const formPayload = (body) => ({
   program: clean(body.program),
   programcode: clean(body.programcode),
   examtype: clean(body.examtype) || "Regular",
+  ...(body.examcode === undefined ? {} : { exam: clean(body.exam), examcode: clean(body.examcode) }),
   status: clean(body.status) || "Active",
   instructions: clean(body.instructions),
   mandatorycriteria: clean(body.mandatorycriteria),
@@ -289,7 +291,7 @@ exports.bulkFeeMax = async (req, res) => {
 
 exports.getForms = async (req, res) => {
   try {
-    const filter = { colid: num(req.query.colid), ...queryFrom(req.query, ["academicyear", "programcode", "examtype", "status", "formid"]) };
+    const filter = { colid: num(req.query.colid), ...queryFrom(req.query, ["academicyear", "programcode", "examtype", "examcode", "status", "formid"]) };
     const data = await ConductExamForm.find(filter).sort({ academicyear: 1, programcode: 1, examtype: 1, formname: 1 }).lean();
     res.json({ data });
   } catch (err) {
@@ -476,10 +478,9 @@ exports.studentContext = async (req, res) => {
     if (!student) return res.status(404).json({ message: "Student not found" });
     const exam = await ConductExam.findOne({ colid, academicyear, examcode }).lean();
     const forms = await ConductExamForm.find({
-      colid,
-      academicyear,
-      programcode: student.programcode,
-      examtype: atktMode ? { $in: ["ATKT", "Supplementary"] } : examtype,
+      ...(req.matchExamForm
+        ? matchExam({ colid, academicyear, programcode: student.programcode, exam: clean(exam?.examname) || examcode, examcode })
+        : { colid, academicyear, programcode: student.programcode, examtype: atktMode ? { $in: ["ATKT", "Supplementary"] } : examtype }),
       status: { $ne: "Inactive" }
     }).sort({ formname: 1 }).lean();
 
@@ -894,6 +895,14 @@ exports.submitStudentExamForm = async (req, res) => {
     if (!student) return res.status(404).json({ message: "Student not found" });
     const form = await ConductExamForm.findOne({ colid, formid }).lean();
     if (!form) return res.status(404).json({ message: "Exam form not found" });
+    if (req.matchExamForm) {
+      const scope = { colid, academicyear: clean(req.body.academicyear), examcode: clean(req.body.examcode) };
+      const master = await ConductExam.findOne(scope).lean();
+      if (!master || !/^yes$/i.test(clean(master.formactive))) return res.status(403).json({ message: "This exam is not open for form fill-up" });
+      const linked = await ConductExamForm.exists({ ...matchExam({ ...scope, programcode: student.programcode, exam: clean(master.examname) }), formid, status: { $ne: "Inactive" } });
+      if (!linked) return res.status(400).json({ message: "This form does not belong to the selected exam. Load the form again." });
+      if (clean(master.type) && clean(master.type) !== examtype) return res.status(400).json({ message: `This is a ${master.type} exam. Load the form again.` });
+    }
     if(req.singleSubmissionLock) {
       const submission=await ConductExamFormSubmission.findOne({colid,regno,academicyear:clean(req.body.academicyear)||form.academicyear,examcode:clean(req.body.examcode),status:{$ne:'Draft'}}).lean();
       if(submission) return res.status(409).json({message:'Exam form already submitted. Submit is disabled; pay only if fees remain unpaid.',singleSubmission:submission});

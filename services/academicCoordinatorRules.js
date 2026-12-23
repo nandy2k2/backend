@@ -137,9 +137,11 @@ const RULES = {
       for (const f of MEDIA[area]) { const v = text(q?.[f]); if (v && !isLink(v)) e[f] = 'Enter a full link that starts with http:// or https://'; if (v) out[f] = v; } for (const f of KEEP[area]) if (text(q?.[f])) out[f] = text(q[f]);
       if (Object.keys(e).length) bad[i] = e; return out;
     });
-    if (!questions.length) errors.questions = 'Add at least one question'; else if (Object.keys(bad).length) { errors.questions = `Check question ${Number(Object.keys(bad)[0]) + 1}`; ctx.questionerrors = bad; }
+    if (!questions.length) { if (value.status !== 'Inactive') errors.questions = 'Add at least one question'; } else if (Object.keys(bad).length) { errors.questions = `Check question ${Number(Object.keys(bad)[0]) + 1}`; ctx.questionerrors = bad; }
     // Questions stay in their sections, in the order the sections first appear.
     const parts = new Map(); questions.forEach((q, i) => { const name = text(list[i]?.section) || text(input.section) || 'Section A', k = key(name); if (name.length > 100) errors.questions = errors.questions || `The section name of question ${i + 1} is too long`; if (!parts.has(k)) parts.set(k, { title: name, questions: [] }); parts.get(k).questions.push(q); });
+    // Sections still waiting for questions are kept.
+    (ctx.old?.sections || []).forEach(s => { if (!(s.questions || []).length && !parts.has(key(s.title))) parts.set(key(s.title), { title: text(s.title), questions: [] }); });
     value.sections = parts.size ? [...parts.values()] : [{ title: 'Section A', questions: [] }];
     if (a && b && b > a) { const o = ctx.others.find(x => !/^inactive$/i.test(x.status || '') && sameGroup(x.coursegroup, value.coursegroup) && moment(x.startdatetime) < b && moment(x.enddatetime) > a); if (o) ctx.warning = `This time overlaps with ${o.title}.`; }
     return value;

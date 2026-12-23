@@ -40,6 +40,7 @@ status1: {
     }
 })
 //
+hrstructuresalschema.add({ paygroup: String, percent: Number });
 const hrstructuresal=mongoose.model('hrstructuresal',hrstructuresalschema);
 
 module.exports=hrstructuresal;

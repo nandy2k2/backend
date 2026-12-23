@@ -141,6 +141,7 @@ app.use('/api/v2/fee-configuration-new', require('./controllers/feeconfiguration
 app.use('/api/v2/fee-structure-dashboard', require('./controllers/feestructuredashctlrds'));
 app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
 app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
+app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBatchAssignment'));
 app.use('/api/v2/undertaking-1', require('./controllers/undertaking1ctlrds'));
 
 const admissionDynamicController = require('./controllers/admissiondynamiccontroller');
@@ -6294,6 +6295,7 @@ app.post('/api/v2/conductexam/student-programwise-exam-form-2a-submit', (req,res
   req.singleSubmissionLock=true;
   return conductexamformctlrds.submitStudentExamForm(req,res);
 });
+app.use('/api/v2/programwise-form-2b', require('./controllers/programwiseForm2b'));
 app.post('/api/v2/conductexam/examroll-payment-reconcile',require('./controllers/examRollPaymentReconcile').run);
 app.get("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.list);
 app.post("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.save);
@@ -7510,6 +7512,7 @@ app.use('/api/v2/crm2-form-setup', require('./controllers/crm2formsetupctlrds'))
 app.use('/api/v2/crm2-admission-office', require('./controllers/crm2admissionofficectlrds'));
 require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
+app.use('/api/v2/public/counter-fee-pay', require('./controllers/counterQrPayment').publicRouter);
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));
 app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds').staff);
 app.use('/api/v2/crm2-merge-wizard', require('./controllers/crm2mergewizard'));
@@ -7526,6 +7529,7 @@ app.use('/api/v2/practical-batch', require('./controllers/practicalBatch'));
 app.use('/api/v2/manage-all-users', require('./controllers/manageAllUsers'));
 app.use('/api/v2/onboarding', require('./controllers/onboarding'));
 app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordinator'));
+app.use('/api/v2/payroll-dashboard-2', require('./controllers/payrollDashboard2'));
 app.use('/api/v2/faculty-dashboard-3', require('./controllers/facultyDashboard'));
 app.use('/api/v2/exam-form-3', require('./controllers/examform3lifecycle'));
 app.use("/api/v2/crm2-programs", require("./controllers/crm2programctlrds"));

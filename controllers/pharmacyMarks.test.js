@@ -28,7 +28,7 @@ test('assignment requires mapped courses sharing one structure, a colid user and
   const body={academicyear:'2026-27',regulation:'R1',programcode:'BP',semester:'1',coursecodes:['C1','C2'],componentcode:'E',subcomponentids:[id(1)],useremail:'Teacher@Test',startdate:'2026-01-01',enddate:'2026-01-10',examcode:'EX1'};
   s.set(CourseMap,'find',f=>{assert.equal(f.colid,30);return q([{coursecode:'C1',structureid:id(9),course:'One'}]);});
   try{
-    let r=res();await handle('post','/assignments')({actor:admin,body},r);assert.equal(r.code,400);assert.match(r.data.message,/No marks structure is assigned to C2/);
+    let r=res();await handle('post','/assignments')({actor:admin,body},r);assert.equal(r.code,400);assert.match(r.data.message,/Choose a marks structure for C2/);
     s.set(CourseMap,'find',()=>q([{coursecode:'C1',structureid:id(9)},{coursecode:'C2',structureid:id(8)}]));
     r=res();await handle('post','/assignments')({actor:admin,body},r);assert.match(r.data.message,/different structures/);
     s.set(CourseMap,'find',()=>q([{coursecode:'C1',structureid:id(9),course:'One',program:'B Pharm'},{coursecode:'C2',structureid:id(9),course:'Two',program:'B Pharm'}]));
@@ -41,6 +41,21 @@ test('assignment requires mapped courses sharing one structure, a colid user and
     assert.deepEqual(inserted.map(x=>[x.colid,x.coursecode,x.useremail,x.exam,x.componentcode]),[[30,'C1','teacher@test','Final','E'],[30,'C2','teacher@test','Final','E']]);
     s.set(Exams,'findOne',f=>{assert.deepEqual(f,{colid:30,academicyear:'2026-27',examcode:'EX1'});return q({examname:'Common',examcode:'EX1',programcode:''});});
     r=res();await handle('post','/assignments')({actor:admin,body},r);assert.equal(r.code,200);assert.equal(inserted[0].exam,'Common');
+  }finally{s.restore();}
+});
+test('a course without a structure gets the chosen one, only when everything is valid and the structures page is allowed',async()=>{
+  const Courses=require('../Models/regulationcoursemapds'),s=stub([[CourseMap,'find'],[CourseMap,'insertMany'],[Courses,'find'],[Structure,'findOne'],[User,'findOne'],[Exams,'findOne'],[Assign,'findOne'],[Assign,'insertMany'],[Menu,'exists'],[extra,'hasPage']]);let maps=null,inserted=null,master=[{program:'B Pharm',course:'Two',coursecode:'C2'}];
+  const body={academicyear:'2026-27',regulation:'R1',programcode:'BP',semester:'1',coursecodes:['C1','C2'],structureid:id(9),componentcode:'E',subcomponentids:[id(1)],useremail:'t@test',startdate:'2026-01-01',enddate:'2026-01-10',examcode:'EX1'};
+  s.set(CourseMap,'find',()=>q([{coursecode:'C1',structureid:id(9),course:'One'}]));s.set(CourseMap,'insertMany',async x=>{maps=x;});s.set(Courses,'find',f=>{assert.equal(f.colid,30);return q(master);});s.set(Structure,'findOne',()=>q(structure));
+  s.set(User,'findOne',()=>q({name:'T',email:'t@test'}));s.set(Exams,'findOne',()=>q(null));s.set(Assign,'findOne',()=>q(null));s.set(Assign,'insertMany',async x=>{inserted=x;});s.set(extra,'hasPage',async()=>false);
+  const post=async(actor,b)=>{const r=res();await handle('post','/assignments')({actor,body:b},r);return r;};
+  try{
+    assert.match((await post(admin,body)).data.message,/Select an exam/);assert.equal(maps,null);
+    s.set(Exams,'findOne',()=>q({examname:'Final',examcode:'EX1'}));
+    assert.match((await post(admin,{...body,structureid:id(8)})).data.message,/different structures/);assert.equal(maps,null);
+    s.set(Menu,'exists',async f=>f.path==='/pharmacy-marks-entry-assignment');const no=await post(faculty,body);assert.equal(no.code,403);assert.match(no.data.message,/access to Marks structures/);assert.equal(maps,null);
+    assert.equal((await post(admin,body)).code,200);assert.deepEqual(maps.map(m=>[m.colid,m.coursecode,String(m.structureid),m.course]),[[30,'C2',id(9),'Two']]);assert.deepEqual(inserted.map(x=>x.coursecode),['C1','C2']);
+    master=[];assert.match((await post(admin,body)).data.message,/not in the course list/);
   }finally{s.restore();}
 });
 test('marks entry: only the assigned user, only inside the window, only roll students, question-wise and total saved',async()=>{
@@ -83,7 +98,7 @@ test('remedial and general assignments: right set, right page, right kind',async
   try{
     let r=res();await handle('post','/assignments')({actor:admin,body},r);assert.match(r.data.message,/Select remedial sub-components/);
     r=res();await handle('post','/assignments')({actor:admin,body:{...body,subcomponentids:[id(2)]}},r);assert.equal(r.code,200);assert.equal(inserted[0].mode,'Remedial');assert.equal(inserted[0].kind,'pharmacy');
-    r=res();await handle('post','/assignments')({actor:admin,body:{...body,subcomponentids:[id(2)],kind:'general'}},r);assert.match(r.data.message,/pharmacy structure; use Marks entry assignment/);
+    r=res();await handle('post','/assignments')({actor:admin,body:{...body,subcomponentids:[id(2)],kind:'general'}},r);assert.equal(r.code,200);assert.equal(inserted[0].kind,'general');
     s.set(Structure,'findOne',()=>q({...structure,components:structure.components.slice(1)}));
     r=res();await handle('post','/assignments')({actor:admin,body:{...body,mode:'Regular'}},r);assert.match(r.data.message,/Select a component/);
     // a role with only the pharmacy page cannot create a general assignment

@@ -45,6 +45,10 @@ router.use(run(async (req, res, next) => {
   next();
 }));
 router.use('/reports', require('./feesReports'));
+// QR payments at the counter, and any counter receipt with the institution's heading and note.
+const counterQr = require('./counterQrPayment');
+router.use('/qr', counterQr.staff);
+router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.
 router.get('/options', run(async (req, res) => {

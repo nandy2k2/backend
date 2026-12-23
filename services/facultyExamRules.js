@@ -4,6 +4,7 @@ const KINDS = ['MCQ', 'Descriptive'], STATUS = ['Draft', 'Published'], num = v =
 const uniq = l => [...new Map(l.map(v => [key(v), v])).values()], round = n => Math.round(n * 100) / 100;
 const isRich = q => (q?.contentblocks || []).length > 0 || !!text(q?.questionhtml) || !!text(q?.drawingdataurl);
 
+const pickSection = s => ({ _id: s._id, sectionname: s.sectionname, sectiontype: s.sectiontype, instructions: s.instructions });
 function questionErrors(q, old) {
   const e = {}, marks = num(q.marks); if (!text(q.questiontext) && !isRich(old)) e.questiontext = 'Enter the question'; else if (text(q.questiontext).length > 10000) e.questiontext = 'Use at most 10,000 characters';
   if (!(marks >= 0.25 && marks <= 100)) e.marks = 'Enter 0.25 to 100'; if (!KINDS.includes(q.questiontype)) e.questiontype = 'Choose MCQ or Descriptive';
@@ -30,11 +31,13 @@ function cleanExam(input = {}, { others = [], old = null, course = {}, cos = nul
     const wrong = cos && uniq(given.flatMap(q => list(q?.cos))).filter(c => !cos.some(x => key(x) === key(c)) && ![...before.values()].some(q => (q.cos || []).some(x => key(x) === key(c)))); if (wrong?.length) errors.questions = `${wrong.join(', ')} is not a course outcome of this course`;
     if (!errors.questions) given.forEach((q, i) => {
       const name = text(q.section) || 'Section A', from = before.get(text(q.copyof)), was = before.get(text(q._id)) || (from ? { ...from, _id: undefined } : undefined), changed = was && text(was.questiontext) !== text(q.questiontext), k = key(name);
-      if (!out.has(k)) { const s = sections.get(k); out.set(k, { ...(s ? { _id: s._id, instructions: s.instructions } : {}), sectionname: name.slice(0, 100), sectiontype: q.questiontype, order: out.size + 1, questions: [] }); }
+      if (!out.has(k)) { const s = sections.get(k); out.set(k, { ...(s ? { _id: s._id, instructions: s.instructions } : {}), sectionname: name.slice(0, 100), sectiontype: s?.sectiontype || q.questiontype, order: out.size + 1, questions: [] }); }
       // Everything this editor does not show (tables, drawings, files) stays with the question.
       out.get(k).questions.push({ ...(was || {}), ...(was ? {} : { _id: undefined }), questiontext: text(q.questiontext), ...(changed ? { questionhtml: '' } : {}), questiontype: q.questiontype, marks: round(num(q.marks)), modules: list(q.modules), topics: list(q.topics), cos: list(q.cos), bloomlevels: list(q.bloomlevels).map(b => BLOOM.find(x => key(x) === key(b))), imageurl: text(q.imageurl), fileurl: text(q.fileurl), linkurl: text(q.linkurl), order: i + 1,
         options: q.questiontype === 'MCQ' ? q.options.filter(o => text(o?.optiontext)).map(o => { const same = (was?.options || []).find(x => key(x.optiontext) === key(o.optiontext)); return { ...(same ? { _id: same._id } : {}), optiontext: text(o.optiontext), iscorrect: o.iscorrect === true }; }) : [] });
     });
+    // Sections still waiting for questions are kept.
+    (old?.sections || []).forEach(s => { if (!s.questions.length && !out.has(key(s.sectionname))) out.set(key(s.sectionname), { ...pickSection(s), order: out.size + 1, questions: [] }); });
     value.sections = [...out.values()].map(s => ({ ...s, questions: s.questions.map(({ _id, ...q }) => (_id ? { _id, ...q } : q)) }));
   }
   let warning = ''; if (start && end > start && value.status === 'Published') { const o = others.find(x => /^published$/i.test(x.status || '') && key(x.academicyear) === key(course.academicyear) && key(x.programcode) === key(course.programcode) && key(x.semester) === key(course.semester) && new Date(x.starttime) < end && new Date(x.endtime) > start); if (o) warning = `This time overlaps with ${o.examname} (${o.course || o.coursecode}) for the same semester.`; }

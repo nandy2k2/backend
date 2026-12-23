@@ -71,6 +71,11 @@
   },
   {
     "group": "University setup",
+    "title": "Practical batch assignment",
+    "path": "/practical-batch-assignment"
+  },
+  {
+    "group": "University setup",
     "title": "Programwise seat capacity",
     "path": "/crm2-seat-capacity"
   },
@@ -253,6 +258,11 @@
     "group": "Dashboard",
     "title": "Purchase 2 dashboard",
     "path": "/purchase2-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Payroll Dashboard 2",
+    "path": "/payroll-dashboard-2"
   },
   {
     "group": "Lead document approval",

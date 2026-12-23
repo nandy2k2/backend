@@ -65,6 +65,11 @@ router.get('/options', run(async (req, res) => {
 }));
 router.get('/values', run(async (req, res) => res.json({ values: await R.values(req.colid, text(req.query.field), req.query.search) })));
 
+/* ---------- receipt search ---------- */
+const receipts = require('../services/feeReceiptSearch');
+router.get('/receipts/values', run(async (req, res) => res.json({ values: await receipts.values(req.colid, text(req.query.field), req.query.search) })));
+router.post('/receipts', run(async (req, res) => res.json(await receipts.search(req.colid, req.body || {}))));
+
 /* ---------- daily collection (receipts) ---------- */
 const dailyKind = v => { if (!['daily-student', 'daily-user'].includes(v)) throw fail('Unknown report', 404); return v; };
 router.get('/daily/:kind/options', run(async (req, res) => { const { fields, options, years, note } = await daily.options(dailyKind(req.params.kind), req.colid); res.json({ fields, options, years, note }); }));

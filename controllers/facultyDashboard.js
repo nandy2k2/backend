@@ -7,11 +7,7 @@ const Resource = M('neplmsresourceds'), Submission = M('neplmsassignmentsubmissi
 const attendance = require('./neplmsattendancectlrds'), lms = require('./neplmsctlrds'), lesson = require('./neplmslessoncontentctlrds'), quizzes = require('./neplmsquizctlrds'), live = require('./neplmslivequizctlrds'), photos = require('./studentphotoattendancectlrds');
 const R = require('../services/academicCoordinatorRules'), F = require('../services/facultyDashboardRules'), { findCourse } = require('../services/onboardingRules');
 const { text, key } = F, PAGE = '/faculty-dashboard-3', ZONE = 'Asia/Kolkata', LIVE = { status: { $not: /^(inactive|cancelled)$/i } };
-// Runs an existing controller and returns its answer, so it can be checked before it is sent on.
-const relay = (handler, req, body) => new Promise((resolve, reject) => {
-  const q = Object.create(req, { body: { value: body }, user: { value: undefined } }), res = { statusCode: 200, status(n) { this.statusCode = n; return this; }, set() { return this; }, json(d) { if (this.statusCode >= 400) reject(fail(d?.message || 'This could not be done', this.statusCode >= 500 ? 502 : this.statusCode)); else resolve(d); return this; } };
-  Promise.resolve(handler(q, res)).catch(reject);
-});
+const relay = require('../services/relay');
 const typeOf = v => { const t = F.TYPES.find(x => key(x) === key(v || 'Regular')); if (!t) throw fail('Choose Regular or Supplementary'); return t; };
 const today = zone => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone || 'UTC' }).format(new Date()); } catch { return new Date().toISOString().slice(0, 10); } };
 const view = (c, t) => { const w = attendance.buildOtpValidityWindow(c), s = F.span(c); return { _id: String(c._id), ...pick(c, ['academicyear', 'regulation', 'program', 'programcode', 'semester', 'course', 'coursecode', 'section', 'classgroup', 'roomno', 'building', 'period', 'module', 'topic', 'lecturetype', 'workcompleted', 'onlineclasslink', 'durationminutes']), major: text(c.major), date: F.dateOf(c), start: s ? F.clockOf(s.from) : '', end: s ? F.clockOf(Math.min(s.to, 1439)) : '', startsat: w.validfrom || null, endsat: w.validtill || null, marked: t?.n || 0, present: t?.present || 0 }; };

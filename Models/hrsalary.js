@@ -59,6 +59,7 @@ status1: {
 })
 //
 hrsalaryschema.add({ resignationsettlementid: mongoose.Schema.Types.ObjectId, resignationsettlementoriginalamount: Number });
+hrsalaryschema.add({ payrollslipid: mongoose.Schema.Types.ObjectId });
 const hrsalary=mongoose.model('hrsalary',hrsalaryschema);
 
 module.exports=hrsalary;

@@ -114,13 +114,13 @@ async function outcomesOf(a, c) {
 const mapQuery = (a, c) => ({ ...programQuery(a, c), semester: c.semester, coursecode: c.coursecode });
 router.get('/course', run(async (req, res, a) => {
   const c = await courseOf(a, req.query.id), { colid } = a, x = (await contexts(a, [c])).get(String(c._id)), q = { colid, academicyear: c.academicyear, coursecode: c.coursecode };
-  const [used, outcomes, maps, components, lms, exam, structureMap, live, exams] = await Promise.all([usage(colid, x.lists), outcomesOf(a, c), Mapping.find(mapQuery(a, c)).lean(), Component.find(q).lean(), LmsMarks.find(q).distinct('assessmentcomponent'), ExamMarks.find(q).distinct('assessmentcomponent'), StructureMap.findOne(mapQuery(a, c)).lean(), Live.find(q).lean(), Exam.find(q).select('examname examcode academicyear regulation programcode semester coursecode').lean()]);
+  const [used, outcomes, maps, components, lms, exam, structureMap, live, exams] = await Promise.all([usage(colid, x.lists), outcomesOf(a, c), Mapping.find(mapQuery(a, c)).lean(), Component.find(q).lean(), LmsMarks.find(q).distinct('assessmentcomponent'), ExamMarks.find(q).distinct('assessmentcomponent'), StructureMap.findOne(mapQuery(a, c)).lean(), Live.find(q).lean(), Exam.find(q).select('examname examcode academicyear regulation programcode semester coursecode starttime endtime status user sections.questions.marks').lean()]);
   const structure = structureMap && await Structure.findOne({ colid, _id: structureMap.structureid }).lean(), marked = new Set([...lms, ...exam].map(key)), entered = structure && await StructureEntry.exists({ colid, ...pick(c, ['academicyear', 'programcode', 'coursecode']), structureid: structure._id });
   res.json({
     course: { _id: String(c._id), ...context(c), ...pick(c, A.DETAILS), coursetype: text(c.coursetype) || 'Theory', deliverytype: text(c.deliverytype) || 'Compulsory', status: text(c.status) || 'Active' }, ...x.lists, used, outcomes, workload: x.workload, teachers: x.teachers, groups: x.groups, mindmaps: x.mindmaps,
     mappings: maps.map(m => ({ kind: m.kind, revision: m.revision, cells: m.cells })), components: components.filter(r => A.belongs(r, c)).map(r => ({ _id: String(r._id), ...pick(r, A.COMPONENT), used: marked.has(key(r.assessmentcomponent)) })),
     structure: structure ? { ...structure, _id: String(structure._id), kind: structure.kind === 'general' ? 'General' : 'Pharmacy', entered: !!entered } : null,
-    other: [...live.filter(r => !a.mine && belongs(r, c)).map(r => ({ _id: String(r._id), kind: 'live', title: r.title, status: r.status })), ...exams.filter(r => belongs(r, c)).map(r => ({ _id: String(r._id), kind: 'exam', title: text(r.examname) || r.examcode, status: '' }))]
+    other: [...live.filter(r => !a.mine && belongs(r, c)).map(r => ({ _id: String(r._id), kind: 'live', title: r.title, status: r.status })), ...exams.filter(r => belongs(r, c)).map(r => ({ _id: String(r._id), kind: 'exam', title: text(r.examname) || r.examcode, status: '', state: text(r.status), starts: r.starttime, ends: r.endtime, questions: (r.sections || []).reduce((n, s) => n + (s.questions || []).length, 0), marks: (r.sections || []).flatMap(s => s.questions || []).reduce((n, q) => n + Number(q.marks || 0), 0), own: !a.mine || key(r.user) === key(a.email) }))]
   });
 }));
 const documentOf = (a, c, value) => ({ ...context(c), major: c.subject, coursetype: text(c.coursetype) || 'Theory', ...value, colid: a.colid, user: a.email, name: a.name });
@@ -134,10 +134,10 @@ router.post('/save/:area', run(async (req, res, a) => {
   if (warning && b.confirm !== true) throw fail(warning, 409, { code: 'OVERLAP' });
   if (locked || (id && R.ONLINE.includes(area) && rc.old.sections.length > 1 && b.keepsections === true)) delete value.sections; // attempts refer to the questions
   if (area === 'assignment' && taken && value.fullmarks < Number(rc.old.fullmarks || 0)) throw fail('Students have submitted this assignment, so the marks cannot be lowered', 409, { errors: { fullmarks: `Keep at least ${rc.old.fullmarks}` } });
-  if (id) await MODEL[area].updateOne({ _id: id, colid: a.colid }, { $set: { ...value, user: a.email } }, { runValidators: true }); else await MODEL[area].create(documentOf(a, c, value));
+  if (id) await MODEL[area].updateOne({ _id: id, colid: a.colid }, { $set: { ...value, user: a.email } }, { runValidators: true }); const made = id ? null : await MODEL[area].create(documentOf(a, c, value));
   // Steps show the lesson's title and follow its teacher and group.
   if (id && area === 'lesson') await Content.updateMany({ colid: a.colid, lessonresourceid: id }, { $set: { lessonplantitle: value.title, faculty: value.faculty, facultyemail: value.facultyemail, coursegroup: value.coursegroup } });
-  res.json({ message: `${NAME[area]} ${id ? 'updated' : 'added'}` });
+  res.json({ message: `${NAME[area]} ${id ? 'updated' : 'added'}`, id: id || String(made._id) });
 }));
 router.post('/delete/:area', run(async (req, res, a) => {
   const area = areaOf(req.params.area), c = await courseOf(a, req.body.courseid), x = (await contexts(a, [c])).get(String(c._id)), row = x.lists[area].find(r => r._id === oid(req.body.id)); if (!row) throw fail('Record not found', 404);
@@ -225,6 +225,7 @@ router.post('/bulk/:area', run(async (req, res, a) => {
   }
   res.json({ results });
 }));
+require('./questionPapers').attach(router, { run, courseOf, contexts, usage, fail, oid, pick, exact, uniq, MODEL });
 if (!faculty) require('./attendanceInsights').attach(router, { run });
 if (!faculty) require('./coordinatorSetup').attach(router, { run, fail, oid, exact, uniq });
 if (extend) extend(router, { run, courseOf, contexts, usage, documentOf });
