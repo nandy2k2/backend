@@ -44,6 +44,7 @@ router.use(run(async (req, res, next) => {
   req.actor = actor; req.colid = Number(actor.colid);
   next();
 }));
+router.use('/reports', require('./feesReports'));
 
 // Masters and programs for the editors.
 router.get('/options', run(async (req, res) => {

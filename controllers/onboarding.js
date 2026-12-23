@@ -23,7 +23,7 @@ const guard = page => async (req, res, next) => {
     let id; try { id = jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET); } catch { return res.status(401).json({ message: 'Please log in again' }); }
     const a = id.user && Number(id.colid) ? await User.findOne({ colid: Number(id.colid), email: exact(id.user) }).select('colid name email role').lean() : null;
     if (!a || /^student$/i.test(a.role)) return res.status(403).json({ message: 'Staff login required' });
-    if (!await canOpen(a, [PAGE[page]])) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' });
+    if (!await canOpen(a, [PAGE[page]]) && !await require('../services/academicCoordinatorScope').mayUseEditor(a, page, req)) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' });
     req.actor = a; res.set('Cache-Control', 'no-store'); next();
   } catch (e) { res.status(500).json({ message: e.message }); }
 };

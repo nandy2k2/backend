@@ -98,6 +98,7 @@ const buildOtpValidityWindow = (classInfo = {}) => {
   }
   return { validfrom, validtill };
 };
+exports.buildOtpValidityWindow = buildOtpValidityWindow;
 const formatValidity = (date) => date ? date.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
 const monthKeyFromDate = (value) => {
   const parsed = parseClassDate(value);

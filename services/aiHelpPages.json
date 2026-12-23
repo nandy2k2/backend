@@ -231,6 +231,16 @@
   },
   {
     "group": "Dashboard",
+    "title": "Faculty dashboard 3",
+    "path": "/faculty-dashboard-3"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Academic coordinator dashboard 2",
+    "path": "/academic-coordinator-dashboard-2"
+  },
+  {
+    "group": "Dashboard",
     "title": "Exam coordinator dashboard 2",
     "path": "/exam-coordinator-dashboard-2"
   },

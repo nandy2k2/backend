@@ -259,4 +259,4 @@ async function admit(colid, id, options, actor, { now = new Date() } = {}) {
   }
 }
 
-module.exports = { assess, dashboard, details, setProfileVerified, admit, nextRegno, defaultPrefix, profileCheck, documentCheck, feeCheck, educationFields, bucketOf, generatePassword, BUCKETS };
+module.exports = { PROFILE_LABELS: PROFILE.map(([label]) => label), assess, dashboard, details, setProfileVerified, admit, nextRegno, defaultPrefix, profileCheck, documentCheck, feeCheck, educationFields, bucketOf, generatePassword, BUCKETS };

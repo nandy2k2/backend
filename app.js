@@ -7515,6 +7515,9 @@ app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds'
 app.use('/api/v2/crm2-merge-wizard', require('./controllers/crm2mergewizard'));
 app.use('/api/v2/crm2-campus-queue', require('./controllers/crm2campusqueue'));
 app.use('/api/v2/crm2-walkin-leads', require('./controllers/crm2walkinleads'));
+app.use('/api/v2/crm2-ai-agents', require('./controllers/crm2AiAgents').router);
+app.use('/api/v2/public/crm2-ai-agent', require('./controllers/crm2AiAgents').publicRouter);
+require('./services/crm2AiFollowup').startScheduler();
 app.use('/api/v2/institution-coordinator-dashboard', require('./controllers/institutionCoordinatorDashboard'));
 app.use('/api/v2/institution-user-mapping', require('./controllers/institutionUserMapping'));
 app.use('/api/v2/rolewise-dashboard', require('./controllers/rolewisedashboard'));
@@ -7522,6 +7525,8 @@ app.use('/api/v2/practical-scheduling', require('./controllers/practicalScheduli
 app.use('/api/v2/practical-batch', require('./controllers/practicalBatch'));
 app.use('/api/v2/manage-all-users', require('./controllers/manageAllUsers'));
 app.use('/api/v2/onboarding', require('./controllers/onboarding'));
+app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordinator'));
+app.use('/api/v2/faculty-dashboard-3', require('./controllers/facultyDashboard'));
 app.use('/api/v2/exam-form-3', require('./controllers/examform3lifecycle'));
 app.use("/api/v2/crm2-programs", require("./controllers/crm2programctlrds"));
 app.post("/api/v2/repair-maintenance/program-change/apply", repairmaintenancectlrds.applyProgramChange);
