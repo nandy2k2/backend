@@ -8,8 +8,9 @@ const PAGES = { programs: '/programmanagement', general: '/general-marks-structu
 const NAMES = { programs: 'Program master', general: 'General marks structures', pharmacy: 'Pharmacy marks structures', regulation: 'Regulation master', semester: 'Semester master' };
 const kindOf = v => (key(v) === 'pharmacy' ? 'pharmacy' : 'general'), plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-function attach(router, { run, fail, oid, exact, uniq }) {
-  const may = (a, what) => canOpen(a, [PAGES[what]]);
+// only: { page, year } is Program master new: the same programs, always of one academic year, allowed by its own page.
+function attach(router, { run, fail, oid, exact, uniq }, only = null) {
+  const may = (a, what) => canOpen(a, [only ? only.page : PAGES[what]]), ofYear = p => !only || key(p.year) === key(only.year);
   const need = async (a, what) => { if (!await may(a, what)) throw fail(`You can look, but not change this. Ask your administrator to allow ${NAMES[what]} in Menu access`, 403); };
   const invalid = errors => { if (Object.keys(errors).length) throw fail(Object.values(errors)[0], 400, { errors }); };
   const open = (a, code) => !a.scope || a.scope.some(s => s.programcode === key(code));
@@ -17,7 +18,7 @@ function attach(router, { run, fail, oid, exact, uniq }) {
   const uploaded = v => { if (!Array.isArray(v) || !v.length || v.some(r => !r || typeof r !== 'object')) throw fail('The file has no rows'); if (v.length > 2000) throw fail('Upload at most 2,000 rows at a time'); return v; };
 
   /* ---------- Program master ---------- */
-  const programsOf = async a => (await Program.find({ colid: a.colid }).sort({ year: -1, Order: 1, program: 1 }).lean()).filter(p => open(a, p.programcode));
+  const programsOf = async a => (await Program.find({ colid: a.colid }).sort({ year: -1, Order: 1, program: 1 }).lean()).filter(p => open(a, p.programcode) && ofYear(p));
   const courseUse = async a => new Map((await CourseMap.aggregate([{ $match: { colid: a.colid, status: { $not: /^inactive$/i } } }, { $group: { _id: { code: '$programcode', year: '$academicyear' }, n: { $sum: 1 }, credits: { $sum: '$credit' } } }])).map(g => [`${key(g._id.code)}|${key(g._id.year)}`, g]));
   router.get('/setup/programs', run(async (req, res, a) => {
     const [rows, use, students, canedit] = await Promise.all([programsOf(a), courseUse(a), User.aggregate([{ $match: { colid: a.colid, role: /^student$/i } }, { $group: { _id: '$programcode', n: { $sum: 1 } } }]), may(a, 'programs')]), count = new Map(); for (const s of students) count.set(key(s._id), (count.get(key(s._id)) || 0) + s.n);
@@ -31,7 +32,7 @@ function attach(router, { run, fail, oid, exact, uniq }) {
     const people = await User.find({ colid: a.colid, role: { $not: /^student$/i }, ...(email ? { email: exact(email) } : { name: exact(name) }) }).select('name email').limit(2).lean();
     if (people.length !== 1) errors.programinchargeemail = email || !people.length ? 'Choose a staff user of this institution' : 'Several users have this name. Give the email'; else { value.programincharge = people[0].name; value.programinchargeemail = people[0].email; }
   };
-  const programOf = async (a, id) => { const p = await Program.findOne({ _id: oid(id), colid: a.colid }).lean(); if (!p) throw fail('Program not found', 404); if (!open(a, p.programcode)) throw fail('This program is not open to you', 403); return p; };
+  const programOf = async (a, id) => { const p = await Program.findOne({ _id: oid(id), colid: a.colid }).lean(); if (!p || !ofYear(p)) throw fail('Program not found', 404); if (!open(a, p.programcode)) throw fail('This program is not open to you', 403); return p; };
   const all = a => Program.find({ colid: a.colid }).select('year program name programcode').lean();
   router.post('/setup/programs/save', run(async (req, res, a) => {
     await need(a, 'programs'); const before = req.body.id ? await programOf(a, req.body.id) : null, others = (await all(a)).filter(p => String(p._id) !== String(before?._id)), { value, errors } = S.cleanProgram(req.body, { others, before });

@@ -1,0 +1,17 @@
+const test = require('node:test'), assert = require('node:assert/strict');
+const U = require('../services/universityRecordRules'), { stateOf } = require('../services/programAdmission');
+const programs = [{ program: 'BSc Physics', programcode: 'BSCP' }, { program: 'BCom', programcode: 'BCOM' }, { program: 'BCom', programcode: 'BCOMH' }];
+test('program admission year: program lookup, year, dates and duplicates', () => {
+  const r = U.clean('admissionyear', { academicyear: '2027-28', programcode: 'bscp', opendate: '01/04/2027', closedate: '2027-07-31' }, [], programs); assert.deepEqual(r.errors, {}); assert.deepEqual([r.value.program, r.value.programcode, r.value.status, r.value.opendate], ['BSc Physics', 'BSCP', 'Open', '2027-04-01']);
+  const e = (v, others = []) => U.clean('admissionyear', { academicyear: '2027-28', programcode: 'BSCP', ...v }, others, programs).errors; assert(e({ academicyear: '2027-29' }).academicyear); assert(e({ opendate: '2027-05-01', closedate: '2027-04-30' }).closedate); assert(e({}, [r.value]).program); assert(!e({ academicyear: '2028-29' }, [r.value]).program); assert(e({ programcode: 'NONE' }).program); assert(e({ programcode: '', program: 'BCom' }).program, 'same name twice needs the code'); assert(!e({ programcode: '', program: 'bsc physics' }).program); assert.equal(U.clean('admissionyear', { academicyear: '2099-00', programcode: 'BSCP' }, [], programs).errors.academicyear, undefined);
+});
+test('admission is open only between its dates', () => { const s = (r, now = '2027-05-01') => stateOf({ status: 'Open', active: 'Yes', ...r }, now); assert.equal(s({}), 'Open now'); assert.equal(s({ closedate: '2027-05-01' }), 'Open now', 'the last day counts'); assert.equal(s({ closedate: '2027-04-30' }), 'Ended'); assert.equal(s({ opendate: '2027-05-02' }), 'Not started'); assert.equal(s({ status: 'Closed' }), 'Closed'); assert.equal(s({ active: 'No', status: 'Closed' }), 'Not in use'); });
+test('admission types, event types and departments', () => {
+  const t = U.clean('admissiontype', { programcode: 'BSCP', admissiontype: 'Lateral', entrysemester: 3 }, [], programs); assert.deepEqual(t.errors, {}); assert(U.clean('admissiontype', { programcode: 'BSCP', admissiontype: 'lateral', entrysemester: 3 }, [t.value], programs).errors.admissiontype); assert(U.clean('admissiontype', { programcode: 'BSCP', admissiontype: 'X', entrysemester: 0 }, [], programs).errors.entrysemester);
+  assert(U.clean('eventtype', { name: 'holiday' }).errors.name); assert.deepEqual(U.clean('eventtype', { name: 'Festival', countas: 'holiday' }).value.countas, 'Holiday');
+  const d = U.clean('teaching', { department: 'Physics', institution: 'A' }).value; assert(U.clean('teaching', { department: 'physics', institution: 'a' }, [d]).errors.department); assert(!U.clean('teaching', { department: 'Physics', institution: 'B' }, [d]).errors.department);
+});
+test('BoS: one chairperson, no member twice in the same dates', () => {
+  const m = { board: 'BoS Physics', name: 'A', email: 'a@x.in', role: 'Chairperson', fromdate: '2026-07-01', todate: '2027-06-30' }, one = U.clean('bos', m).value, e = v => U.clean('bos', { ...m, ...v }, [one]).errors;
+  assert(e({ fromdate: '2027-01-01', todate: '' }).email); assert(e({ email: 'b@x.in' }).role); assert.deepEqual(e({ email: 'b@x.in', role: 'Member' }), {}); assert.deepEqual(e({ email: 'b@x.in', fromdate: '2027-07-01', todate: '' }), {}); assert.deepEqual(e({ email: 'b@x.in', board: 'BoS Law' }), {});
+});

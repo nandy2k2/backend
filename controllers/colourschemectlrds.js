@@ -1,58 +1,25 @@
+// Settings > Colour scheme. Reading is open, because application forms, the lead login and payment pages have no staff login.
+// Saving needs a staff login that is allowed to open the Colour scheme page; the institution comes from the login token.
 const ColourScheme = require("../Models/colourschemeds");
-
-const num = (value) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const clean = (value) => String(value ?? "").trim();
-
-const colourFields = [
-  "name",
-  "appBarStart",
-  "appBarEnd",
-  "appBarText",
-  "drawerBg",
-  "drawerText",
-  "drawerActive",
-  "pageBgStart",
-  "pageBgEnd",
-  "cardBg",
-  "primary",
-  "secondary",
-  "accent",
-  "border",
-  "text",
-  "mutedText",
-  "buttonText"
-];
+const { guard, run, fail } = require("../services/staffGuard");
+const { checkScheme } = require("../services/colourSchemeRules");
 
 exports.getColourScheme = async (req, res) => {
   try {
-    const colid = num(req.query.colid || req.body.colid);
-    if (!colid) return res.status(400).json({ success: false, message: "colid is required" });
-    const data = await ColourScheme.findOne({ colid }).lean();
+    const colid = Number(req.query.colid);
+    if (!Number.isFinite(colid) || !colid) return res.status(400).json({ success: false, message: "colid is required" });
+    const data = await ColourScheme.findOne({ colid }).select("-user -username -__v").lean();
     res.json({ success: true, data });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Unable to read the colour scheme" });
   }
 };
 
-exports.saveColourScheme = async (req, res) => {
-  try {
-    const colid = num(req.body.colid);
-    if (!colid) return res.status(400).json({ success: false, message: "colid is required" });
-    const payload = { colid, user: clean(req.body.user), username: clean(req.body.username) };
-    colourFields.forEach((field) => {
-      if (req.body[field] !== undefined) payload[field] = clean(req.body[field]);
-    });
-    const data = await ColourScheme.findOneAndUpdate(
-      { colid },
-      payload,
-      { upsert: true, new: true, runValidators: true }
-    );
-    res.json({ success: true, data });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
+exports.saveColourScheme = [guard(() => ["/colour-scheme"]), run(async (req, a) => {
+  const saved = await ColourScheme.findOne({ colid: a.colid }).lean();
+  const { data, errors } = checkScheme(req.body, saved || {});
+  if (Object.keys(errors).length) throw fail(Object.values(errors)[0], 400, errors);
+  if (!Object.keys(data).length) throw fail("There is nothing to save");
+  const row = await ColourScheme.findOneAndUpdate({ colid: a.colid }, { $set: { ...data, user: a.email, username: a.name } }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }).select("-user -username -__v").lean();
+  return { success: true, data: row };
+})];

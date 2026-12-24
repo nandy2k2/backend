@@ -1,4 +1,5 @@
 const AcademicCalendar = require("../Models/macadcal");
+const { eventTypes } = require("../services/programAdmission");
 const AiConfiguration = require("../Models/aiconfigurationds");
 const OllamaConfiguration = require("../Models/ollamaconfigurationds");
 
@@ -111,7 +112,7 @@ ativity, description, activitydate, type, level, comments.
 
 Rules:
 - activitydate must be in YYYY-MM-DD format.
-- type must be either "Working day" or "Holiday".
+- type must be one of: ${(body.eventtypes || ["Working day", "Holiday"]).map((type) => `"${type}"`).join(", ")}.
 - Keep every date within ${clean(body.startdate)} to ${clean(body.enddate)}.
 - Use the user's conditions carefully.
 - Do not add markdown, commentary, or explanations.
@@ -151,7 +152,7 @@ exports.generateAi = async (req, res) => {
       return res.status(400).json({ success: false, message: "Start date cannot be after end date" });
     }
 
-    const aiPrompt = buildAiPrompt(req.body);
+    const aiPrompt = buildAiPrompt({ ...req.body, eventtypes: (await eventTypes(colid)).map((type) => type.name) });
     const raw = /^ollama$/i.test(clean(req.body.provider))
       ? await callOllamaText({ colid, ollamaId: req.body.ollamaId || req.body.ollamaConfigId, prompt: aiPrompt })
       : await callGeminiText({ colid, model: req.body.geminiModel, prompt: aiPrompt });
@@ -180,6 +181,17 @@ exports.generateAi = async (req, res) => {
     res.json({ success: true, data: rows, raw });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message || "Unable to generate academic calendar" });
+  }
+};
+
+// The types a calendar entry can have: Holiday, Working day and those of University setup > Calendar event types.
+exports.getTypes = async (req, res) => {
+  try {
+    const colid = toNumber(req.query.colid);
+    if (colid === undefined) return res.status(400).json({ success: false, message: "colid is required" });
+    res.json({ success: true, data: await eventTypes(colid) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Unable to load event types" });
   }
 };
 

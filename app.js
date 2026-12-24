@@ -142,6 +142,11 @@ app.use('/api/v2/fee-structure-dashboard', require('./controllers/feestructureda
 app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
 app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
 app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBatchAssignment'));
+app.use('/api/v2/internal-marks-dates-2', require('./controllers/internalMarksDates2'));
+app.use("/api/v2/university-records", require("./controllers/universityRecords"));
+app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));
+app.use("/api/v2/vehicle-requisition", require("./controllers/bookings").vehicle);
+app.use("/api/v2/room-booking", require("./controllers/bookings").room);
 app.use('/api/v2/undertaking-1', require('./controllers/undertaking1ctlrds'));
 
 const admissionDynamicController = require('./controllers/admissiondynamiccontroller');
@@ -7613,6 +7618,7 @@ app.get("/api/v2/librarynew/student-ledger", librarynewctlrds.studentLedger);
 app.get("/api/v2/librarynew/student-counter-receipts", librarynewctlrds.studentCounterReceipts);
 app.get("/api/v2/librarynew/student-balance", librarynewctlrds.studentBalance);
 app.get("/api/v2/academiccalendar", academiccalendarctlrds.getAll);
+app.get("/api/v2/academiccalendar/types", academiccalendarctlrds.getTypes);
 app.post("/api/v2/academiccalendar", academiccalendarctlrds.create);
 app.post("/api/v2/academiccalendar/update", academiccalendarctlrds.update);
 app.post("/api/v2/academiccalendar/delete", academiccalendarctlrds.deleteOne);

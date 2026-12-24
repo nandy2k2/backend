@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 
+// Banner, tables, application forms, lead login, receipts and printed documents. Each is off until switched on.
+const sections = Object.fromEntries(require("../services/colourSections.json").flatMap(s => [[s.on, { type: Boolean, default: false }], ...s.fields.map(([key, , colour]) => [key, { type: String, trim: true, default: colour }])]));
+
 const ColourSchemeSchema = new mongoose.Schema({
   colid: { type: Number, required: true, unique: true, index: true },
   name: { type: String, trim: true, default: "Default light blue" },
@@ -19,6 +22,7 @@ const ColourSchemeSchema = new mongoose.Schema({
   text: { type: String, trim: true, default: "#263044" },
   mutedText: { type: String, trim: true, default: "#64748b" },
   buttonText: { type: String, trim: true, default: "#ffffff" },
+  ...sections,
   user: { type: String, trim: true },
   username: { type: String, trim: true }
 }, { timestamps: true });

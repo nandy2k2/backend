@@ -31,6 +31,66 @@
   },
   {
     "group": "University setup",
+    "title": "Trust details",
+    "path": "/university-trust-details"
+  },
+  {
+    "group": "University setup",
+    "title": "Campus details",
+    "path": "/university-campus-details"
+  },
+  {
+    "group": "University setup",
+    "title": "Social media",
+    "path": "/university-social-media"
+  },
+  {
+    "group": "University setup",
+    "title": "Academic directors",
+    "path": "/university-academic-directors"
+  },
+  {
+    "group": "University setup",
+    "title": "NAD details",
+    "path": "/university-nad-details"
+  },
+  {
+    "group": "University setup",
+    "title": "External institutes",
+    "path": "/university-external-institutes"
+  },
+  {
+    "group": "University setup",
+    "title": "Teaching departments",
+    "path": "/university-teaching-departments"
+  },
+  {
+    "group": "University setup",
+    "title": "Program admission year",
+    "path": "/university-program-admission-year"
+  },
+  {
+    "group": "University setup",
+    "title": "Program admission types",
+    "path": "/university-program-admission-type"
+  },
+  {
+    "group": "University setup",
+    "title": "Calendar event types",
+    "path": "/university-calendar-event-types"
+  },
+  {
+    "group": "University setup",
+    "title": "BoS members",
+    "path": "/university-bos-members"
+  },
+  {
+    "group": "University setup",
+    "title": "Approve BoS",
+    "path": "/university-bos-approval"
+  },
+  {
+    "group": "University setup",
     "title": "Institution master",
     "path": "/academic-master-institutions"
   },
@@ -53,6 +113,11 @@
     "group": "University setup",
     "title": "Program master",
     "path": "/programmanagement"
+  },
+  {
+    "group": "University setup",
+    "title": "Program master new",
+    "path": "/program-master-new"
   },
   {
     "group": "University setup",
@@ -98,6 +163,36 @@
     "group": "University setup",
     "title": "Mission",
     "path": "/university-mission"
+  },
+  {
+    "group": "University setup",
+    "title": "Program list report",
+    "path": "/university-program-list-report"
+  },
+  {
+    "group": "University setup",
+    "title": "Institute program list report",
+    "path": "/university-institute-program-report"
+  },
+  {
+    "group": "University setup",
+    "title": "BoS member list report",
+    "path": "/university-bos-member-report"
+  },
+  {
+    "group": "University setup",
+    "title": "Officer list report",
+    "path": "/university-officer-report"
+  },
+  {
+    "group": "University setup",
+    "title": "Intake matrix report",
+    "path": "/university-intake-matrix-report"
+  },
+  {
+    "group": "University setup",
+    "title": "Academic director report",
+    "path": "/university-academic-director-report"
   },
   {
     "group": "Fee configuration new",
@@ -178,6 +273,11 @@
     "group": "Help",
     "title": "Onboarding help",
     "path": "/help-onboarding"
+  },
+  {
+    "group": "Help",
+    "title": "Vehicle and room booking help",
+    "path": "/help-booking"
   },
   {
     "group": "Help",
@@ -2318,6 +2418,11 @@
     "group": "Conduct Examination",
     "title": "Faculty internal marks entry dates",
     "path": "/internal-marks-entry-dates-faculty"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Internal marks entry dates 2",
+    "path": "/internal-marks-entry-dates-2"
   },
   {
     "group": "Conduct Examination",
@@ -4670,6 +4775,21 @@
     "path": "/additional-reports/banks"
   },
   {
+    "group": "Estate management",
+    "title": "Classroom and meeting room booking",
+    "path": "/estate-room-booking"
+  },
+  {
+    "group": "Estate management",
+    "title": "Room booking approvals",
+    "path": "/estate-room-booking-approvals"
+  },
+  {
+    "group": "Estate management",
+    "title": "Room booking workflow",
+    "path": "/estate-room-booking-workflow"
+  },
+  {
     "group": "Patient Admission",
     "title": "Patient admission",
     "path": "/dashmpadmission"
@@ -4733,6 +4853,21 @@
     "group": "Recruitment",
     "title": "Generate offer letter 2",
     "path": "/recruitment-offer-letter-2"
+  },
+  {
+    "group": "Transport new",
+    "title": "Vehicle requisition booking",
+    "path": "/transport-new-vehicle-requisition"
+  },
+  {
+    "group": "Transport new",
+    "title": "Vehicle requisition approvals",
+    "path": "/transport-new-requisition-approvals"
+  },
+  {
+    "group": "Transport new",
+    "title": "Vehicle requisition workflow",
+    "path": "/transport-new-requisition-workflow"
   },
   {
     "group": "Settings",

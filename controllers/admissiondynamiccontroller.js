@@ -1,4 +1,5 @@
 const AdmissionFormField = require('./../Models/admissionformfield');
+const { admissionProblem } = require('../services/programAdmission');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
 const addressBlock = require('../utils/admissionAddressBlock');
 const AdmissionFormDocument = require('../Models/admissionformdocument');
@@ -916,6 +917,8 @@ exports.createApplication = async (req, res) => {
       return res.status(400).json(duplicateReply(duplicates));
     }
 
+    const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
+    if (closed) return res.status(400).json({ msg: closed });
     const data = await AdmissionApplication.create(payload);
     const mailStatus = await sendAdmissionConfirmationMail(data);
     emitAdmissionApplicationSubmitted({
@@ -958,6 +961,9 @@ exports.saveDraftApplication = async (req, res) => {
       if (current.applicationstatus !== 'Draft') {
         return res.status(400).json({ msg: 'Submitted application cannot be edited' });
       }
+      // An earlier draft can still be saved; choosing another program needs one that is open.
+      const closed = (current.programcode !== payload.programcode || current.academicyear !== payload.academicyear) && await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
+      if (closed) return res.status(400).json({ msg: closed });
       const data = await AdmissionApplication.findOneAndUpdate(
         { _id: id, colid: payload.colid },
         payload,
@@ -967,6 +973,8 @@ exports.saveDraftApplication = async (req, res) => {
       return res.json(normalizeApplicationResponse(repaired));
     }
 
+    const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
+    if (closed) return res.status(400).json({ msg: closed });
     const generatedId = new mongoose.Types.ObjectId();
     payload._id = generatedId;
     payload.applicationid = payload.applicationid || String(generatedId);
@@ -992,6 +1000,8 @@ exports.submitDraftApplication = async (req, res) => {
       return res.status(400).json({ msg: 'Email and phone are required' });
     }
 
+    const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
+    if (closed) return res.status(400).json({ msg: closed });
     const birthProblem = birthDateProblem(req.body, payload.dateofbirth);
     if (birthProblem) return res.status(400).json({ msg: birthProblem });
     const addressProblem = req.body.smartform && await addressBlock.submittedAddressProblem(AdmissionFormField, payload, payload);

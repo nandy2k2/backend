@@ -113,7 +113,7 @@ const buildExamCodeOnlyScheduleFilter = (body = {}) => {
 const loadHolidayRows = async (colid, fromDate, toDate, useHrHolidayList = false) => {
   const rows = await AcademicCalendar.find({
     colid,
-    type: /^holiday$/i,
+    type: { $in: await require("../services/programAdmission").holidayTypes(colid) },
     activitydate: { $gte: fromDate, $lte: toDate }
   }).lean();
   if (useHrHolidayList) {

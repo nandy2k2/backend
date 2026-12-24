@@ -19,6 +19,8 @@ const PAGES = {
   generalAssign: '/general-marks-entry-assignment'
 };
 const MANAGE = [PAGES.structures, PAGES.assign, PAGES.progress, PAGES.processing, PAGES.generalStructures, PAGES.generalAssign];
+// Marks entry is also a section of Faculty dashboard 3; a teacher only ever sees what is assigned to them.
+const ENTRY_PAGES = [PAGES.entry, '/faculty-dashboard-3'];
 const STRUCTURE_PAGES = [PAGES.structures, PAGES.generalStructures], ASSIGN_PAGES = [PAGES.assign, PAGES.generalAssign];
 
 async function canOpen(actor, paths) {
@@ -298,7 +300,7 @@ const rollFilter = r => ({ colid: r.colid, academicyear: r.academicyear, examcod
 async function rollFor(r) { return pm.rollStudents(await Roll.find(rollFilter(r)).select('regno student').limit(5000).lean()); }
 async function entryCounts(r) { return Entry.find({ ...rollFilter(r), subcomponentid: { $in: r.subcomponentids } }).select('regno subcomponentid').lean(); }
 
-route('get', '/entry/mine', [PAGES.entry], async (req, res, a) => {
+route('get', '/entry/mine', ENTRY_PAGES, async (req, res, a) => {
   const rows = await Assign.find({ colid: a.colid, useremail: String(a.email || '').toLowerCase(), status: 'Active' }).sort({ enddate: 1 }).limit(500).lean();
   const structures = new Map((await Structure.find({ colid: a.colid, _id: { $in: [...new Set(rows.map(r => String(r.structureid)))] } }).lean()).map(s => [String(s._id), s]));
   const today = pm.todayIST(), out = [];
@@ -317,7 +319,7 @@ async function mySheet(a, id) {
   if (!subs.length) fail('The assigned sub-components no longer exist in the structure');
   return { r, s, comp, subs };
 }
-route('get', '/entry/sheet/:id', [PAGES.entry], async (req, res, a) => {
+route('get', '/entry/sheet/:id', ENTRY_PAGES, async (req, res, a) => {
   const { r, s, comp, subs } = await mySheet(a, req.params.id);
   const [students, entries] = await Promise.all([rollFor(r), Entry.find({ ...rollFilter(r), subcomponentid: { $in: subs.map(x => String(x._id)) } }).select('regno subcomponentid questions total').lean()]);
   const marks = {};
@@ -328,7 +330,7 @@ route('get', '/entry/sheet/:id', [PAGES.entry], async (req, res, a) => {
     students, marks
   });
 });
-route('post', '/entry/sheet/:id', [PAGES.entry], async (req, res, a) => {
+route('post', '/entry/sheet/:id', ENTRY_PAGES, async (req, res, a) => {
   const { r, s, subs } = await mySheet(a, req.params.id), state = pm.windowState(r);
   if (state !== 'Open') fail(state === 'Upcoming' ? `Marks entry opens on ${r.startdate}` : `Marks entry closed on ${r.enddate}`, 403);
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];

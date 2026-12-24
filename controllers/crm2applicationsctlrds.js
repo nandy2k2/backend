@@ -9,6 +9,7 @@ const ApplicationFee = require('../Models/applicationfeeds');
 const ProvisionalFee = require('../Models/provisionaladmissionfeeds');
 const User = require('../Models/user');
 const ensureIndexes = require('../services/crm2ApplicationIndexes');
+const { admissionProblem } = require('../services/programAdmission');
 const text = value => String(value || '').trim();
 const exact = value => new RegExp(`^${text(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 const wrap = fn => async (req, res) => {
@@ -62,6 +63,7 @@ router.post('/new', wrap(async (req, res, context) => {
   const key = { colid, academicyear: mapping.academicyear, programcode: mapping.programcode, formid: mapping.formid };
   let row = await Application.findOne({ ...applicationsQuery(context), ...key });
   if (!row) {
+    const closed = await admissionProblem(colid, key.academicyear, key.programcode); if (closed) throw new Error(closed);
     await ensureIndexes(Application);
     const id = new mongoose.Types.ObjectId();
     const copied = Object.fromEntries(Object.keys(Application.schema.paths).filter(field => !['_id','password','createdAt','updatedAt','__v'].includes(field) && lead[field] !== undefined).map(field => [field, lead[field]]));
@@ -78,6 +80,7 @@ router.post('/save', wrap(async (req, res, context) => {
   const protectedFields = new Set(['_id','colid','crmleadid','formid','academicyear','programcode','programapplied','programtype','applicationid','applicationnumber','createdAt','updatedAt','__v','user','password','applicationstatus','applicationcomments','validationstatus','validationcomments','enrollmentstatus']);
   const data = Object.fromEntries(Object.keys(Application.schema.paths).filter(field => !protectedFields.has(field) && !/payment|paid|feeamount/i.test(field) && Object.prototype.hasOwnProperty.call(req.body, field)).map(field => [field, req.body[field]]));
   if (!text(data.name || current.name) || !text(data.email || current.email) || !text(data.phone || current.phone)) throw new Error('Name, email and phone are required');
+  const closed = req.body.submit && current.applicationstatus === 'Draft' && await admissionProblem(context.colid, current.academicyear, current.programcode); if (closed) throw new Error(closed);
   const birthProblem = req.body.submit && require('../utils/admissionMinimumAge').birthDateProblem(req.body, data.dateofbirth ?? current.dateofbirth);
   if (birthProblem) throw new Error(birthProblem);
   const addressBlock = require('../utils/admissionAddressBlock');

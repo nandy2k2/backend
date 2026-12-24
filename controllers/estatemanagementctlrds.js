@@ -366,6 +366,10 @@ exports.saveMeetingBooking = async (req, res) => {
     const existing = await EstateMeetingRoomBooking.find(conflictQuery).lean();
     const conflict = existing.find((booking) => overlaps(payload.fromtime, payload.totime, booking.fromtime, booking.totime));
     if (conflict) return res.status(400).json({ success: false, message: `Room already booked from ${conflict.fromtime} to ${conflict.totime}` });
+    if (!/^(cancelled|inactive)$/i.test(payload.status || "")) {
+      const held = await require("../services/bookingCalendar").heldRoom(payload.colid, payload.roomid, payload.bookingdate, payload.fromtime, payload.totime);
+      if (held) return res.status(400).json({ success: false, message: `Room already booked on ${held} in Room booking` });
+    }
     const data = req.body.id
       ? await EstateMeetingRoomBooking.findOneAndUpdate({ _id: req.body.id, colid: payload.colid }, payload, { new: true, runValidators: true })
       : await EstateMeetingRoomBooking.create(payload);
@@ -512,6 +516,11 @@ exports.bulkMeetingBookings = async (req, res) => {
       const dbConflict = existing.find((item) => overlaps(fromtime, totime, item.fromtime, item.totime));
       if (uploadConflict || dbConflict) {
         skipped.push({ row, reason: `Room already booked for ${bookingdate} ${fromtime}-${totime}` });
+        continue;
+      }
+      const held = await require("../services/bookingCalendar").heldRoom(colid, room._id, bookingdate, fromtime, totime);
+      if (held) {
+        skipped.push({ row, reason: `Room already booked on ${held} in Room booking` });
         continue;
       }
       const sharedservicedetails = parseSharedServiceDetails(row);

@@ -177,6 +177,7 @@ exports.getCrmAdmitOptionsds = async (req, res) => {
         regulations,
         programs,
         subjectOptions,
+        admissionTypes: await require("../services/programAdmission").admissionTypes(colid, programcode),
         crmFilterOptions: {
           category: sortValues(categories),
           program: sortValues(crmPrograms),

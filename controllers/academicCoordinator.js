@@ -229,6 +229,8 @@ require('./questionPapers').attach(router, { run, courseOf, contexts, usage, fai
 if (!faculty) require('./attendanceInsights').attach(router, { run });
 if (!faculty) require('./coordinatorExams').attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq });
 if (!faculty) require('./coordinatorSetup').attach(router, { run, fail, oid, exact, uniq });
+if (!faculty) require('./teachingSchemes').attach(router, { run, fail, oid });
+if (!faculty) require('./coordinatorPromotions').attach(router, { run, fail, oid });
 if (extend) extend(router, { run, courseOf, contexts, usage, documentOf });
 return router;
 }
