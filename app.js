@@ -780,6 +780,7 @@ app.use('/api/v2/ayurveda-exam-dummy-data', require('./controllers/ayurvedaDummy
 app.use('/api/v2/journal-management', require('./controllers/journalManagement'));
 app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'));
 app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));
+app.use('/api/v2/examroll-paid-report-2', require('./controllers/examPaymentStatus'));
 app.use('/api/v2/db-backup', require('./controllers/dbBackup'));
 app.use('/api/v2/hostel-application', require('./controllers/hostelApplication'));
 app.use('/api/v2/hostel-leave', require('./controllers/hostelLeave'));
@@ -6427,6 +6428,7 @@ app.use('/api/v2/conductexam/scan-answerbook',require('./controllers/scananswerb
 app.use('/api/v2/conductexam/scan-answerbook-auto',require('./controllers/scananswerbookctlrds').forPage('/conduct-exam-scan-answerbook-auto'));
 app.use('/api/v2/fee-refund',require('./controllers/standaloneFeeRefund'));
 app.use('/api/v2/counter-fee-format',require('./controllers/counterFeeFormat'));
+app.use('/api/v2/fee-receipt-settings',require('./controllers/feeReceiptSettings'));
 app.get("/api/v2/conductexam/scanning-attended-students", conductexamscanningctlrds.attendedStudents);
 app.post("/api/v2/conductexam/scanning-assign", conductexamscanningctlrds.assign);
 app.get("/api/v2/conductexam/scanning-my-assignments", conductexamscanningctlrds.myAssignments);

@@ -32,13 +32,18 @@ function attach(router, { run, fail, oid }) {
   }
   const view = u => ({ _id: String(u._id), ...Object.fromEntries(FIELDS.split(' ').filter(f => !/^status/.test(f)).map(f => [f, text(u[f])])), cancelled: u.cancelled, cancelledat: u.cancelledat, inactive: u.inactive });
 
-  router.get('/promotion/options', run(async (req, res, a) => {
-    const base = { colid: a.colid, ...STUDENT }, gone = { $regexMatch: { input: { $trim: { input: { $ifNull: ['$status1', ''] } } }, regex: '^admission cancelled$', options: 'i' } };
-    const [groups, semesters, refunded, sections, canedit] = await Promise.all([User.aggregate([{ $match: base }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester' }, program: { $last: '$program' }, n: { $sum: 1 }, cancelled: { $sum: { $cond: [gone, 1, 0] } } } }]), semestersOf(a.colid), Refund.distinct('regno', { colid: a.colid }), User.distinct('section', base), may(a)]);
+  // Students and cancelled students of every academic year, program and semester the user may see.
+  async function classesOf(a, match = {}) {
+    const base = { colid: a.colid, ...STUDENT, ...match }, gone = { $regexMatch: { input: { $trim: { input: { $ifNull: ['$status1', ''] } } }, regex: '^admission cancelled$', options: 'i' } };
+    const [groups, refunded] = await Promise.all([User.aggregate([{ $match: base }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester' }, program: { $last: '$program' }, n: { $sum: 1 }, cancelled: { $sum: { $cond: [gone, 1, 0] } } } }]), Refund.distinct('regno', { colid: a.colid })]);
     const extra = refunded.length ? (await User.find({ ...base, regno: { $in: refunded } }).select('academicyear programcode semester status1').lean()).filter(u => !isCancelled(u)) : [], m = new Map(), id = (y, c, s) => [y, c, s].map(key).join('|');
     for (const g of groups) { const r = { academicyear: text(g._id.y), programcode: text(g._id.c), semester: text(g._id.s) }; if (!inScope(a.scope, r)) continue; const k = id(r.academicyear, r.programcode, r.semester), o = m.get(k) || { ...r, program: '', students: 0, cancelled: 0 }; o.program ||= text(g.program); o.students += g.n; o.cancelled += g.cancelled; m.set(k, o); }
     for (const u of extra) { const o = m.get(id(u.academicyear, u.programcode, u.semester)); if (o) o.cancelled++; }
-    res.json({ canedit, restricted: !!a.scope, semesters, sections: uniq(sections).filter(s => key(s) !== 'na'), classes: [...m.values()].sort((x, y) => natural(y.academicyear, x.academicyear) || natural(x.program, y.program) || natural(x.semester, y.semester)) });
+    return [...m.values()].sort((x, y) => natural(y.academicyear, x.academicyear) || natural(x.program, y.program) || natural(x.semester, y.semester));
+  }
+  router.get('/promotion/options', run(async (req, res, a) => {
+    const [classes, semesters, sections, canedit] = await Promise.all([classesOf(a), semestersOf(a.colid), User.distinct('section', { colid: a.colid, ...STUDENT }), may(a)]);
+    res.json({ canedit, restricted: !!a.scope, semesters, sections: uniq(sections).filter(s => key(s) !== 'na'), classes });
   }));
   router.post('/promotion/students', run(async (req, res, a) => {
     const semester = text(req.body.semester), codes = uniq(Array.isArray(req.body.programcodes) ? req.body.programcodes : []), year = text(req.body.academicyear); if (!semester) throw fail('Choose the present semester'); if (!codes.length || codes.length > 100) throw fail('Choose 1 to 100 programs');
@@ -99,5 +104,15 @@ function attach(router, { run, fail, oid }) {
     await need(a); const rows = await check(a, req.body.rows), good = rows.filter(r => !r.error), missed = good.length ? new Set((await apply(a, good.map(r => r.work), 'Excel', good.some(r => r.work.student.cancelled))).missed.map(r => String(r.student._id))) : new Set();
     res.json({ results: rows.map(({ work, ...r }) => { const error = r.error || (missed.has(String(work.student._id)) ? 'Changed by someone else. Try again' : ''); return { ...r, status: error ? 'Failed' : 'Saved', error }; }) });
   }));
+
+  // The figures of the Student promotion card: the class on screen, and the last promotion that is still in place.
+  async function summary(a, { academicyear, programcode, semester }) {
+    const match = { academicyear: exact(academicyear), ...(programcode ? { programcode: exact(programcode) } : {}), ...(semester ? { semester: exact(semester) } : {}) };
+    const [classes, list] = await Promise.all([classesOf(a, match), Promotion.find({ colid: a.colid, undoneat: null, ...(programcode ? { 'rows.programcode': exact(programcode) } : {}) }).sort({ createdAt: -1 }).limit(20).lean()]);
+    const by = new Map(), sum = f => classes.reduce((n, c) => n + c[f], 0), last = list.find(d => open(a, d));
+    for (const c of classes) { const k = key(c.semester), o = by.get(k) || { semester: c.semester, students: 0 }; o.students += c.students; by.set(k, o); }
+    return { students: sum('students'), cancelled: sum('cancelled'), programs: new Set(classes.map(c => key(c.programcode))).size, semesters: [...by.values()].sort((x, y) => natural(x.semester, y.semester)), last: last ? { at: last.createdAt, by: last.username || last.user, students: last.rows.length, to: uniq(last.rows.map(r => r.to.semester)) } : null };
+  }
+  return { summary };
 }
 module.exports = { attach, plan, rank, isLower, isCancelled, validYear };

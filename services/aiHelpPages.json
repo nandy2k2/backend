@@ -2786,6 +2786,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Examroll paid report 2",
+    "path": "/conduct-exam-examroll-paid-report-2"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Supervisor sheet 2b",
     "path": "/conduct-exam-supervisor-sheet-2b"
   },
@@ -3663,6 +3668,11 @@
     "group": "Fees",
     "title": "Fees receipt note",
     "path": "/feesreceiptnote"
+  },
+  {
+    "group": "Fees",
+    "title": "Fees receipt settings",
+    "path": "/fee-receipt-settings"
   },
   {
     "group": "Fees",

@@ -15,7 +15,7 @@ const datasets={
  refund_payments:def('standaloneFeeRefundds','requestid receiptno amountPaise paidAt mode reference chequeno balanceAfterPaise cancelled cancelledAt cancelreason cancelnote','admin','cancelled','Payment'),
  refund_cancellations:def('standaloneFeeRefundds','paymentid requestid receiptno reason note actorname date amountPaise ledgerUpdated','admin','ledgerUpdated','Cancellation'),
  receipt_cancellations:def('counterfeecancellationds','receiptid transactionid cancelreason cancelnote cancelledby cancelledat totalpaid'),
- counter_receipts:def('counterfee2transactionds','regno student academicyear program programcode semester transactionid paiddate totalpaid cancelled paymode collectedbyname','student','cancelled'),
+ counter_receipts:def('counterfee2transactionds','regno student academicyear program programcode semester transactionid receiptno paiddate totalpaid cancelled paymode collectedbyname','student','cancelled'),
  online_payments:def('icicipaymentds','regno student refno status amount createdAt','student'),
  exams:def('conductexamds','academicyear regulation examname examcode formactive type program programcode semester','staff','formactive'),
  exam_form_dates:def('conductexamformfillupdatesds','academicyear exam examcode program programcode examfee lastdate lastdatefine1 lastdatefine1amount lastdatefine2 lastdatefine2amount lastdatefine3 lastdatefine3amount iafillingdate','staff'),

@@ -1,0 +1,12 @@
+{
+  "counter": [
+    ["sl", "#", "index", true], ["feegroup", "Fee group", "text", true], ["feeitem", "Fee item", "text", true], ["feecategory", "Fee category", "text", false], ["feetype", "Fee type", "text", false],
+    ["feebook", "Fee book", "text", false], ["academicyear", "Academic year", "text", false], ["semester", "Semester", "text", false], ["noofitems", "Quantity", "number", false], ["unitamount", "Rate", "money", false],
+    ["amount", "Amount", "money", true], ["previouspaid", "Paid before", "money", false], ["previousbalance", "Previous balance", "money", true], ["paidamount", "Paid", "money", true], ["newpaid", "Total paid so far", "money", false], ["newbalance", "Balance", "money", true]
+  ],
+  "ledger": [
+    ["sl", "#", "index", false], ["feegroup", "Fee group", "text", true], ["feeitem", "Fee item", "text", true], ["feecategory", "Fee category", "text", false], ["academicyear", "Academic year", "text", false], ["semester", "Semester", "text", false],
+    ["amount", "Amount", "money", false], ["concession", "Concession", "money", false], ["paid", "Paid", "money", true], ["balance", "Balance", "money", false],
+    ["paymode", "Pay mode", "text", true], ["paydetails", "Pay details", "text", true], ["paiddate", "Pay date", "date", true]
+  ]
+}

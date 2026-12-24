@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
   colid: {type: Number, required: true},
   receiptid: {type: mongoose.Schema.Types.ObjectId, required: true},
-  transactionid: String,
+  transactionid: String, receiptno: String,
   cancelreason: {type: String, required: true},
   cancelnote: String,
   cancelledby: String,

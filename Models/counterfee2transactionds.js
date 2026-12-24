@@ -35,6 +35,8 @@ const CounterFee2ItemSchema = new mongoose.Schema({
 const CounterFee2TransactionSchema = new mongoose.Schema({
   colid: { type: Number, required: true },
   transactionid: { type: String, required: true, unique: true },
+  // The number printed on the receipt when a format is set in Fees receipt settings; otherwise the transaction ID is printed.
+  receiptno: String,
   paiddate: Date,
   referenceNumber: String,
   chequenumber: String,
@@ -70,5 +72,9 @@ const CounterFee2TransactionSchema = new mongoose.Schema({
 CounterFee2TransactionSchema.index({ colid: 1, transactionid: 1 });
 CounterFee2TransactionSchema.index({ colid: 1, paiddate: 1 });
 CounterFee2TransactionSchema.index({ colid: 1, regno: 1 });
+CounterFee2TransactionSchema.index({ colid: 1, receiptno: 1 });
+CounterFee2TransactionSchema.pre("save", async function setReceiptNumber() {
+  if (this.isNew && !this.receiptno) this.receiptno = await require("../services/feeReceiptSettings").nextNumber(this) || undefined;
+});
 
 module.exports = mongoose.model("CounterFee2Transactionds", CounterFee2TransactionSchema);

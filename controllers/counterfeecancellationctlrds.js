@@ -21,7 +21,7 @@ function match(req) {
     if(!filter) continue;
     if (!fields.includes(filter.field) || !String(filter.value || '').trim()) continue;
     const value = {$regex:escape(filter.value),$options:'i'};
-    conditions.push({[`items.${filter.field}`]: value});
+    conditions.push(filter.field==='transactionid'?{$or:[{'items.transactionid':value},{receiptno:value}]}:{[`items.${filter.field}`]: value});
   }
   if (req.body.from || req.body.to) {
     const range = {};
@@ -48,7 +48,7 @@ router.post('/list',async(req,res) => {
 router.post('/report',async(req,res) => {
   try {
     const data=await Audit.aggregate([{$match:match(req)},{$unwind:'$items'},{$match:match(req)},{$sort:{cancelledat:-1}}]);
-    res.json({data:data.map((row,index)=>({...row.items,_id:String(row._id)+'-'+index,cancelreason:row.cancelreason,cancelnote:row.cancelnote,cancelledat:row.cancelledat,cancelledby:row.cancelledby,transactionid:row.transactionid}))});
+    res.json({data:data.map((row,index)=>({...row.items,_id:String(row._id)+'-'+index,cancelreason:row.cancelreason,cancelnote:row.cancelnote,cancelledat:row.cancelledat,cancelledby:row.cancelledby,transactionid:row.receiptno||row.transactionid}))});
   } catch(error) {res.status(400).json({message:error.message});}
 });
 router.post('/cancel',async(req,res) => {
@@ -74,7 +74,7 @@ router.post('/cancel',async(req,res) => {
         const student=await User.findOne({colid:req.actor.colid,regno:ledger.regno,role:'Student'}).select('institution').session(session).lean();
         for(const item of receipt.items.filter(i=>String(i.ledgerid)===entry.id)) snapshots.push({...item,paiddate:receipt.paiddate,paymode:receipt.paymode,transactionid:receipt.transactionid,institution:student?.institution || ledger.institution || ''});
       }
-      await Audit.create([{colid:req.actor.colid,receiptid:receipt._id,transactionid:receipt.transactionid,totalpaid:receipt.totalpaid,cancelreason:reason,cancelnote:note,cancelledby:req.actor.email,cancelledat:new Date(),items:snapshots}],{session});
+      await Audit.create([{colid:req.actor.colid,receiptid:receipt._id,transactionid:receipt.transactionid,receiptno:receipt.receiptno,totalpaid:receipt.totalpaid,cancelreason:reason,cancelnote:note,cancelledby:req.actor.email,cancelledat:new Date(),items:snapshots}],{session});
     });
     res.json({message:'Receipt cancelled and ledger balances reversed'});
   } catch(error) {res.status(400).json({message:error.code===11000?'Receipt already cancelled':error.code===20?'Receipt cancellation requires MongoDB transaction support. No balances were changed.':error.message});}

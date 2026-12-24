@@ -1,7 +1,7 @@
 // Online examination section of Academic coordinator dashboard 2 (/online/...): course groups, releasing results, CO and
 // Bloom reports, and uploads. Exams, answers and the marks transfer are the shared API of facultyExams with { all: true }.
 // It uses the collections of the existing online examination pages. An exam and its records stay with the original user.
-const M = n => require(`../Models/${n}`), relay = require('../services/relay'), examAi = require('../services/examAi'), { inScope } = require('../services/academicCoordinatorScope'), R = require('../services/coordinatorExamRules');
+const M = n => require(`../Models/${n}`), relay = require('../services/relay'), examAi = require('../services/examAi'), { inScope } = require('../services/academicCoordinatorScope'), R = require('../services/coordinatorExamRules'), X = require('../services/facultyExamRules');
 const Exam = M('onlineexamds'), Attempt = M('onlineexamattemptds'), Assignment = M('onlineexamcoursegroupassignmentds'), ClassGroup = M('neplmsclassgroupds'), Release = M('onlineexampublishds'), CO = M('courseoutcomeds'), ConductCourse = M('conductexamcourseds'), Component = M('assessmentcomponentds');
 const { text, key } = R, EXAM = 'academicyear examcontext program programcode semester course coursecode examname examcode durationminutes starttime endtime status user username', MAPPED = 'sections._id sections.sectionname sections.sectiontype sections.questions._id sections.questions.questiontext sections.questions.questionhtml sections.questions.questiontype sections.questions.marks sections.questions.cos sections.questions.bloomlevels';
 function attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq }) {
@@ -102,5 +102,13 @@ function attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq 
       out.push({ ...r, error, warning, found: { p, ids } });
     } return out;
   }, async (a, rows, req) => { const out = []; for (const r of rows) { let error = r.error; if (!error) try { const d = await F.sendMarks(a, req, r.found.p, r.found.ids); if (d.errors.length) error = d.errors.map(e => `${e.regno}: ${e.message}`).join('; ').slice(0, 300); } catch (e) { error = e.message; } out.push(result(r, error, text(r.regno) || r.warning || 'All students')); } return out; });
+
+  // The figures of the Online examination card.
+  async function summary(a, { academicyear, programcode, semester }) {
+    const exams = await examsOf(a, { academicyear: exact(academicyear), ...(programcode ? { programcode: exact(programcode) } : {}), ...(semester ? { semester: exact(semester) } : {}) }), ids = exams.map(x => x._id);
+    const [by, releases] = await Promise.all([F.tally(a, ids), Release.find({ colid: a.colid, examid: { $in: ids } }).select('active startdate enddate').lean()]), now = Date.now(), state = s => exams.filter(x => X.stateOf(x, now) === s), sum = f => Object.values(by).reduce((n, t) => n + t[f], 0), next = state('Scheduled').sort((x, y) => new Date(x.starttime) - new Date(y.starttime))[0];
+    return { exams: exams.length, live: state('Live').length, scheduled: state('Scheduled').length, ended: state('Ended').length, draft: state('Draft').length, submitted: sum('submitted'), tomark: sum('tomark'), visible: releases.filter(r => R.releaseState(r) === 'Visible').length, next: next ? { examname: next.examname, course: next.course, starttime: next.starttime } : null };
+  }
+  return { summary };
 }
 module.exports = { attach };

@@ -1,7 +1,7 @@
 // Teaching scheme of Academic coordinator dashboard 2 (/api/v2/academic-coordinator-2/schemes). A scheme is applied to
 // courses of the regulation course map: the course keeps L, T, P, S and the scheme name, and C becomes its credit.
 const Scheme = require('../Models/teachingschemeds'), Course = require('../Models/regulationcoursemapds');
-const { text, key, plural, uniq, idsOf, rowsOf } = require('../services/staffGuard'), { inScope } = require('../services/academicCoordinatorScope');
+const { text, key, exact, plural, uniq, idsOf, rowsOf } = require('../services/staffGuard'), { inScope } = require('../services/academicCoordinatorScope');
 const NUMBERS = [['l', 'Lecture hours'], ['t', 'Tutorial hours'], ['p', 'Practical hours'], ['s', 'Self study hours'], ['c', 'Credits']], TYPES = ['Any', 'Theory', 'Practical'], COURSE = 'academicyear regulation program programcode semester course coursecode coursetype deliverytype credit lecturehours tutorialhours practicalhours selfstudyhours teachingscheme teachingschemeid';
 const LIVE = { status: { $not: /^inactive$/i } };
 function clean(b = {}, others = []) {
@@ -58,5 +58,14 @@ function attach(router, { run, fail, oid }) {
   }
   router.post('/schemes/apply/upload-check', run(async (req, res, a) => res.json({ rows: (await checkApply(a, req.body.rows)).map(({ list, s, ...r }) => r) })));
   router.post('/schemes/apply/upload', run(async (req, res, a) => { const results = []; for (const { list, s, ...r } of await checkApply(a, req.body.rows)) { if (!r.error) await Course.updateMany({ colid: a.colid, _id: { $in: list.map(c => c._id) } }, { $set: { ...patch(s), user: a.email } }); results.push({ rowNumber: r.rowNumber, course: r.course, scheme: r.scheme, status: r.error ? 'Failed' : 'Saved', error: r.error }); } res.json({ results }); }));
+
+  // The figures of the Teaching scheme card: schemes in use, and how many courses on screen have one.
+  async function summary(a, { academicyear, programcode, semester, regulation }) {
+    const q = { colid: a.colid, academicyear, ...LIVE, ...(programcode ? { programcode: exact(programcode) } : {}), ...(regulation ? { regulation: exact(regulation) } : {}), ...(semester ? { semester: exact(semester) } : {}) };
+    const [schemes, courses] = await Promise.all([all(a), Course.find(q).select('academicyear regulation programcode semester coursecode teachingschemeid').limit(10000).lean()]), mine = courses.filter(c => inScope(a.scope, c)), names = new Map(schemes.map(s => [String(s._id), s])), used = new Map();
+    for (const c of mine) if (names.has(text(c.teachingschemeid))) used.set(text(c.teachingschemeid), (used.get(text(c.teachingschemeid)) || 0) + 1);
+    return { schemes: schemes.length, active: schemes.filter(s => s.active !== 'No').length, courses: mine.length, applied: [...used.values()].reduce((n, v) => n + v, 0), top: [...used].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, n]) => ({ name: names.get(id).name, code: code(names.get(id)), courses: n })) };
+  }
+  return { summary };
 }
 module.exports = { attach, clean, code, fits };

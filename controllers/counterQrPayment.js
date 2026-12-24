@@ -17,9 +17,9 @@ const run = fn => async (req, res) => {
   }
 };
 async function receiptOf(colid, transactionid) {
-  const [data, institution, note] = await Promise.all([Receipt.findOne({ colid, transactionid: text(transactionid) }).lean(), Institution.findOne({ colid }).select('institutionname logolink address').lean(), Note.findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean()]);
+  const [data, institution, note, settings] = await Promise.all([Receipt.findOne({ colid, transactionid: text(transactionid) }).lean(), Institution.findOne({ colid }).select('institutionname logolink address').lean(), Note.findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(colid)]);
   if (!data) throw P.fail('Receipt not found', 404);
-  return { receipt: data, institution: institution || {}, note: note?.note || '' };
+  return { receipt: data, institution: institution || {}, note: note?.note || '', settings };
 }
 
 const staff = express.Router();

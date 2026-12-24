@@ -8,10 +8,10 @@ const FeesReceiptNote = require("../Models/feesreceiptnoteds");
 const allowedFilters = [
   "academicyear", "admissionyear", "student", "regno", "user", "regulation", "major", "minor",
   "program", "programcode", "semester", "section", "feegroup", "feeitem", "feebook",
-  "cashbook", "feecategory", "feetype", "paymode", "transactionid", "referenceNumber"
+  "cashbook", "feecategory", "feetype", "paymode", "transactionid", "receiptno", "referenceNumber"
 ];
 
-const ledgerFilters = allowedFilters.filter((field) => !["paymode", "transactionid", "referenceNumber"].includes(field));
+const ledgerFilters = allowedFilters.filter((field) => !["paymode", "transactionid", "receiptno", "referenceNumber"].includes(field));
 
 function toNumber(value, fallback = undefined) {
   if (value === "" || value === null || value === undefined) return fallback;
@@ -61,7 +61,7 @@ function applyQueryFilters(query, source, fields) {
   fields.forEach((field) => {
     const value = source[field];
     if (!value) return;
-    if (["student", "feeitem", "feegroup", "regno", "transactionid", "referenceNumber"].includes(field)) query[field] = regex(value);
+    if (["student", "feeitem", "feegroup", "regno", "transactionid", "receiptno", "referenceNumber"].includes(field)) query[field] = regex(value);
     else query[field] = value;
   });
 }
