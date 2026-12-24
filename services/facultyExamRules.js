@@ -14,11 +14,11 @@ function questionErrors(q, old) {
   return e;
 }
 // others: exams of the same teacher and institution. old: the saved exam. cos: CO numbers of the course.
-function cleanExam(input = {}, { others = [], old = null, course = {}, cos = null, attempts = 0, running = 0 } = {}) {
+function cleanExam(input = {}, { others = [], codes = [], old = null, course = {}, cos = null, attempts = 0, running = 0 } = {}) {
   const errors = {}, value = { examname: text(input.examname), examcode: text(input.examcode).toUpperCase(), instructions: text(input.instructions), status: STATUS.find(s => key(s) === key(input.status || 'Draft')) || '' }, start = moment(input.starttime), end = moment(input.endtime), minutes = num(input.durationminutes);
   if (!value.examname) errors.examname = 'Enter the exam name'; else if (value.examname.length > 200) errors.examname = 'Use at most 200 characters'; else if (others.some(o => key(o.examname) === key(value.examname) && key(o.coursecode) === key(course.coursecode) && key(o.academicyear) === key(course.academicyear) && key(o.programcode) === key(course.programcode))) errors.examname = 'This course already has an exam with this name';
-  if (!value.examcode) { const used = new Set(others.map(o => key(o.examcode))); let n = 1; while (used.has(key(`${course.coursecode}-E${n}`))) n++; value.examcode = `${text(course.coursecode).toUpperCase()}-E${n}`; }
-  else if (!/^[\w./-]{2,40}$/.test(value.examcode)) errors.examcode = 'Use 2 to 40 letters, numbers, - or /'; else if (others.some(o => key(o.examcode) === key(value.examcode) && key(o.academicyear) === key(course.academicyear))) errors.examcode = 'This exam code is already used';
+  if (!value.examcode) { const used = new Set([...others.map(o => o.examcode), ...codes].map(key)); let n = 1; while (used.has(key(`${course.coursecode}-E${n}`))) n++; value.examcode = `${text(course.coursecode).toUpperCase()}-E${n}`; }
+  else if (!/^[\w./-]{2,40}$/.test(value.examcode)) errors.examcode = 'Use 2 to 40 letters, numbers, - or /'; else if (others.some(o => key(o.examcode) === key(value.examcode) && key(o.academicyear) === key(course.academicyear)) || (!old && codes.some(c => key(c) === key(value.examcode)))) errors.examcode = 'This exam code is already used';
   if (!start) errors.starttime = 'Choose the start'; if (!end) errors.endtime = 'Choose the end'; else if (start && end <= start) errors.endtime = 'The end must be after the start';
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) errors.durationminutes = 'Enter 1 to 600 minutes'; else if (start && end > start && minutes * 60000 > end - start) errors.durationminutes = `The exam is open for only ${Math.floor((end - start) / 60000)} minutes`;
   if (value.instructions.length > 5000) errors.instructions = 'Use at most 5,000 characters'; if (!value.status) errors.status = 'Choose Draft or Published';

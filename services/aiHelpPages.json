@@ -265,6 +265,21 @@
     "path": "/payroll-dashboard-2"
   },
   {
+    "group": "Dashboard",
+    "title": "My salary and tax",
+    "path": "/my-salary-tax"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Recruitment dashboard",
+    "path": "/recruitment-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "My interview panels",
+    "path": "/recruitment-my-interviews"
+  },
+  {
     "group": "Lead document approval",
     "title": "Lead document approval dashboard",
     "path": "/crm2-lead-doc-approval"
@@ -4461,6 +4476,16 @@
   },
   {
     "group": "Pre Exam Ayurveda",
+    "title": "Submit paper - Nursing format",
+    "path": "/pre-exam-ayurveda/submit-paper-nursing"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
+    "title": "Submit paper - BCA format",
+    "path": "/pre-exam-ayurveda/submit-paper-bca"
+  },
+  {
+    "group": "Pre Exam Ayurveda",
     "title": "Paper selection",
     "path": "/pre-exam-ayurveda/paper-selection"
   },
@@ -4543,6 +4568,16 @@
     "group": "Ayurveda Marks",
     "title": "Enter marks",
     "path": "/ayurveda-marks/enter-marks"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Enter marks - Nursing format",
+    "path": "/ayurveda-marks/enter-marks-nursing"
+  },
+  {
+    "group": "Ayurveda Marks",
+    "title": "Enter marks - BCA format",
+    "path": "/ayurveda-marks/enter-marks-bca"
   },
   {
     "group": "Ayurveda Marks",

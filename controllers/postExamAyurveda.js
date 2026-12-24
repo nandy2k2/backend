@@ -5,12 +5,13 @@ const router = require('express').Router(), jwt = require('jsonwebtoken'), multe
 const Exam = require('../Models/preexamayurvedads'), User = require('../Models/user');
 const { Attendance, File, OmrKey, Omr, Order, Sheet, Result, Recheck, Ufm, Marksheet } = require('../Models/postexamayurvedads');
 const E = require('../services/ayurvedaExamRules'), P = require('../services/preExamAyurvedaRules'), C = require('../services/preExamAyurvedaConductRules'), D = require('../services/preExamAyurvedaData'), X = require('../services/postExamAyurvedaRules');
+const F = require('../services/ayurvedaPaperFormats'), { Paper: SetPaper } = require('../Models/preexamayurvedaconductds');
 const store = require('../services/examFileStore'), omrReader = require('../services/omrReader');
 const { fail } = E, { same, text } = P, { exact } = D;
 
 const pages = {
   ...Object.fromEntries(['attendance', 'attendance-report', 'answer-sheets', 'answer-sheet-view', 'omr', 'solutions', 'assessment-order', 'recheck-allocation', 'ufm'].map(p => [p, `/post-exam-ayurveda/${p}`])),
-  ...Object.fromEntries(['enter-marks', 'finalize', 'recheck-marks', 'grace-rules', 'apply-grace', 'marksheet', 'dashboard'].map(p => [p, `/ayurveda-marks/${p}`])),
+  ...Object.fromEntries([...F.marksPages, 'finalize', 'recheck-marks', 'grace-rules', 'apply-grace', 'marksheet', 'dashboard'].map(p => [p, `/ayurveda-marks/${p}`])),
   'practical-allocation': '/ayurveda-practical/allocation', 'practical-marks': '/ayurveda-practical/marks-entry'
 };
 async function guard(req, res, next) {
@@ -83,6 +84,7 @@ router.get(`${base}/courses`, handle(async (req, res) => {
   }) });
 }));
 
+const marking = [...F.marksPages, 'recheck-marks'];
 // ---------- One course: students with what each page needs ----------
 router.get(one, handle(async (req, res) => {
   only(req, 'attendance', 'attendance-report', 'answer-sheets', 'answer-sheet-view', 'omr', 'solutions', 'ufm');
@@ -97,11 +99,15 @@ router.get(one, handle(async (req, res) => {
   if (page === 'omr') {
     const [key, reads, order, targets, ollama, keys] = await Promise.all([OmrKey.findOne(c.where).lean(), Omr.find(c.where).lean(), Order.findOne(c.where).lean(), examPapers(req.actor.colid, c), require('../Models/ollamaconfigurationds').find({ colid: req.actor.colid, active: /^yes$/i }).select('name modelname').lean(), require('../Models/aiconfigurationds').find({ colid: req.actor.colid, active: /^yes$/i, apikey: { $nin: [null, ''] } }).select('type').lean()]);
     out.students = out.students.map(s => { const r = reads.find(x => x.studentid === s.studentid); return { ...s, omr: r ? { fileid: r.fileid, answers: r.answers, total: r.total, status: r.status, reasons: r.reasons, seatno: r.seatno, provider: r.provider, model: r.model } : null }; });
-    const pattern = order?.pattern || E.defaultPattern, near = targets.find(t => same(t.academicyear, c.exam.academicyear));
-    Object.assign(out, { pattern, key: key ? { ...key, _id: String(key._id) } : null, targets: targets.map(t => ({ _id: String(t._id), label: t.label })), suggested: near ? String(near._id) : '', ai: { models: omrReader.models, ollama: ollama.map(o => ({ _id: String(o._id), name: o.name, model: o.modelname })), ready: { Gemini: keys.some(k => /^gemini$/i.test(k.type)), Claude: keys.some(k => /^(claude|anthropic)$/i.test(k.type)), OpenAI: keys.some(k => /^(openai|chatgpt)$/i.test(k.type)), Ollama: ollama.length > 0 } } });
+    const papers = await acceptedOf(c.where), format = formatFor(order, papers), pattern = order?.pattern || F.formats[format].pattern, near = targets.find(t => same(t.academicyear, c.exam.academicyear));
+    Object.assign(out, { pattern, paperKeys: answerKeys(papers, format), key: key ? { ...key, _id: String(key._id) } : null, targets: targets.map(t => ({ _id: String(t._id), label: t.label })), suggested: near ? String(near._id) : '', ai: { models: omrReader.models, ollama: ollama.map(o => ({ _id: String(o._id), name: o.name, model: o.modelname })), ready: { Gemini: keys.some(k => /^gemini$/i.test(k.type)), Claude: keys.some(k => /^(claude|anthropic)$/i.test(k.type)), OpenAI: keys.some(k => /^(openai|chatgpt)$/i.test(k.type)), Ollama: ollama.length > 0 } } });
   }
   res.json(out);
 }));
+// Accepted question papers of a course: they decide the suggested format and give the right answers of the MCQs.
+const acceptedOf = where => SetPaper.find({ colid: where.colid, examid: where.examid, coursecode: exact(where.coursecode), status: 'Accepted' }).sort({ type: 1, decidedAt: 1 }).select('type format questions.no questions.section questions.answer').lean();
+const formatFor = (order, papers) => (order ? F.keyOf(order) : F.keyOf(papers[0]));
+const answerKeys = (papers, format) => papers.filter(p => F.keyOf(p) === format).map(p => ({ type: p.type, answers: p.questions.filter(q => q.answer).map(q => ({ no: q.no, section: q.section, answer: q.answer })) })).filter(p => p.answers.length);
 
 // ---------- Attendance ----------
 router.post(`${one}/attendance`, handle(async (req, res) => {
@@ -157,13 +163,13 @@ router.post('/:page/file/:id/delete', handle(async (req, res) => {
   res.json({ ok: true });
 }));
 router.get('/:page/file/:id', handle(async (req, res) => {
-  only(req, ...Object.keys(kinds), 'answer-sheet-view', 'enter-marks', 'recheck-marks');
+  only(req, ...Object.keys(kinds), 'answer-sheet-view', ...marking);
   const page = req.params.page, f = await File.findOne({ _id: req.params.id, colid: req.actor.colid }).lean();
   if (!f) throw fail('File not found', 404);
-  if (page === 'enter-marks' || page === 'recheck-marks') {
+  if (marking.includes(page)) {
     // Examiners only open the solutions and the answer books of their own allocation.
     const where = { colid: f.colid, examid: f.examid, coursecode: f.coursecode }, me = req.actor.email || '-';
-    const mine = page === 'enter-marks' ? (await Order.findOne(where).lean())?.examiners.filter(e => same(e.email, me)) || [] : await Recheck.find({ ...where, email: exact(me) }).lean();
+    const mine = page !== 'recheck-marks' ? (await Order.findOne(where).lean())?.examiners.filter(e => same(e.email, me)) || [] : await Recheck.find({ ...where, email: exact(me) }).lean();
     if (!mine.length || !(f.kind === 'solution' || (f.kind === 'answer' && mine.some(e => e.students.includes(f.studentid))))) throw fail('File not found', 404);
   } else if ((kinds[page] || 'answer') !== f.kind) throw fail('File not found', 404);
   const data = await store.get(f);
@@ -214,8 +220,8 @@ async function omrPush(c, key, changes, g) {
 const omrView = r => ({ fileid: r.fileid, answers: r.answers, total: r.total, status: r.status, reasons: r.reasons, seatno: r.seatno, provider: r.provider, model: r.model });
 router.post(`${one}/omr/key`, handle(async (req, res) => {
   only(req, 'omr');
-  const c = await courseOf(req), order = await Order.findOne(c.where).select('pattern').lean(), old = await OmrKey.findOne(c.where).lean();
-  const data = X.cleanKey(req.body || {}, order?.pattern), target = String(req.body?.targetpaperid || '');
+  const c = await courseOf(req), order = await Order.findOne(c.where).select('pattern format').lean(), old = await OmrKey.findOne(c.where).lean();
+  const data = X.cleanKey(req.body || {}, order?.pattern || F.formats[formatFor(null, await acceptedOf(c.where))].pattern), target = String(req.body?.targetpaperid || '');
   if (target && !(await examPapers(req.actor.colid, c)).some(p => String(p._id) === target)) throw fail('Choose the Exam Ayurveda course again');
   if ((old?.revision || 0) !== Number(req.body?.revision || 0)) throw fail(stale, 409);
   // A corrected key marks every sheet again from the answers already read.
@@ -255,13 +261,13 @@ router.post(`${one}/omr/review`, handle(async (req, res) => {
 }));
 
 // ---------- Assessment order ----------
-const orderView = o => (o ? { ...o, _id: String(o._id), examiners: o.examiners.map(e => ({ ...e, id: String(e._id) })) } : null);
+const orderView = o => (o ? { ...o, format: F.keyOf(o), _id: String(o._id), examiners: o.examiners.map(e => ({ ...e, id: String(e._id) })) } : null);
 router.get(`${one}/order`, handle(async (req, res) => {
   only(req, 'assessment-order');
   const c = await courseOf(req), order = await Order.findOne(c.where).lean();
-  const [staff, files, sheets] = await Promise.all([D.staffOf(req.actor.colid), File.find({ ...c.where, kind: 'answer' }).select('studentid').lean(), order ? Sheet.find({ colid: c.where.colid, orderid: String(order._id) }).lean() : []]);
+  const [staff, files, sheets, papers] = await Promise.all([D.staffOf(req.actor.colid), File.find({ ...c.where, kind: 'answer' }).select('studentid').lean(), order ? Sheet.find({ colid: c.where.colid, orderid: String(order._id) }).lean() : [], acceptedOf(c.where)]);
   const scans = {}; files.forEach(f => { scans[f.studentid] = (scans[f.studentid] || 0) + 1; });
-  res.json({ exam: c.exam, course: c.course, books: c.present.map(({ photo, ...s }) => ({ ...s, scans: scans[s.studentid] || 0 })), absent: count(c.students, s => s.attendance === 'A'), unmarked: count(c.students, s => !s.attendance), staff: staff.map(u => ({ name: u.name, email: u.email, role: u.role })), defaultPattern: E.defaultPattern, order: orderView(order), marked: Object.fromEntries(sheets.map(s => [s.allotid, { submitted: s.submitted, ids: Object.keys(s.entries || {}).filter(k => typeof s.entries[k]?.total === 'number') }])) });
+  res.json({ exam: c.exam, course: c.course, books: c.present.map(({ photo, ...s }) => ({ ...s, scans: scans[s.studentid] || 0 })), absent: count(c.students, s => s.attendance === 'A'), unmarked: count(c.students, s => !s.attendance), staff: staff.map(u => ({ name: u.name, email: u.email, role: u.role })), defaultPattern: E.defaultPattern, formats: Object.entries(F.formats).map(([key, f]) => ({ key, label: f.label, pattern: f.pattern, total: E.totalOf(f.pattern), page: f.marksTitle })), accepted: papers.length ? F.keyOf(papers[0]) : '', order: orderView(order), marked: Object.fromEntries(sheets.map(s => [s.allotid, { submitted: s.submitted, ids: Object.keys(s.entries || {}).filter(k => typeof s.entries[k]?.total === 'number') }])) });
 }));
 router.post(`${one}/order`, handle(async (req, res) => {
   only(req, 'assessment-order');
@@ -291,7 +297,7 @@ async function letterOf(req) {
   const c = await courseOf(req), order = await Order.findOne(c.where).lean(), examiner = order?.examiners.find(e => String(e._id) === req.params.allot);
   if (!examiner) throw fail('Examiner not found', 404);
   const exam = examLike(c.exam, await D.institutionOf(req.actor.colid)), paper = { ...order, ...examFields(c.exam) };
-  return { order, examiner, subject: `Appointment as Examiner ${examiner.slot}: ${order.course} (${order.coursecode}), ${exam.title}`, html: E.letterHtml({ exam, paper, examiner, issued: today(), menu: 'Ayurveda Marks > Enter marks', books: examiner.students.length }) };
+  return { order, examiner, subject: `Appointment as Examiner ${examiner.slot}: ${order.course} (${order.coursecode}), ${exam.title}`, html: E.letterHtml({ exam, paper, examiner, issued: today(), menu: `Ayurveda Marks > ${F.formats[F.keyOf(order)].marksTitle}`, books: examiner.students.length }) };
 }
 router.get(`${one}/letter/:allot`, handle(async (req, res) => { only(req, 'assessment-order'); const l = await letterOf(req); res.json({ html: l.html, subject: l.subject, to: l.examiner.email, sentAt: l.examiner.letterSentAt || null }); }));
 router.post(`${one}/letter/:allot/send`, handle(async (req, res) => {
@@ -308,29 +314,31 @@ async function sendLetter(req, l) {
 }
 
 // ---------- Enter marks and Rechecking marks: only the signed-in examiner's own books ----------
-const marking = ['enter-marks', 'recheck-marks'], recheckPage = req => req.params.page === 'recheck-marks';
+const recheckPage = req => req.params.page === 'recheck-marks';
 const canEnter = (order, job, sheet, isRecheck) => (isRecheck ? order.status === 'Finalised' : order.status === 'Open') && !sheet?.submitted && today() >= job.startdate && today() <= job.enddate;
-const jobPaper = (order, job, exam, isRecheck) => ({ _id: String(job.id), ...examFields(exam), course: order.course, coursecode: order.coursecode, pattern: order.pattern, totalmarks: order.totalmarks, startdate: job.startdate, enddate: job.enddate, status: isRecheck ? 'Open' : order.status });
+const jobPaper = (order, job, exam, isRecheck) => ({ _id: String(job.id), ...examFields(exam), course: order.course, coursecode: order.coursecode, format: F.keyOf(order), pattern: order.pattern, totalmarks: order.totalmarks, startdate: job.startdate, enddate: job.enddate, status: isRecheck ? 'Open' : order.status });
 router.get('/:page/mine', handle(async (req, res) => {
   only(req, ...marking);
   const colid = req.actor.colid, me = exact(req.actor.email || '-'), re = recheckPage(req);
-  let jobs;
+  let jobs, elsewhere = [];
   if (re) {
     const list = await Recheck.find({ colid, email: me }).lean(), orders = await Order.find({ colid, _id: { $in: list.map(r => r.orderid) } }).lean();
     jobs = list.map(r => ({ order: orders.find(o => String(o._id) === r.orderid), job: { ...r, id: r._id, slot: 0 }, sheet: r })).filter(j => j.order);
   } else {
-    const orders = await Order.find({ colid, 'examiners.email': me }).lean(), mine = orders.flatMap(o => o.examiners.filter(e => same(e.email, req.actor.email)).map(e => ({ order: o, job: { ...e, id: e._id, startdate: o.startdate, enddate: o.enddate } })));
+    const all = await Order.find({ colid, 'examiners.email': me }).lean(), here = o => F.formats[F.keyOf(o)].marks === req.params.page, orders = all.filter(here), mine = orders.flatMap(o => o.examiners.filter(e => same(e.email, req.actor.email)).map(e => ({ order: o, job: { ...e, id: e._id, startdate: o.startdate, enddate: o.enddate } })));
+    elsewhere = Object.values(F.formats).filter(f => f.marks !== req.params.page).map(f => ({ title: f.marksTitle, courses: count(all, o => F.formats[F.keyOf(o)] === f) })).filter(x => x.courses);
     const sheets = await Sheet.find({ colid, allotid: { $in: mine.map(m => String(m.job.id)) } }).lean();
     jobs = mine.map(m => ({ ...m, sheet: sheets.find(s => s.allotid === String(m.job.id)) }));
   }
   const exams = new Map((await Exam.find({ colid, _id: { $in: jobs.map(j => j.order.examid) } }).lean()).map(e => [String(e._id), e]));
-  res.json({ today: today(), papers: jobs.filter(j => exams.has(j.order.examid)).map(({ order, job, sheet }) => { const exam = exams.get(order.examid), mine = { slot: job.slot, entered: count(job.students, id => typeof sheet?.entries?.[id]?.total === 'number'), submitted: !!sheet?.submitted }; return { ...jobPaper(order, job, exam, re), pattern: undefined, students: job.students.length, exam: examLike(exam), slot: job.slot, mine, open: canEnter(order, job, sheet, re) }; }) });
+  res.json({ today: today(), elsewhere, papers: jobs.filter(j => exams.has(j.order.examid)).map(({ order, job, sheet }) => { const exam = exams.get(order.examid), mine = { slot: job.slot, entered: count(job.students, id => typeof sheet?.entries?.[id]?.total === 'number'), submitted: !!sheet?.submitted }; return { ...jobPaper(order, job, exam, re), pattern: undefined, students: job.students.length, exam: examLike(exam), slot: job.slot, mine, open: canEnter(order, job, sheet, re) }; }) });
 }));
 async function jobOf(req) {
   const colid = req.actor.colid, id = req.params.id, re = recheckPage(req); let order, job, sheet;
   if (re) { sheet = await Recheck.findOne({ _id: id, colid, email: exact(req.actor.email || '-') }).lean(); order = sheet && await Order.findOne({ _id: sheet.orderid, colid }).lean(); job = sheet && { ...sheet, id: sheet._id, slot: 0 }; }
   else { order = await Order.findOne({ colid, 'examiners._id': id }).lean(); const e = order?.examiners.find(x => String(x._id) === id && same(x.email, req.actor.email)); job = e && { ...e, id: e._id, startdate: order.startdate, enddate: order.enddate }; sheet = job && await Sheet.findOne({ colid, allotid: id }).lean(); }
   if (!order || !job) throw fail('This allocation is not assigned to you', 404);
+  if (!re && F.formats[F.keyOf(order)].marks !== req.params.page) throw fail(`Marks of this course are entered on ${F.formats[F.keyOf(order)].marksTitle}`, 409);
   const where = { colid, examid: order.examid, coursecode: order.coursecode }, key = await OmrKey.findOne(where).lean();
   const reads = key && X.keyFits(key, order.pattern) ? await Omr.find({ ...where, status: 'Updated', studentid: { $in: job.students } }).lean() : [];
   return { order, job, sheet, re, where, omr: Object.fromEntries(reads.map(r => [r.studentid, r.marks])) };
@@ -340,9 +348,9 @@ router.get('/:page/sheet/:id', handle(async (req, res) => {
   only(req, ...marking);
   const { order, job, sheet, re, where, omr } = await jobOf(req), colid = req.actor.colid, exam = await Exam.findOne({ _id: order.examid, colid }).lean();
   if (!exam) throw fail('Exam not found', 404);
-  const [roll, files] = await Promise.all([approvedOf(colid, { _id: order.examid }), File.find({ ...where, $or: [{ kind: 'solution' }, { kind: 'answer', studentid: { $in: job.students } }] }).select('kind studentid name mime size').sort({ createdAt: 1 }).lean()]);
+  const [roll, files, papers] = await Promise.all([approvedOf(colid, { _id: order.examid }), File.find({ ...where, $or: [{ kind: 'solution' }, { kind: 'answer', studentid: { $in: job.students } }] }).select('kind studentid name mime size').sort({ createdAt: 1 }).lean(), acceptedOf(where)]);
   const view = f => ({ _id: String(f._id), name: f.name, mime: f.mime, size: f.size }), books = {}; files.filter(f => f.kind === 'answer').forEach(f => { (books[f.studentid] = books[f.studentid] || []).push(view(f)); });
-  res.json({ today: today(), exam: examLike(exam), paper: jobPaper(order, job, exam, re), slot: job.slot, questions: E.questions(order.pattern), students: roll.filter(r => job.students.includes(r.studentid)).map(r => ({ _id: r.studentid, regno: r.regno, name: r.name, seatno: r.seatno || '' })), sheet: sheetView(sheet, omr), omr, books, solutions: files.filter(f => f.kind === 'solution').map(view), open: canEnter(order, job, sheet, re) || (!!sheet?.submitted && order.status === (re ? 'Finalised' : 'Open')) });
+  res.json({ today: today(), exam: examLike(exam), paper: jobPaper(order, job, exam, re), slot: job.slot, answerKeys: answerKeys(papers, F.keyOf(order)), questions: E.questions(order.pattern), students: roll.filter(r => job.students.includes(r.studentid)).map(r => ({ _id: r.studentid, regno: r.regno, name: r.name, seatno: r.seatno || '' })), sheet: sheetView(sheet, omr), omr, books, solutions: files.filter(f => f.kind === 'solution').map(view), open: canEnter(order, job, sheet, re) || (!!sheet?.submitted && order.status === (re ? 'Finalised' : 'Open')) });
 }));
 router.post('/:page/sheet/:id/save', handle(async (req, res) => {
   only(req, ...marking);

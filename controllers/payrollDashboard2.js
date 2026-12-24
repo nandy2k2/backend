@@ -6,7 +6,7 @@ const User = require('../Models/user'), Structure = require('../Models/hrstructu
 const StaffBank = require('../Models/userbankaccountds'), DebitBank = require('../Models/institutionbankaccountds'), InsDetails = require('../Models/insdetails');
 const { Slip, Ledger, Neft, Format, Log } = require('../Models/payrolldashboardds');
 const { canOpen } = require('../services/crm2PageAccess'), increments = require('../services/hrAppraisalIncrement');
-const R = require('../services/payrollRules');
+const R = require('../services/payrollRules'), T = require('../services/payrollTax'), S = require('../services/payrollStatutory'), { Entry, Declaration } = require('../Models/payrolltaxds');
 const { text, key, round, sum } = R;
 const PAGE = '/payroll-dashboard-2', STAFF = { role: { $not: /^student$/i } }, MODES = ['NEFT', 'Bank transfer', 'RTGS', 'IMPS', 'UPI', 'Cheque', 'Cash'];
 const exact = v => new RegExp(`^${text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
@@ -54,7 +54,7 @@ const FAR = '2100-12-31';
 // Finishes or undoes work that was cut off (for example by a restart), so nothing stays locked.
 async function tidy(a) {
   const old = new Date(Date.now() - 120000), stuck = await Slip.find({ colid: a.colid, status: 'Processing', claimedat: { $lt: old } }).select('_id').lean();
-  for (const s of stuck) { await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { status: 'Draft' } }); }
+  for (const s of stuck) { if (await Entry.exists({ colid: a.colid, slipid: s._id, challanid: { $nin: ['', 'reversing'] } })) { await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { status: 'Processed' } }); continue; } await Entry.deleteMany({ colid: a.colid, slipid: s._id }); await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { status: 'Draft' } }); }
   await Neft.updateMany({ colid: a.colid, status: 'Paying', updatedAt: { $lt: old } }, { $set: { status: 'Open' } });
   const held = await Slip.find({ colid: a.colid, batchid: { $ne: '' }, claimedat: { $lt: old } }).select('batchid').lean(); if (!held.length) return;
   const files = new Set((await Neft.find({ colid: a.colid, status: { $in: ['Open', 'Paying'] } }).select('_id').lean()).map(n => String(n._id)));
@@ -64,16 +64,17 @@ async function tidy(a) {
 /* ---------- dashboard ---------- */
 router.get('/summary', run(async (req, a) => {
   const p = period(req.query.period), today = R.today(); await tidy(a);
-  const [people, assigned, heads, slips, due, batches, months, banks, debit] = await Promise.all([
+  const [people, assigned, heads, slips, due, batches, months, banks, debit, tax, waiting, settings] = await Promise.all([
     staff(a), assignments(a), Structure.countDocuments({ colid: a.colid }), Slip.find({ colid: a.colid, period: p.period }).select('empid status net paid gross deductions department batchid').lean(),
     Ledger.aggregate([{ $match: { colid: a.colid } }, { $group: { _id: null, entries: { $sum: 1 }, balance: { $sum: '$balance' }, overdue: { $sum: { $cond: [{ $lt: ['$duedate', today] }, '$balance', 0] } } } }]),
     Neft.aggregate([{ $match: { colid: a.colid, status: 'Open' } }, { $group: { _id: null, n: { $sum: 1 }, total: { $sum: '$total' } } }]),
     Slip.aggregate([{ $match: { colid: a.colid, status: 'Processed' } }, { $group: { _id: '$period', gross: { $sum: '$gross' }, deductions: { $sum: '$deductions' }, net: { $sum: '$net' }, paid: { $sum: '$paid' }, employees: { $sum: 1 } } }, { $sort: { _id: -1 } }, { $limit: 12 }]),
-    StaffBank.distinct('owneruser', { colid: a.colid, status: /^active$/i }), DebitBank.countDocuments({ colid: a.colid, status: /^active$/i })
+    StaffBank.distinct('owneruser', { colid: a.colid, status: /^active$/i }), DebitBank.countDocuments({ colid: a.colid, status: /^active$/i }),
+    Entry.aggregate([{ $match: { colid: a.colid, challanid: '', total: { $gt: 0 } } }, { $group: { _id: '$kind', due: { $sum: '$total' }, overdue: { $sum: { $cond: [{ $lt: ['$duedate', today] }, '$total', 0] } } } }]), Declaration.countDocuments({ colid: a.colid, taxyear: T.taxYearOf(p.period), status: 'Submitted' }), S.settingsOf(a.colid)
   ]);
   const active = people.filter(u => u.active), done = slips.filter(s => s.status === 'Processed'), withPay = active.filter(u => (assigned.get(u.empid) || []).some(R.live)), bank = new Set(banks.map(key)), depts = new Map();
   for (const s of done) depts.set(s.department || 'No department', round((depts.get(s.department || 'No department') || 0) + s.net));
-  return { period: p.period, label: p.label, employees: active.length, assigned: withPay.length, structures: heads, processed: done.length, drafts: slips.filter(s => s.status !== 'Processed').length, gross: sum(done, s => s.gross), deductions: sum(done, s => s.deductions), net: sum(done, s => s.net), paid: sum(done, s => s.paid), nobank: withPay.filter(u => !bank.has(u.empid)).length, debitaccounts: debit, ledger: { entries: due[0]?.entries || 0, balance: round(due[0]?.balance), overdue: round(due[0]?.overdue) }, neft: { open: batches[0]?.n || 0, total: round(batches[0]?.total) }, departments: [...depts].map(([name, net]) => ({ name, net })).sort((x, y) => y.net - x.net), months: months.reverse().map(m => ({ ...m, period: m._id, label: R.periodOf(m._id)?.label })) };
+  return { tax: { ready: settings.ready, waiting, due: Object.fromEntries(tax.map(t => [t._id, round(t.due)])), overdue: sum(tax, t => t.overdue) }, period: p.period, label: p.label, employees: active.length, assigned: withPay.length, structures: heads, processed: done.length, drafts: slips.filter(s => s.status !== 'Processed').length, gross: sum(done, s => s.gross), deductions: sum(done, s => s.deductions), net: sum(done, s => s.net), paid: sum(done, s => s.paid), nobank: withPay.filter(u => !bank.has(u.empid)).length, debitaccounts: debit, ledger: { entries: due[0]?.entries || 0, balance: round(due[0]?.balance), overdue: round(due[0]?.overdue) }, neft: { open: batches[0]?.n || 0, total: round(batches[0]?.total) }, departments: [...depts].map(([name, net]) => ({ name, net })).sort((x, y) => y.net - x.net), months: months.reverse().map(m => ({ ...m, period: m._id, label: R.periodOf(m._id)?.label })) };
 }));
 router.get('/log', run(async (req, a) => ({ rows: await Log.find({ colid: a.colid }).sort({ createdAt: -1 }).limit(500).lean() })));
 
@@ -165,20 +166,21 @@ async function checkAssign(raw, a) {
 async function saveAssign(rows, a) { const out = []; for (const r of rows) { if (!r.error) await assign(a, r.value.u, r.value.s, r.value.components, r.value.day); out.push({ rowNumber: r.rowNumber, name: r.employee, item: r.structure, status: r.error ? 'Failed' : 'Saved', error: r.error }); } return out; }
 
 /* ---------- monthly salary ---------- */
+const variableErrors = (rows, fixed, settings) => { const v = R.cleanVariable(rows, fixed); v.list.forEach((l, i) => { const m = T.variableProblem(l.item, l.type, settings); if (m) v.errors[`${i}.item`] = v.errors[`${i}.item`] || m; }); return v; };
 async function monthRows(a, p, only) {
-  const [people, assigned, slips, foreign] = await Promise.all([
+  const [people, assigned, slips, foreign, ctx] = await Promise.all([
     staff(a), assignments(a, only), Slip.find({ colid: a.colid, period: p.period }).lean(),
-    HrSalary.distinct('empid', { colid: a.colid, month: { $in: p.months.map(m => exact(m)) }, year: { $in: p.years }, payrollslipid: { $exists: false }, structure: { $ne: 'HR Expense' }, resignationsettlementid: { $exists: false } })
+    HrSalary.distinct('empid', { colid: a.colid, month: { $in: p.months.map(m => exact(m)) }, year: { $in: p.years }, payrollslipid: { $exists: false }, structure: { $ne: 'HR Expense' }, resignationsettlementid: { $exists: false } }), S.contexts(a.colid, p.period, only)
   ]), own = map(slips, s => key(s.empid)), other = new Set(foreign.map(key));
   return people.filter(u => (!only || only.includes(u.empid)) && (own.has(u.empid) || (u.active && (assigned.get(u.empid) || []).length))).map(u => {
     const s = own.get(u.empid), v = assignedView(assigned.get(u.empid), p.end), base = { empid: u.empid, employee: u.employee, department: u.department, designation: u.designation, joined: u.joined, slipid: s ? String(s._id) : '' };
-    if (s && s.status !== 'Draft') return { ...base, employee: s.employee || u.employee, department: s.department, designation: s.designation, structure: s.structure, fixed: s.lines.filter(l => l.kind === 'Fixed'), variable: s.variable, unpaiddays: s.unpaiddays, days: s.days, ...R.compute(s.lines.filter(l => l.kind === 'Fixed'), { variable: s.variable, unpaiddays: s.unpaiddays, days: s.days }), status: s.status, paid: s.paid, duedate: s.duedate, paydate: s.paydate, batchid: s.batchid, problem: '' };
-    const variable = s?.variable || [], unpaiddays = s?.unpaiddays || 0, c = R.compute(v.components, { variable, unpaiddays, days: p.days }), bad = R.cleanVariable(variable, v.components).errors;
+    if (s && s.status !== 'Draft') return { ...base, employee: s.employee || u.employee, department: s.department, designation: s.designation, structure: s.structure, fixed: s.lines.filter(l => l.kind === 'Fixed'), variable: s.variable, unpaiddays: s.unpaiddays, days: s.days, ...R.compute(s.lines.filter(l => l.kind === 'Fixed'), { variable: s.variable, unpaiddays: s.unpaiddays, days: s.days, statutory: s.lines.filter(l => l.kind === 'Statutory') }), detail: s.detail || null, status: s.status, paid: s.paid, duedate: s.duedate, paydate: s.paydate, batchid: s.batchid, problem: '' };
+    const variable = s?.variable || [], unpaiddays = s?.unpaiddays || 0, mine = ctx.of(u.empid), fixed = T.withoutAuto(v.components, ctx.settings), c = T.compute(fixed, { variable, unpaiddays, p }, mine), bad = variableErrors(variable, fixed, ctx.settings).errors;
     const problem = !v.components.length ? (v.later ? `The salary structure starts on ${v.later}` : 'No salary structure for this month') : other.has(u.empid) ? 'Salary for this month was already generated on another HR page' : u.joined && u.joined > p.end ? `Joined on ${u.joined}` : Object.keys(bad).length ? `Variable salary: ${Object.values(bad)[0]}` : !(c.net > 0) ? 'The net salary must be more than zero' : '';
-    return { ...base, structure: v.structure, structureid: v.structureid, fixed: v.components, variable, unpaiddays, days: p.days, ...c, status: 'Draft', paid: 0, duedate: '', paydate: '', batchid: '', problem };
+    return { ...base, structure: v.structure, structureid: v.structureid, fixed, replaced: v.components.filter(x => !fixed.includes(x)).map(x => x.item), variable, unpaiddays, days: p.days, ...c, status: 'Draft', paid: 0, duedate: '', paydate: '', batchid: '', problem, ctx: mine };
   });
 }
-router.get('/process', run(async (req, a) => { const p = period(req.query.period); await tidy(a); await increments.activateDue(a.colid); return { ...p, rows: await monthRows(a, p), items: await variableItems(a), groups: R.GROUPS }; }));
+router.get('/process', run(async (req, a) => { const p = period(req.query.period); await tidy(a); await increments.activateDue(a.colid); return { ...p, rows: (await monthRows(a, p)).map(({ ctx, ...r }) => r), auto: T.auto(await S.settingsOf(a.colid)), items: await variableItems(a), groups: R.GROUPS }; }));
 const USUAL = [['Overtime', 'Earning'], ['Bonus', 'Earning'], ['Incentive', 'Earning'], ['Arrears', 'Earning'], ['Exam duty', 'Earning'], ['Travel reimbursement', 'Earning'], ['TDS', 'Deduction'], ['Advance recovery', 'Deduction'], ['Loan recovery', 'Deduction'], ['Fine', 'Deduction']];
 async function variableItems(a) { const used = await Slip.aggregate([{ $match: { colid: a.colid } }, { $unwind: '$variable' }, { $group: { _id: { item: '$variable.item', type: '$variable.type', group: '$variable.group' } } }, { $limit: 200 }]), m = new Map(USUAL.map(([item, type]) => [key(item), { item, type, group: R.groupOf(item, type === 'Deduction') }])); used.forEach(u => m.set(key(u._id.item), u._id)); return [...m.values()].sort((x, y) => x.item.localeCompare(y.item)); }
 async function saveDraft(a, p, row, variable, unpaiddays) {
@@ -186,16 +188,21 @@ async function saveDraft(a, p, row, variable, unpaiddays) {
 }
 router.post('/process/draft', run(async (req, a) => {
   const p = period(req.body.period), [row] = await monthRows(a, p, [key(req.body.empid)]); if (!row) throw fail('Employee not found', 404); if (row.status !== 'Draft') throw fail('This salary is already processed. Reverse it to make changes.', 409);
-  const v = R.cleanVariable(req.body.variable, row.fixed), days = R.unpaidOf(req.body.unpaiddays, p.days); if (days === null) v.errors.unpaiddays = `Enter 0 to ${p.days}, in full or half days`; checked({ value: 1, errors: v.errors });
-  const c = R.compute(row.fixed, { variable: v.list, unpaiddays: days, days: p.days }); if (!(c.net > 0)) throw fail('The net salary must be more than zero', 400, { errors: { variable: 'The deductions are more than the earnings' } });
+  const v = variableErrors(req.body.variable, row.fixed, row.ctx.settings), days = R.unpaidOf(req.body.unpaiddays, p.days); if (days === null) v.errors.unpaiddays = `Enter 0 to ${p.days}, in full or half days`; checked({ value: 1, errors: v.errors });
+  const c = T.compute(row.fixed, { variable: v.list, unpaiddays: days, p }, row.ctx); if (!(c.net > 0)) throw fail('The net salary must be more than zero', 400, { errors: { variable: 'The deductions are more than the earnings' } });
   await saveDraft(a, p, row, v.list, days); return { message: `Saved for ${row.employee}` };
+}));
+// The popup shows the TDS, PF and ESI again while variable salary is typed. Nothing is saved.
+router.post('/process/preview', run(async (req, a) => {
+  const p = period(req.body.period), [row] = await monthRows(a, p, [key(req.body.empid)]); if (!row || row.status !== 'Draft') throw fail('This salary is already processed', 409);
+  const good = (Array.isArray(req.body.variable) ? req.body.variable : []).filter(v => !Object.keys(R.cleanVariable([v]).errors).length), v = R.cleanVariable(good), days = R.unpaidOf(req.body.unpaiddays, p.days) || 0, { gross, deductions, net, lossofpay, statutory, detail } = T.compute(row.fixed, { variable: v.list, unpaiddays: days, p }, row.ctx); return { gross, deductions, net, lossofpay, statutory, detail };
 }));
 // Adds one variable item to many employees at once. An employee who already has the item gets the new amount.
 router.post('/process/variable', run(async (req, a) => {
   const p = period(req.body.period), ids = list(req.body.empids, key), one = checked((r => ({ value: r.list, errors: Object.fromEntries(Object.entries(r.errors).map(([k, m]) => [k.replace('0.', ''), m])) }))(R.cleanVariable([req.body.line])))[0], rows = await monthRows(a, p, ids.length === 1 ? ids : undefined), skipped = []; let n = 0;
   for (const row of rows.filter(r => ids.includes(r.empid))) {
     if (row.status !== 'Draft') { skipped.push(`${row.employee}: already processed`); continue; }
-    const v = R.cleanVariable([...row.variable.filter(x => key(x.item) !== key(one.item)), one], row.fixed), c = R.compute(row.fixed, { variable: v.list, unpaiddays: row.unpaiddays, days: p.days });
+    const v = variableErrors([...row.variable.filter(x => key(x.item) !== key(one.item)), one], row.fixed, row.ctx.settings), c = T.compute(row.fixed, { variable: v.list, unpaiddays: row.unpaiddays, p }, row.ctx);
     if (Object.keys(v.errors).length || !(c.net > 0)) { skipped.push(`${row.employee}: ${Object.values(v.errors)[0] || 'the net salary would be zero or less'}`); continue; }
     await saveDraft(a, p, row, v.list, row.unpaiddays); n++;
   }
@@ -205,15 +212,20 @@ async function checkVariable(raw, a, body) {
   const p = period(body.period), rows = map(await monthRows(a, p), r => r.empid), plan = new Map();
   const out = rowsOf(raw).map(r => {
     const e = [], row = rows.get(key(r.email)); if (/@example\.com$/i.test(text(r.email))) e.push('This is the sample row'); else if (!row) e.push('No employee with a salary structure has this email'); else if (row.status !== 'Draft') e.push(`Already processed for ${p.label}`);
-    const unpaid = /^unpaid days$/i.test(text(r.item)), days = unpaid ? R.unpaidOf(r.amount, p.days) : 0, v = unpaid ? { list: [], errors: days === null ? { d: `Unpaid days: enter 0 to ${p.days} in Amount` } : {} } : R.cleanVariable([r], row?.fixed || []); e.push(...Object.values(v.errors));
+    const unpaid = /^unpaid days$/i.test(text(r.item)), days = unpaid ? R.unpaidOf(r.amount, p.days) : 0, v = unpaid ? { list: [], errors: days === null ? { d: `Unpaid days: enter 0 to ${p.days} in Amount` } : {} } : variableErrors([r], row?.fixed || [], row?.ctx.settings); e.push(...Object.values(v.errors));
     if (row && !e.length) { if (!plan.has(row.empid)) plan.set(row.empid, { row, items: new Map(row.variable.map(x => [key(x.item), x])), days: row.unpaiddays, seen: new Set() }); const t = plan.get(row.empid), k = unpaid ? 'unpaid days' : key(r.item); if (t.seen.has(k)) e.push('The same item is in an earlier row for this employee'); else { t.seen.add(k); if (unpaid) t.days = days; else t.items.set(k, v.list[0]); } }
     return { ...r, employee: row?.employee || '', empid: row?.empid || '', type: unpaid ? 'Days' : v.list[0]?.type || text(r.type), error: e.join('. ') };
   });
-  for (const t of plan.values()) if (!(R.compute(t.row.fixed, { variable: [...t.items.values()], unpaiddays: t.days, days: p.days }).net > 0)) out.filter(r => r.empid === t.row.empid && !r.error).forEach(r => { r.error = 'The net salary would be zero or less'; });
+  for (const t of plan.values()) if (!(T.compute(t.row.fixed, { variable: [...t.items.values()], unpaiddays: t.days, p }, t.row.ctx).net > 0)) out.filter(r => r.empid === t.row.empid && !r.error).forEach(r => { r.error = 'The net salary would be zero or less'; });
   return Object.assign(out, { plan, p });
 }
 async function saveVariable(rows, a) { for (const [id, t] of rows.plan) if (rows.some(r => r.empid === id && !r.error)) await saveDraft(a, rows.p, t.row, [...t.items.values()], t.days); return rows.map(r => ({ rowNumber: r.rowNumber, name: r.employee || r.email, item: r.item, status: r.error ? 'Failed' : 'Saved', error: r.error })); }
 
+function statutoryEntries(d, p, unpaid) {
+  const out = [], add = (kind, wages, share, employer, detail) => out.push({ kind, wages, share, employer, total: round(share + employer), detail, duedate: T.depositDue(kind, p.period) }); if (!d) return out;
+  if (d.tds) add('TDS', d.tds.wages, d.tds.amount, 0, { regime: d.tds.regime, manual: d.tds.manual, nopan: d.tds.nopan, year: d.tds.year.total, deducted: d.tds.deducted });
+  if (d.pf) add('PF', d.pf.wages, d.pf.employee, d.pf.employer, { ...d.pf, ncp: unpaid }); if (d.esi) add('ESI', d.esi.wages, d.esi.employee, d.esi.employer, d.esi); return out;
+}
 router.post('/process/run', run(async (req, a) => {
   const p = period(req.body.period), ids = new Set(list(req.body.empids, key)), duedate = R.dayOf(req.body.duedate); if (!duedate || duedate < p.start) throw fail('Enter a due date on or after the first day of the month', 400, { errors: { duedate: 'Enter a due date on or after the first day of the month' } });
   await tidy(a); await increments.activateDue(a.colid); const rows = (await monthRows(a, p)).filter(r => ids.has(r.empid)), failed = [], date = R.today(); let n = 0, net = 0;
@@ -223,14 +235,16 @@ router.post('/process/run', run(async (req, a) => {
     // Only one request can move a salary out of Draft, so it can never be added to the ledger twice.
     try { s = await Slip.findOneAndUpdate({ colid: a.colid, empid: row.empid, period: p.period, status: 'Draft' }, { $set: { status: 'Processing', claimedat: new Date(), month: p.month, year: p.year } }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean(); } catch (e) { if (e.code === 11000) { failed.push({ employee: row.employee, reason: 'Already processed' }); continue; } throw e; }
     try {
-      const c = R.compute(row.fixed, { variable: s.variable || [], unpaiddays: s.unpaiddays || 0, days: p.days }); if (!(c.net > 0) || Object.keys(R.cleanVariable(s.variable || [], row.fixed).errors).length) throw fail('The variable salary was changed. Check it and process again.');
+      const c = T.compute(row.fixed, { variable: s.variable || [], unpaiddays: s.unpaiddays || 0, p }, row.ctx); if (!(c.net > 0) || Object.keys(variableErrors(s.variable || [], row.fixed, row.ctx.settings).errors).length) throw fail('The variable salary was changed. Check it and process again.');
       const who = { colid: a.colid, employee: row.employee, department: row.department, designation: row.designation };
       await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id });
       await Ledger.insertMany(c.lines.map(l => ({ ...who, empid: row.empid, date, item: l.item, group: l.group, type: l.type, amount: R.signed(l), balance: R.signed(l), duedate, source: 'Salary', period: p.period, slipid: s._id, remarks: l.remarks, user: a.email })));
       await HrSalary.insertMany(c.lines.map(l => ({ colid: a.colid, name: a.name, user: a.email, year: p.year, month: p.month, duedate: new Date(`${duedate}T00:00:00Z`), structure: row.structure, structureid: row.structureid, employee: row.employee, empid: row.empid, component: l.item, amount: R.signed(l), type: l.type === 'Deduction' ? 'Deduction' : 'Credit', level: 'Active', paystatus: 'Pending', status1: 'Payroll dashboard 2', payrollslipid: s._id })));
-      const done = await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { ...who, status: 'Processed', structure: row.structure, structureid: row.structureid, days: p.days, duedate, lines: c.lines, gross: c.gross, deductions: c.deductions, net: c.net, paid: 0, paydate: '', batchid: '', processedby: a.email, processedat: new Date() } }); if (!done.modifiedCount) throw Error('Salary was changed by another request'); n++; net = round(net + c.net);
+      // The TDS, PF and ESI ledgers: one row for each, with the share of the institution.
+      await Entry.deleteMany({ colid: a.colid, slipid: s._id }); const entries = statutoryEntries(c.detail, p, s.unpaiddays || 0); if (entries.length) await Entry.insertMany(entries.map(e => ({ ...who, empid: row.empid, period: p.period, taxyear: T.taxYearOf(p.period), slipid: s._id, date, user: a.email, ...e })));
+      const done = await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { ...who, status: 'Processed', structure: row.structure, structureid: row.structureid, days: p.days, duedate, lines: c.lines, detail: c.detail, gross: c.gross, deductions: c.deductions, net: c.net, paid: 0, paydate: '', batchid: '', processedby: a.email, processedat: new Date() } }); if (!done.modifiedCount) throw Error('Salary was changed by another request'); n++; net = round(net + c.net);
     } catch (e) {
-      await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { status: 'Draft' } }); if (!e.status) console.error('Payroll dashboard 2', e); failed.push({ employee: row.employee, reason: e.status ? e.message : 'Could not be saved. Try again.' });
+      await Entry.deleteMany({ colid: a.colid, slipid: s._id }); await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id, status: 'Processing' }, { $set: { status: 'Draft' } }); if (!e.status) console.error('Payroll dashboard 2', e); failed.push({ employee: row.employee, reason: e.status ? e.message : 'Could not be saved. Try again.' });
     }
   }
   if (!rows.length) throw fail('None of these employees has a salary structure'); if (n) await record(a, 'Salary processed', `${n} employees, net ${net.toFixed(2)}, due ${duedate}`, p.period);
@@ -242,7 +256,10 @@ router.post('/process/reverse', run(async (req, a) => {
     const s = await Slip.findOneAndUpdate({ _id: id, colid: a.colid, status: 'Processed', paid: 0, batchid: '' }, { $set: { status: 'Processing', claimedat: new Date() } }).lean();
     if (!s) { const now = await Slip.findOne({ _id: id, colid: a.colid }).lean(); failed.push({ employee: now?.employee || 'Unknown', reason: !now ? 'Not found' : now.batchid ? 'It is in an open NEFT file. Cancel the file first.' : now.paid > 0 ? 'It is already paid' : 'It is not processed' }); continue; }
     if (await HrSalary.exists({ colid: a.colid, payrollslipid: s._id, paystatus: 'Settlement transferred' })) { await Slip.updateOne({ _id: s._id }, { $set: { status: 'Processed' } }); failed.push({ employee: s.employee, reason: 'It is part of a final settlement' }); continue; }
-    await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id }, { $set: { status: 'Draft', lines: [], gross: 0, deductions: 0, net: 0 } }); n++; p = s.period;
+    // TDS, PF or ESI that is already deposited cannot be taken back.
+    const mine = { colid: a.colid, slipid: s._id }, held = await Entry.updateMany({ ...mine, challanid: '' }, { $set: { challanid: 'reversing' } }); if (held.matchedCount < await Entry.countDocuments(mine)) { await Entry.updateMany({ ...mine, challanid: 'reversing' }, { $set: { challanid: '' } }); await Slip.updateOne({ _id: s._id }, { $set: { status: 'Processed' } }); failed.push({ employee: s.employee, reason: 'Its TDS, PF or ESI is already deposited. Cancel the challan first.' }); continue; }
+    await Entry.deleteMany(mine);
+    await Ledger.deleteMany({ colid: a.colid, slipid: s._id }); await HrSalary.deleteMany({ colid: a.colid, payrollslipid: s._id }); await Slip.updateOne({ _id: s._id }, { $set: { status: 'Draft', detail: null, lines: [], gross: 0, deductions: 0, net: 0 } }); n++; p = s.period;
   }
   if (!n) throw fail(failed[0].reason, 409, { failed }); await record(a, 'Salary reversed', `${n} employees. Reason: ${reason}`, p); return { message: `Reversed for ${n} employee${n === 1 ? '' : 's'}`, failed };
 }));
@@ -378,9 +395,12 @@ router.post('/neft/cancel', run(async (req, a) => {
 }));
 
 /* ---------- Excel uploads: every row is checked again when it is saved ---------- */
-const UPLOADS = { structures: [checkStructures, saveStructures], assign: [checkAssign, saveAssign], variable: [checkVariable, saveVariable], banks: [checkBanks, saveBanks], ledger: [checkLedger, saveLedger] };
+const taxUploads = require('./payrollTaxAdmin')(router, { run, fail, oid, checked, period, map, record, staff, rowsOf, assignments, assignedView, tidy });
+const UPLOADS = { ...taxUploads, structures: [checkStructures, saveStructures], assign: [checkAssign, saveAssign], variable: [checkVariable, saveVariable], banks: [checkBanks, saveBanks], ledger: [checkLedger, saveLedger] };
 for (const [name, [check, save]] of Object.entries(UPLOADS)) {
   router.post(`/upload/${name}/check`, run(async (req, a) => ({ rows: (await check(req.body.rows, a, req.body)).map(({ value, u, ...r }) => r) })));
   router.post(`/upload/${name}`, run(async (req, a) => ({ results: await save(await check(req.body.rows, a, req.body), a) })));
 }
+// The Recruitment dashboard gives a new employee a salary structure in the same way as Assign to employees.
+router.salary = { structures, assign };
 module.exports = router;

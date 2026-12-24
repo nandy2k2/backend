@@ -132,3 +132,21 @@ test('remedial processing writes to the remedial results only, for students with
     const set=ops[0].updateOne.update.$set;assert.equal(set.mode,'Remedial');assert.deepEqual(set.components.map(c=>[c.code,c.obtained,c.actual]),[['E',40,90]]);
   }finally{s.restore();}
 });
+
+test('structure upload: checks rows, saves only whole structures of the page kind, in the actor colid',async()=>{
+  const s=stub([[Structure,'distinct'],[Structure,'create'],[Menu,'exists'],[extra,'hasPage']]);const saved=[];
+  s.set(Structure,'distinct',async(f,q)=>{assert.deepEqual([f,q],['name',{colid:30}]);return ['Old'];});s.set(Structure,'create',async d=>{saved.push(d);});s.set(extra,'hasPage',async()=>false);
+  const row=x=>({name:'P1',fullmarks:'100',component:'E',componentmarks:'75',subcomponent:'Paper',subfullmarks:'75',questions:'10',...x}),I={component:'i',componentmarks:'25',subcomponent:'Test',subfullmarks:'30',scaledmarks:'25'};
+  const rows=[row(),row(I),row({name:'P2'}),row({name:'old'}),row({name:'G',kind:'General',component:'Lab',componentmarks:'100',subfullmarks:'100'}),row({name:'P3',component:'Lab'})].map((r,i)=>({...r,rowNumber:i+2}));
+  const post=async(path,actor,body)=>{const r=res();await handle('post',path)({actor,body},r);return r;};
+  try{
+    const c=await post('/structures/upload-check',admin,{kind:'pharmacy',rows});assert.equal(saved.length,0);const e=c.data.rows.map(r=>r.error);
+    assert.deepEqual(e.slice(0,2),['','']);assert.match(e[2],/allocate 75 of 100/);assert.match(e[3],/already exists/);assert.match(e[4],/general structure. Upload it in General marks structures/);assert.match(e[5],/E, M, I and V/);assert.equal(c.data.rows[2].rowNumber,4);
+    const r=await post('/structures/upload',admin,{kind:'pharmacy',rows,colid:1});assert.deepEqual(r.data.results.map(x=>x.status),['Saved','Saved','Failed','Failed','Failed','Failed']);
+    assert.equal(saved.length,1);assert.deepEqual([saved[0].colid,saved[0].kind,saved[0].user],[30,'pharmacy','admin@test']);assert.deepEqual(saved[0].components.map(x=>[x.code,x.fullmarks]),[['E',75],['M',0],['I',25],['V',0]]);
+    assert.equal((await post('/structures/upload',admin,{kind:'general',rows:[rows[4]]})).data.results[0].status,'Saved');assert.equal(saved[1].kind,'general');
+    s.set(Structure,'create',async()=>{throw Object.assign(Error('dup'),{code:11000});});assert.equal((await post('/structures/upload',admin,{kind:'pharmacy',rows:rows.slice(0,2)})).data.results[1].error,'This name already exists');
+    assert.equal((await post('/structures/upload',admin,{rows:[]})).code,400);
+    s.set(Menu,'exists',async f=>f.path==='/general-marks-structures');assert.equal((await post('/structures/upload',faculty,{kind:'pharmacy',rows})).code,403);
+  }finally{s.restore();}
+});

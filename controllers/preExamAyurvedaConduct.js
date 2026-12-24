@@ -2,9 +2,9 @@
 const Sched = require('../Models/preexamayurvedaschedds'), Roll = require('../Models/preexamayurvedarollds'), Exam = require('../Models/preexamayurvedads'), Ticket = require('../Models/preexamayurvedahallticketds'), User = require('../Models/user');
 const { Invite, Message, CourseFile, File, Paper, Barcode, Marks } = require('../Models/preexamayurvedaconductds');
 const R = require('../services/preExamAyurvedaRules'), C = require('../services/preExamAyurvedaConductRules'), D = require('../services/preExamAyurvedaData');
-const { defaultPattern } = require('../services/ayurvedaExamRules');
+const F = require('../services/ayurvedaPaperFormats');
 
-const pages = ['seat-numbers', 'hall-ticket', 'invite-examiner', 'invite-theory-examiner', 'approve-examiner', 'course-files', 'setter-order', 'submit-paper', 'paper-selection', 'barcodes', ...Object.keys(C.kinds)];
+const pages = ['seat-numbers', 'hall-ticket', 'invite-examiner', 'invite-theory-examiner', 'approve-examiner', 'course-files', 'setter-order', ...F.submitPages, 'paper-selection', 'barcodes', ...Object.keys(C.kinds)];
 // Two pages share the invites: one for practical courses only, one for all other (theory) courses.
 const inviting = ['invite-examiner', 'invite-theory-examiner'];
 const forTheory = req => req.params.page === 'invite-theory-examiner';
@@ -263,11 +263,11 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
   }));
   const myInvites = req => Invite.find({ colid: req.actor.colid, email: String(req.actor.email || '').trim().toLowerCase(), status: 'Approved' }).lean();
   router.get('/:page/file/:id', handle(async (req, res) => {
-    only(req, 'course-files', 'setter-order', 'submit-paper', 'paper-selection');
+    only(req, 'course-files', 'setter-order', ...F.submitPages, 'paper-selection');
     const file = await File.findOne({ _id: req.params.id, colid: req.actor.colid }).lean();
     if (!file) throw R.fail('File not found', 404);
-    if (file.purpose === 'question' && !['submit-paper', 'paper-selection'].includes(req.params.page)) throw R.fail('File not found', 404);
-    if (req.params.page === 'submit-paper') {
+    if (file.purpose === 'question' && ![...F.submitPages, 'paper-selection'].includes(req.params.page)) throw R.fail('File not found', 404);
+    if (F.submitPages.includes(req.params.page)) {
       // Paper setters only get their own question images and the files of courses they are appointed for.
       const mine = await myInvites(req), ok = file.purpose === 'question' ? mine.some(i => String(i._id) === file.inviteid) : mine.some(i => i.examid === file.examid && R.same(i.coursecode, file.coursecode));
       if (!ok) throw R.fail('File not found', 404);
@@ -306,24 +306,29 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
   const mineById = async (req, id) => { const i = (await myInvites(req)).find(x => String(x._id) === String(id)); if (!i) throw R.fail('This course is not assigned to you', 404); return i; };
   const typesOf = course => (course?.papers?.length ? [...new Set(course.papers.map(p => p.type))] : [course?.coursetype === 'Practical' ? 'Practical' : 'Paper 1']);
   const closedBy = (invite, paper) => (paper?.status === 'Submitted' || paper?.status === 'Accepted' ? `This paper is already ${paper.status.toLowerCase()}` : paper?.status === 'Rejected' ? '' : today() < invite.fromdate ? `Paper submission opens on ${C.day(invite.fromdate)}` : today() > invite.todate ? `Paper submission closed on ${C.day(invite.todate)}` : '');
+  // Each Submit paper page writes one format. A paper started in another format can be replaced while it is still open.
+  const pageFormat = req => F.byPage('submit', req.params.page), otherFormat = (req, paper) => (paper && F.keyOf(paper) !== pageFormat(req) ? F.formats[F.keyOf(paper)] : null);
+  const letterheadOf = async colid => { const [ins, t] = await Promise.all([institutionOf(colid), Ticket.findOne({ colid }).select('name faculty').lean()]); return { ...ins, heading: t?.name || ins.university || ins.name, faculty: t?.faculty || '' }; };
   router.get('/:page/mine', handle(async (req, res) => {
-    only(req, 'submit-paper');
+    only(req, ...F.submitPages);
     const colid = req.actor.colid, invites = await myInvites(req), examIds = [...new Set(invites.map(i => i.examid))];
     const [exams, files, papers] = await Promise.all([Exam.find({ colid, _id: { $in: examIds } }).lean(), CourseFile.find({ colid, examid: { $in: examIds } }).lean(), Paper.find({ colid, inviteid: { $in: invites.map(i => String(i._id)) } }).select('-questions').lean()]);
     const courses = new Map(await Promise.all(exams.map(async e => [String(e._id), await coursesOf(req, e)])));
     res.json({ items: invites.filter(i => courses.has(i.examid)).map(i => {
       const e = exams.find(x => String(x._id) === i.examid), course = courses.get(i.examid).find(c => R.same(c.coursecode, i.coursecode)), own = papers.filter(p => p.inviteid === String(i._id));
-      return { _id: String(i._id), course: i.course, coursecode: i.coursecode, coursetype: i.coursetype, type: i.type, fromdate: i.fromdate, todate: i.todate, examname: e.examname, examcode: examCode(e), program: e.program, programcode: e.programcode, semester: e.semester, academicyear: e.academicyear, files: files.filter(f => f.examid === i.examid && R.same(f.coursecode, i.coursecode)), papers: typesOf(course).map(type => { const p = own.find(x => x.type === type); return { type, examdate: course?.papers.find(x => x.type === type)?.examdate || '', status: p?.status || 'Not started', remark: p?.remark || '', closed: closedBy(i, p) }; }) };
+      return { _id: String(i._id), course: i.course, coursecode: i.coursecode, coursetype: i.coursetype, type: i.type, fromdate: i.fromdate, todate: i.todate, examname: e.examname, examcode: examCode(e), program: e.program, programcode: e.programcode, semester: e.semester, academicyear: e.academicyear, files: files.filter(f => f.examid === i.examid && R.same(f.coursecode, i.coursecode)), papers: typesOf(course).map(type => { const p = own.find(x => x.type === type); return { type, examdate: course?.papers.find(x => x.type === type)?.examdate || '', status: p?.status || 'Not started', remark: p?.remark || '', closed: closedBy(i, p), other: otherFormat(req, p)?.submitTitle || '' }; }) };
     }) });
   }));
   router.get('/:page/mine/:invite/:type', handle(async (req, res) => {
-    only(req, 'submit-paper');
+    only(req, ...F.submitPages);
     const invite = await mineById(req, req.params.invite), exam = await Exam.findOne({ _id: invite.examid, colid: req.actor.colid }).lean();
     if (!exam) throw R.fail('Exam not found', 404);
     const course = (await coursesOf(req, exam)).find(c => R.same(c.coursecode, invite.coursecode));
     if (!typesOf(course).includes(req.params.type)) throw R.fail('This paper is not in the exam schedule', 404);
     const paper = await Paper.findOne({ colid: req.actor.colid, inviteid: String(invite._id), type: req.params.type }).lean();
-    res.json({ exam: { ...exam, examcode: examCode(exam) }, institution: await institutionOf(req.actor.colid), closed: closedBy(invite, paper), examdate: course?.papers.find(p => p.type === req.params.type)?.examdate || '', paper: paper || { course: invite.course, coursecode: invite.coursecode, type: req.params.type, pattern: defaultPattern, instructions: C.defaultInstructions, questions: C.blankQuestions(), status: 'Not started', revision: 0 } });
+    const other = otherFormat(req, paper), slot = course?.papers.find(p => p.type === req.params.type), format = pageFormat(req), f = F.formats[format];
+    if (other && closedBy(invite, paper)) throw R.fail(`This paper was written on ${other.submitTitle}. Open it there.`, 409);
+    res.json({ exam: { ...exam, examcode: examCode(exam) }, institution: await letterheadOf(req.actor.colid), closed: closedBy(invite, paper), examdate: slot?.examdate || '', examtime: slot?.examtime || '', examendtime: slot?.examendtime || '', replaces: other?.submitTitle || '', paper: paper && !other ? { ...paper, format } : { course: invite.course, coursecode: invite.coursecode, type: req.params.type, format, pattern: f.pattern, instructions: f.instructions || C.defaultInstructions, questions: C.blankQuestions(f.pattern), status: 'Not started', revision: paper?.revision || 0 } });
   }));
   async function openPaper(req) {
     const invite = await mineById(req, req.params.invite), key = { colid: req.actor.colid, inviteid: String(invite._id), type: req.params.type }, old = await Paper.findOne(key).lean(), closed = closedBy(invite, old);
@@ -331,19 +336,21 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
     return { invite, key, old };
   }
   router.post('/:page/mine/:invite/:type/image', handle(async (req, res) => {
-    only(req, 'submit-paper');
+    only(req, ...F.submitPages);
     const { invite } = await openPaper(req), file = C.cleanFile(req.body?.file, ['png', 'jpg'], 2);
     if (await File.countDocuments({ colid: req.actor.colid, inviteid: String(invite._id) }) >= 300) throw R.fail('Too many images were uploaded for this course');
     const saved = await File.create({ colid: req.actor.colid, examid: invite.examid, inviteid: String(invite._id), coursecode: invite.coursecode, purpose: 'question', ...file, createdBy: who(req.actor) });
     res.json({ id: String(saved._id) });
   }));
   router.post('/:page/mine/:invite/:type/save', handle(async (req, res) => {
-    only(req, 'submit-paper');
+    only(req, ...F.submitPages);
     const { invite, key, old } = await openPaper(req), submit = req.body?.submit === true;
     if (!old) { const exam = await Exam.findOne({ _id: invite.examid, colid: req.actor.colid }).lean(), course = exam && (await coursesOf(req, exam)).find(c => R.same(c.coursecode, invite.coursecode)); if (!exam || !typesOf(course).includes(req.params.type)) throw R.fail('This paper is not in the exam schedule', 404); }
-    const questions = C.cleanQuestions(req.body?.questions, submit), images = [...new Set(questions.flatMap(q => q.images))];
+    const format = pageFormat(req), other = otherFormat(req, old);
+    if (other && req.body?.replace !== true) throw R.fail(`This paper was started on ${other.submitTitle}. Reload before saving.`, 409);
+    const questions = C.cleanQuestions(req.body?.questions, submit, F.formats[format].pattern), images = [...new Set(questions.flatMap(q => q.images))];
     if (images.length && await File.countDocuments({ _id: { $in: images }, colid: req.actor.colid, inviteid: String(invite._id), purpose: 'question' }) !== images.length) throw R.fail('An image is missing. Remove it and add it again.');
-    const set = { questions, pattern: defaultPattern, instructions: R.text(req.body?.instructions, 2000), course: invite.course, coursecode: invite.coursecode, email: invite.email, name: invite.name, updatedBy: who(req.actor), ...(submit ? { status: 'Submitted', submittedAt: new Date() } : {}) };
+    const set = { questions, format, pattern: F.formats[format].pattern, instructions: R.text(req.body?.instructions, 2000), course: invite.course, coursecode: invite.coursecode, email: invite.email, name: invite.name, updatedBy: who(req.actor), ...(submit ? { status: 'Submitted', submittedAt: new Date() } : {}) };
     if (!old) { const p = await Paper.create({ ...set, ...key, examid: invite.examid, createdBy: who(req.actor) }); return res.json({ revision: p.revision, status: p.status }); }
     const saved = await Paper.findOneAndUpdate({ _id: old._id, colid: req.actor.colid, status: { $in: ['Draft', 'Rejected'] }, revision: Number(req.body.revision) }, { $set: set, $inc: { revision: 1 } }, { new: true }).lean();
     if (!saved) throw R.fail('This paper was changed in another window. Reload and try again.', 409);
@@ -354,9 +361,9 @@ function attach(router, { handle, who, exact, only, ids, examOf, rollWithPhotos,
   router.get('/:page/exam/:examid/papers/:coursecode', handle(async (req, res) => {
     only(req, 'paper-selection');
     const exam = await examOf(req), where = { ...scope(req, exam), coursecode: exact(req.params.coursecode) };
-    const [invites, papers, institution] = await Promise.all([Invite.find({ ...where, status: 'Approved' }).sort({ name: 1 }).lean(), Paper.find({ ...where, status: { $in: ['Submitted', 'Accepted', 'Rejected'] } }).sort({ type: 1, submittedAt: 1 }).lean(), institutionOf(req.actor.colid)]);
+    const [invites, papers, institution] = await Promise.all([Invite.find({ ...where, status: 'Approved' }).sort({ name: 1 }).lean(), Paper.find({ ...where, status: { $in: ['Submitted', 'Accepted', 'Rejected'] } }).sort({ type: 1, submittedAt: 1 }).lean(), letterheadOf(req.actor.colid)]);
     const sent = new Set(papers.map(p => p.inviteid));
-    res.json({ exam, institution, papers: papers.map(p => ({ ...p, invite: invites.find(i => String(i._id) === p.inviteid) || null })), waiting: invites.filter(i => !sent.has(String(i._id))) });
+    res.json({ exam, institution, papers: papers.map(p => ({ ...p, format: F.keyOf(p), formatlabel: F.formats[F.keyOf(p)].label, invite: invites.find(i => String(i._id) === p.inviteid) || null })), waiting: invites.filter(i => !sent.has(String(i._id))) });
   }));
   router.post('/:page/papers/:id/decide', handle(async (req, res) => {
     only(req, 'paper-selection');

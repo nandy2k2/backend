@@ -39,7 +39,7 @@ function answer(provider, data) {
   if (data.stop_reason === 'refusal' || !text(out)) throw fail(`${provider} gave no answer to this`, 502);
   return text(out);
 }
-async function askWith(secret, { provider, model, system, messages }) { const [url, body] = request(providerOf(provider), modelOf(model), system, messages); return answer(provider, await call(provider, secret, url, body)); }
+async function askWith(secret, { provider, model, system, messages, ms }) { const [url, body] = request(providerOf(provider), modelOf(model), system, messages); return answer(provider, await call(provider, secret, url, body, ms)); }
 async function ask({ colid, provider, keyid, model, system, messages }) { return askWith(await secretOf({ colid, provider: providerOf(provider), keyid }), { provider, model, system, messages }); }
 async function listModels(provider, secret) {
   const url = { Claude: 'https://api.anthropic.com/v1/models?limit=100', OpenAI: 'https://api.openai.com/v1/models', Gemini: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' }[providerOf(provider)], data = await call(provider, secret, url, null, 20000);

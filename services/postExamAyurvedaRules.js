@@ -1,5 +1,5 @@
 // Ayurveda Post Exam and Ayurveda Marks: pure rules (no database access).
-const E = require('./ayurvedaExamRules'), P = require('./preExamAyurvedaRules'), { combineMarksheets } = require('./preExamAyurvedaConductRules');
+const E = require('./ayurvedaExamRules'), F = require('./ayurvedaPaperFormats'), P = require('./preExamAyurvedaRules'), { combineMarksheets } = require('./preExamAyurvedaConductRules');
 const { fail, r2 } = E, { text, same, validDay } = P;
 const options = ['A', 'B', 'C', 'D'];
 
@@ -46,7 +46,7 @@ function withOmr(entry, omr, pattern) {
   const qs = E.questions(pattern), own = {};
   for (const q of qs) if (omr[q.key] === undefined && entry?.answers?.[q.key] !== undefined) own[q.key] = entry.answers[q.key];
   const answers = { ...omr, ...own }, done = Object.keys(own).length > 0 || qs.every(q => omr[q.key] !== undefined);
-  return { ...(entry || {}), absent: false, mode: 'question', answers, total: done ? r2(Object.values(answers).reduce((t, v) => t + Number(v), 0)) : null };
+  return { ...(entry || {}), absent: false, mode: 'question', answers, total: done ? E.sumOf(answers, pattern) : null };
 }
 
 const window_ = (input, label) => {
@@ -59,11 +59,15 @@ const window_ = (input, label) => {
 function cleanOrder(input, { staff, present, old, sheets = [] }) {
   const passpercent = input.passpercent === '' || input.passpercent === undefined || input.passpercent === null ? 50 : Number(input.passpercent);
   if (!(passpercent >= 0 && passpercent <= 100)) throw fail('Pass percentage must be between 0 and 100');
-  const out = { ...window_(input, 'Marks entry'), passpercent, pattern: E.cleanPattern(input.pattern) };
+  if (input.format && !Object.hasOwn(F.formats, input.format)) throw fail('Choose a question paper format');
+  const format = F.keyOf(input);
+  // Only the BAMS pattern can be edited; the other formats are fixed.
+  const out = { ...window_(input, 'Marks entry'), passpercent, format, pattern: format === 'bams' ? E.cleanPattern(input.pattern) : F.formats[format].pattern };
   out.totalmarks = E.totalOf(out.pattern);
   const people = new Map(staff.map(u => [String(u.email).trim().toLowerCase(), u])), books = new Map(present.map(s => [s.studentid, s]));
   const sheetOf = id => sheets.find(s => s.allotid === String(id)), marked = s => Object.keys(s?.entries || {}).filter(k => { const e = s.entries[k]; return e && e.total !== null && e.total !== undefined; });
-  if (old && sheets.some(s => marked(s).length) && JSON.stringify(old.pattern.map(({ no, title, count, marks }) => ({ no, title, count, marks }))) !== JSON.stringify(out.pattern)) throw fail('Marks have been entered, so the question pattern can no longer be changed', 409);
+  const shape = p => JSON.stringify(p.map(({ no, title, count, marks, attempt }) => ({ no, title, count, marks, attempt: attempt || 0 })));
+  if (old && sheets.some(s => marked(s).length) && (F.keyOf(old) !== format || shape(old.pattern) !== shape(out.pattern))) throw fail('Marks have been entered, so the question pattern can no longer be changed', 409);
   const bySlot = { 1: new Map(), 2: new Map(), 3: new Map() }, byPerson = new Map(), seen = new Set();
   const list = Array.isArray(input.examiners) ? input.examiners : [];
   if (list.length > 60) throw fail('Add at most 60 examiners to a course');

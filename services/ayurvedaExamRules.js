@@ -50,8 +50,13 @@ function cleanPattern(input) {
   if (out.reduce((t, s) => t + s.count, 0) > 200) throw fail('A paper can have at most 200 questions');
   return out;
 }
-const questions = pattern => pattern.flatMap(s => Array.from({ length: s.count }, (_, i) => ({ key: `${s.no}.${i + 1}`, section: s.no, max: s.marks })));
-const totalOf = pattern => r2(pattern.reduce((t, s) => t + s.count * s.marks, 0));
+// attempt: "any N" sections, where only the best N answers count. choice: one question with an OR alternative, marked in one box.
+const questions = pattern => pattern.flatMap(s => Array.from({ length: s.count }, (_, i) => ({ key: `${s.no}.${i + 1}`, section: s.no, max: s.marks, ...(s.attempt ? { attempt: s.attempt } : {}), ...(s.choice ? { label: String(s.no) } : {}) })));
+const totalOf = pattern => r2(pattern.reduce((t, s) => t + (s.attempt || s.count) * s.marks, 0));
+const sumOf = (answers, pattern) => {
+  const by = {}; Object.entries(answers).forEach(([k, v]) => { const no = k.split('.')[0]; (by[no] = by[no] || []).push(Number(v)); });
+  return r2(Object.entries(by).reduce((t, [no, list]) => { const n = pattern.find(s => String(s.no) === no)?.attempt; return t + (n ? list.sort((a, b) => b - a).slice(0, n) : list).reduce((x, v) => x + v, 0); }, 0));
+};
 
 function cleanPaper(input, staff) {
   const p = { academicyear: text(input.academicyear, 9), program: text(input.program, 150), programcode: text(input.programcode, 40), semester: text(input.semester, 20), course: text(input.course, 150), coursecode: text(input.coursecode, 40), startdate: text(input.startdate, 10), enddate: text(input.enddate, 10), passpercent: input.passpercent === '' || input.passpercent === undefined ? 50 : Number(input.passpercent) };
@@ -95,7 +100,7 @@ function cleanEntry(row, pattern, mode) {
     const answers = {};
     for (const q of questions(pattern)) { const v = num(row.answers?.[q.key], q.max, `Question ${q.key}`); if (v !== null) answers[q.key] = v; }
     const keys = Object.keys(answers);
-    return { absent: false, mode, answers, total: keys.length ? r2(keys.reduce((t, k) => t + answers[k], 0)) : null };
+    return { absent: false, mode, answers, total: keys.length ? sumOf(answers, pattern) : null };
   }
   return { absent: false, mode: 'total', answers: {}, total: num(row.total, total, 'Total') };
 }
@@ -156,7 +161,7 @@ const letterNo = (exam, paper, slot) => `EXAM/${exam.year}/${String(paper.course
 // Examiner allotment letter. Used for the on-screen preview, the printed PDF and the email body.
 function letterHtml({ exam, paper, examiner, issued, menu = 'Exam Ayurveda > My marks entry', books, practical }) {
   const role = practical ? practical.role : `Examiner ${examiner.slot}`;
-  const rows = [['Examination', `${exam.title} (${exam.group}), ${exam.month} ${exam.year}`], ['Program', `${paper.program} (${paper.programcode})`], ['Semester / Academic year', `${paper.semester} / ${paper.academicyear}`], ['Subject', `${paper.course} (${paper.coursecode})`], ['Maximum marks', practical ? String(paper.totalmarks) : `${paper.totalmarks} (${paper.pattern.map(s => `${s.count} x ${s.marks}`).join(' + ')})`], ['Marks entry window', `${longDate(paper.startdate)} to ${longDate(paper.enddate)}`], ...(books ? [['Answer books allotted', String(books)]] : []), ...(practical ? [['Students allotted', String(practical.students)]] : [])];
+  const rows = [['Examination', `${exam.title} (${exam.group}), ${exam.month} ${exam.year}`], ['Program', `${paper.program} (${paper.programcode})`], ['Semester / Academic year', `${paper.semester} / ${paper.academicyear}`], ['Subject', `${paper.course} (${paper.coursecode})`], ['Maximum marks', practical ? String(paper.totalmarks) : `${paper.totalmarks} (${paper.pattern.map(s => `${s.attempt || s.count} x ${s.marks}`).join(' + ')})`], ['Marks entry window', `${longDate(paper.startdate)} to ${longDate(paper.enddate)}`], ...(books ? [['Answer books allotted', String(books)]] : []), ...(practical ? [['Students allotted', String(practical.students)]] : [])];
   return `<div style="font-family:Georgia,'Times New Roman',serif;color:#111827;max-width:720px;margin:0 auto;padding:8px 4px;line-height:1.55;font-size:14.5px">
 <div style="text-align:center;border-bottom:2px solid #0f766e;padding-bottom:10px;margin-bottom:16px"><div style="font-size:21px;font-weight:700;letter-spacing:.02em">${esc(exam.university || 'Examination Section')}</div><div style="font-size:13px;color:#475569;margin-top:2px">Office of the Controller of Examinations</div></div>
 <table style="width:100%;font-size:13.5px;margin-bottom:14px"><tr><td>Ref. No.: <b>${esc(letterNo(exam, paper, examiner.slot))}</b></td><td style="text-align:right">Date: <b>${esc(longDate(issued))}</b></td></tr></table>
@@ -184,4 +189,4 @@ function marksheets(students, papers, results) {
   }).filter(m => m.subjects.length && byPaper.size);
 }
 
-module.exports = { fail, esc, longDate, letterNo, letterHtml, marksheets, r2, months, groups, defaultPattern, rules, roundings, validDay, today, cleanExam, cleanPattern, cleanPaper, cleanEntry, questions, totalOf, finalFor, summarise };
+module.exports = { fail, esc, longDate, letterNo, letterHtml, marksheets, r2, months, groups, defaultPattern, rules, roundings, validDay, today, cleanExam, cleanPattern, cleanPaper, cleanEntry, questions, totalOf, sumOf, finalFor, summarise };

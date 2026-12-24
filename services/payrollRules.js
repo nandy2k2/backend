@@ -98,12 +98,12 @@ function cleanVariable(input, fixed = []) {
   return { list: out, errors };
 }
 const unpaidOf = (v, days) => { const n = text(v) === '' ? 0 : num(v); return n >= 0 && n <= days && Number.isInteger(n * 2) ? n : null; };
-function compute(fixed, { variable = [], unpaiddays = 0, days }) {
+function compute(fixed, { variable = [], unpaiddays = 0, days, statutory = [] }) {
   const lines = fixed.filter(c => c.amount > 0).map(c => ({ item: c.item, group: c.group, kind: 'Fixed', type: c.type, amount: c.amount, remarks: '' })), earn = sum(lines.filter(l => l.type === 'Earning'), l => l.amount);
   if (unpaiddays > 0) lines.push({ item: 'Loss of pay', group: 'Loss of pay', kind: 'Loss of pay', type: 'Deduction', amount: round(earn * unpaiddays / days), remarks: `${unpaiddays} of ${days} days` });
-  lines.push(...variable.map(v => ({ item: v.item, group: v.group, kind: 'Variable', type: v.type, amount: round(v.amount), remarks: v.remarks || '' })));
+  lines.push(...variable.map(v => ({ item: v.item, group: v.group, kind: 'Variable', type: v.type, amount: round(v.amount), remarks: v.remarks || '' })), ...statutory);
   const t = totals(lines), amount = k => sum(lines.filter(k), l => l.amount);
-  return { lines, ...t, fixedearnings: earn, fixeddeductions: amount(l => l.kind === 'Fixed' && l.type === 'Deduction'), variableearnings: amount(l => l.kind === 'Variable' && l.type === 'Earning'), variabledeductions: amount(l => l.kind === 'Variable' && l.type === 'Deduction'), lossofpay: amount(l => l.kind === 'Loss of pay') };
+  return { lines, ...t, fixedearnings: earn, fixeddeductions: amount(l => l.kind === 'Fixed' && l.type === 'Deduction'), variableearnings: amount(l => l.kind === 'Variable' && l.type === 'Earning'), variabledeductions: amount(l => l.kind === 'Variable' && l.type === 'Deduction'), lossofpay: amount(l => l.kind === 'Loss of pay'), statutorydeductions: amount(l => l.kind === 'Statutory') };
 }
 
 /* ---------- ledger ---------- */

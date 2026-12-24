@@ -6,7 +6,7 @@ const Assign = require('../Models/pharmamarkassignds'), Entry = require('../Mode
 const RemedialResult = require('../Models/pharmamarkresultremedialds');
 const Courses = require('../Models/regulationcoursemapds'), Exams = require('../Models/conductexamds'), Roll = require('../Models/conductexamrollds');
 const User = require('../Models/user');
-const pm = require('../services/pharmacyMarks');
+const pm = require('../services/pharmacyMarks'), { structuresFromRows } = require('../services/coordinatorSetupRules');
 const { text, fail, exact, escape } = pm;
 
 const PAGES = {
@@ -145,6 +145,25 @@ route('post', '/structures', STRUCTURE_PAGES, async (req, res, a) => {
   for (const c of doc.components) for (const s of [...c.subcomponents, ...c.remedial.subcomponents]) delete s._id;
   const row = await Structure.create({ ...doc, colid: a.colid, user: a.email });
   res.json({ message: 'Structure created', structure: row.toObject() });
+});
+// Excel upload: one row for each sub-component. A page adds only its own kind, and a structure with any wrong row is left out.
+const UPLOAD_FIELDS = ['name', 'component', 'set', 'subcomponent', 'subfullmarks', 'scaledmarks', 'questions'];
+async function uploadedStructures(a, body) {
+  const kind = pm.kindOf(body?.kind), rows = body?.rows; await needPage(a, kind);
+  if (!Array.isArray(rows) || !rows.length || rows.some(r => !r || typeof r !== 'object' || Array.isArray(r))) fail('The file has no rows');
+  if (rows.length > 2000) fail('Upload at most 2,000 rows at a time');
+  const { drafts, errors } = structuresFromRows(rows.map(r => ({ ...r, kind: text(r.kind) || kind })), await Structure.distinct('name', { colid: a.colid }));
+  const other = kind === 'general' ? 'Marks structures' : 'General marks structures';
+  const own = drafts.filter(d => { if (d.doc.kind === kind) return true; d.rows.forEach(i => { errors[i] = `This is a ${d.doc.kind} structure. Upload it in ${other}`; }); return false; });
+  return { drafts: own, errors, view: i => ({ ...Object.fromEntries(UPLOAD_FIELDS.map(f => [f, text(rows[i][f])])), rowNumber: rows[i].rowNumber, error: errors[i] || '' }), rows };
+}
+route('post', '/structures/upload-check', STRUCTURE_PAGES, async (req, res, a) => { const u = await uploadedStructures(a, req.body); res.json({ rows: u.rows.map((r, i) => u.view(i)) }); });
+route('post', '/structures/upload', STRUCTURE_PAGES, async (req, res, a) => {
+  const u = await uploadedStructures(a, req.body);
+  for (const d of u.drafts) {
+    try { await Structure.create({ ...d.doc, colid: a.colid, user: a.email }); } catch (e) { d.rows.forEach(i => { u.errors[i] = e.code === 11000 ? 'This name already exists' : e.message; }); }
+  }
+  res.json({ results: u.rows.map((r, i) => { const x = u.view(i); return { ...x, status: x.error ? 'Failed' : 'Saved' }; }) });
 });
 route('put', '/structures/:id', STRUCTURE_PAGES, async (req, res, a) => {
   const before = await structureFor(a.colid, req.params.id); await needPage(a, before.kind);

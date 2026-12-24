@@ -20,8 +20,8 @@ const Message = make('preexamayurvedamessageds', {
 const CourseFile = make('preexamayurvedacoursefileds', { coursecode: String, course: String, kind: { type: String, enum: ['syllabus', 'format'] }, fileid: String, name: String, size: Number }, [[{ colid: 1, examid: 1, coursecode: 1, kind: 1 }, { unique: true }]]);
 const File = make('preexamayurvedafileds', { purpose: { type: String, enum: ['course', 'question'] }, coursecode: String, inviteid: String, name: String, mime: String, size: Number, data: Buffer }, []);
 const Paper = make('preexamayurvedapaperds', {
-  inviteid: String, course: String, coursecode: String, type: String, email: String, name: String, pattern: [{ _id: false, no: Number, title: String, count: Number, marks: Number }], instructions: String,
-  questions: [{ _id: false, no: String, section: Number, marks: Number, text: String, options: [String], images: [String] }],
+  inviteid: String, course: String, coursecode: String, type: String, email: String, name: String, format: { type: String, enum: ['bams', 'nursing', 'bca'], default: 'bams' }, pattern: [{ _id: false, no: Number, part: String, title: String, count: Number, marks: Number, attempt: Number, choice: Boolean }], instructions: String,
+  questions: [{ _id: false, no: String, section: Number, marks: Number, text: String, options: [String], answer: String, images: [String] }],
   status: { type: String, enum: ['Draft', 'Submitted', 'Accepted', 'Rejected'], default: 'Draft' }, submittedAt: Date, remark: String, decidedBy: String, decidedAt: Date, revision: { type: Number, default: 0 }
 }, [[{ colid: 1, inviteid: 1, type: 1 }, { unique: true }]]);
 const Barcode = make('preexamayurvedabarcodeds', { coursecode: String, type: String, studentid: String, code: String }, [[{ colid: 1, code: 1 }, { unique: true }], [{ colid: 1, examid: 1, coursecode: 1, type: 1, studentid: 1 }, { unique: true }]]);

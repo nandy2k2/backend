@@ -250,4 +250,6 @@ router.post('/teacher-subjects/bulk', run(async (req, res, a) => {
   res.json({ results });
 }));
 require('./onboardingCourses')({ router, guard, run, fail, oid, uniq, rowsOf });
+// The Recruitment dashboard uses the same lists when a selected candidate becomes an employee.
+router.employeeLists = employeeLists;
 module.exports = router;

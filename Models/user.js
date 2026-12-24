@@ -301,6 +301,8 @@ const userschema = new mongoose.Schema({
         type: String
     },
     enrollmentprofilerevision: { type: Number, default: 0 },
+    // Files that came with the person, for example from the Recruitment dashboard. url needs a login.
+    documents: { type: [new mongoose.Schema({ name: String, filename: String, mimetype: String, size: Number, url: String, fileid: String, source: String, addedat: Date }, { _id: false })], default: undefined },
     customFields: {
         type: Map,
         of: mongoose.Schema.Types.Mixed,

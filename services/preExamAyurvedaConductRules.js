@@ -58,7 +58,7 @@ function cleanFile(input, allowed, maxMb) {
 
 const isMcq = section => /multiple choice/i.test(section?.title || '');
 const defaultInstructions = 'Figures to the right indicate maximum marks for that question.\nAssume suitable data, if required, and mention them clearly.\nDraw neat sketches wherever necessary with pencil.\nUse separate blank paper for rough work.\nDo not make any identification marks on the sheet.';
-const blankQuestions = (pattern = defaultPattern) => pattern.flatMap(s => Array.from({ length: s.count }, (_, i) => ({ no: `${s.no}.${i + 1}`, section: s.no, marks: s.marks, text: '', options: isMcq(s) ? ['', '', '', ''] : [], images: [] })));
+const blankQuestions = (pattern = defaultPattern) => pattern.flatMap(s => (s.choice ? [String(s.no), `${s.no} OR`] : Array.from({ length: s.count }, (_, i) => `${s.no}.${i + 1}`)).map(no => ({ no, section: s.no, marks: s.marks, text: '', options: isMcq(s) ? ['', '', '', ''] : [], answer: '', images: [] })));
 // Rebuilds every question from the pattern, so numbering and marks cannot be changed by the browser.
 function cleanQuestions(input, submit, pattern = defaultPattern) {
   const sent = new Map((Array.isArray(input) ? input : []).map(q => [String(q?.no), q]));
@@ -67,7 +67,9 @@ function cleanQuestions(input, submit, pattern = defaultPattern) {
     const images = (Array.isArray(s.images) ? s.images : []).map(String).filter(id => /^[a-f0-9]{24}$/i.test(id));
     if (images.length > 4) throw fail(`Question ${q.no}: add at most 4 images`);
     if (String(s.text || '').length > 5000) throw fail(`Question ${q.no}: keep the text within 5000 characters`);
-    return { ...q, text: String(s.text || '').trim(), options: q.options.map((_, i) => String(s.options?.[i] ?? '').trim().slice(0, 500)), images };
+    const answer = q.options.length ? String(s.answer || '').trim().toUpperCase() : '';
+    if (answer && !/^[A-D]$/.test(answer)) throw fail(`Question ${q.no}: the right answer must be A, B, C or D`);
+    return { ...q, answer, text: String(s.text || '').trim(), options: q.options.map((_, i) => String(s.options?.[i] ?? '').trim().slice(0, 500)), images };
   });
   if (submit) {
     const missing = questions.filter(q => !q.text && !q.images.length).map(q => q.no), options = questions.filter(q => q.options.some(o => !o)).map(q => q.no);
