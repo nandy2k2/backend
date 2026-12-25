@@ -68,9 +68,11 @@ async function feeStructure(lead, { academicyear, programcode }, now = new Date(
   return { ...base, items, total, original, adjustment: money(total - original), payable: sum('Due'), paid: sum('Paid'), upcoming: sum('Upcoming') };
 }
 
+const creditRef = payment => `leadpay:${payment._id}`;
 // Creates (or reuses) one online payment for the due, unpaid fee items the lead selected.
-async function createFeePayment(lead, { academicyear, programcode, feeids }, { config, now = new Date() } = {}) {
-  if (!config) throw fail('Online payment is not set up yet. Please contact the admissions team.');
+// usecredit: the lead's credit ledger balance pays first. amount is then only what is left to pay online (0 = nothing).
+async function createFeePayment(lead, { academicyear, programcode, feeids, usecredit }, { config, now = new Date() } = {}) {
+  if (!config && !usecredit) throw fail('Online payment is not set up yet. Please contact the admissions team.');
   const structure = await feeStructure(lead, { academicyear, programcode }, now);
   const wanted = Array.isArray(feeids) && feeids.length ? new Set(feeids.map(text)) : null;
   const items = structure.items.filter(item => item.status === 'Due' && (!wanted || wanted.has(item.feeid)));
@@ -80,16 +82,29 @@ async function createFeePayment(lead, { academicyear, programcode, feeids }, { c
   for (const row of pending) {
     if (row.expiresAt && new Date(row.expiresAt) < now) { await Payment.updateOne({ _id: row._id, status: 'Pending' }, { $set: { status: 'Expired' } }); continue; }
     const same = (row.items || []).map(item => text(item.feeid)).sort().join() === ids.join();
-    if (same) return row;
+    if (same && (row.orderid || Boolean(row.creditamount) === Boolean(usecredit))) return row;
+    if (same) { await Payment.updateOne({ _id: row._id, status: 'Pending', orderid: null }, { $set: { status: 'Cancelled' } }); if (row.creditamount) await require('./creditLedger').release(lead.colid, creditRef(row)); continue; }
     throw fail('A payment for some of these fees is already in progress. Finish it from Payment history or wait until it expires.', 409);
   }
-  return (await Payment.create({
-    colid: lead.colid, leadid: lead._id, lead: lead.name, leademail: lead.email, leadphone: lead.phone,
+  const total = money(items.reduce((sum, item) => sum + item.amount, 0)), _id = new (require('mongoose').Types.ObjectId)(), expiresAt = new Date(now.getTime() + 86400000);
+  let credit = 0;
+  if (usecredit === true) {
+    const credits = require('./creditLedger'), who = { lead: true, leadid: String(lead._id), email: lead.email, phone: lead.phone };
+    credit = Math.min(total, await credits.available(lead.colid, who));
+    // The gateway takes at least ₹1.
+    if (credit < total && total - credit < 1) credit = money(Math.max(0, total - 1));
+    if (credit < total && !config) throw fail('Online payment is not set up yet. Please contact the admissions team.');
+    if (credit > 0) await credits.hold(lead.colid, who, creditRef({ _id }), credits.paise(credit), new Date(+expiresAt + 3600000));
+  }
+  const whole = credit > 0 && credit === total;
+  try { return (await Payment.create({
+    ...(credit > 0 ? { _id, creditamount: credit } : {}), colid: lead.colid, leadid: lead._id, lead: lead.name, leademail: lead.email, leadphone: lead.phone,
     academicyear: structure.academicyear, program: structure.program, programcode: structure.programcode,
-    purpose: PURPOSE, amount: money(items.reduce((total, item) => total + item.amount, 0)), mode: 'Online', method: 'Lead portal',
-    status: 'Pending', token: crypto.randomBytes(32).toString('hex'), expiresAt: new Date(now.getTime() + 86400000),
-    configid: config._id, environment: config.environment, source: 'Lead portal', items, createdby: lead.email
-  })).toObject();
+    purpose: PURPOSE, amount: money(total - credit), mode: whole ? 'Manual' : 'Online', method: whole ? 'Credit ledger' : 'Lead portal',
+    status: 'Pending', token: crypto.randomBytes(32).toString('hex'), expiresAt,
+    configid: config?._id, environment: config?.environment, source: 'Lead portal', items, createdby: lead.email
+  })).toObject(); }
+  catch (error) { if (credit > 0) await require('./creditLedger').release(lead.colid, creditRef({ _id })); throw error; }
 }
 
 // Posts each paid fee item to the Student ledger. Called once, when the payment moves from Pending to Paid.
@@ -97,18 +112,21 @@ async function postToLedger(payment) {
   if (!payment?.items?.length) return [];
   const paiddate = payment.paiddate || new Date();
   const ref = text(payment.gatewayref) || text(payment.reference) || text(payment.receiptno);
-  const rows = payment.items.map(item => ({
+  // Credit pays the first items. Credit that was no longer there stays as a balance.
+  let credit = Math.round((payment.creditused || 0) * 100), short = Math.round((payment.creditamount || 0) * 100) - credit;
+  const split = new Map([...payment.items].reverse().map(item => { const missing = Math.min(short, Math.round(item.amount * 100)); short -= missing; return [item, missing / 100]; }));
+  const rows = payment.items.map(item => { const paid = money(item.amount - split.get(item)), fromcredit = Math.min(credit, Math.round(paid * 100)) / 100, rest = money(paid - fromcredit); credit -= Math.round(fromcredit * 100); return {
     name: text(payment.lead) || text(payment.leademail), user: text(payment.leademail), regno: text(payment.leademail) || 'NA', student: text(payment.lead) || 'NA',
     email: text(payment.leademail), phone: text(payment.leadphone), crmleadid: String(payment.leadid),
     // An adjusted fee is posted at its configured amount with the reduction as concession.
-    feegroup: item.feegroup || 'NA', feeitem: item.feeitem || 'NA', amount: Math.max(item.originalamount ?? item.amount, item.amount), paid: item.amount,
-    concession: money(Math.max(0, (item.originalamount ?? item.amount) - item.amount)), balance: 0,
-    cash: 0, upi: 0, cheque: 0, card: 0, pg: payment.mode === 'Online' ? item.amount : 0, neft: 0,
+    feegroup: item.feegroup || 'NA', feeitem: item.feeitem || 'NA', amount: Math.max(item.originalamount ?? item.amount, item.amount), paid,
+    concession: money(Math.max(0, (item.originalamount ?? item.amount) - item.amount)), balance: split.get(item),
+    cash: 0, upi: 0, cheque: 0, card: 0, pg: payment.mode === 'Online' ? rest : 0, neft: 0,
     paymode: payment.mode === 'Online' ? 'Online' : text(payment.method), paydetails: ref, feecategory: item.feecategory || '', feetype: item.feetype || '',
-    semester: item.semester || '', type: 'positive', installment: '', comments: `CRM lead portal payment ${text(payment.receiptno)}${item.adjustreason ? ` (fee adjusted: ${item.adjustreason})` : ''}`.trim(),
+    semester: item.semester || '', type: 'positive', installment: '', comments: `CRM lead portal payment ${text(payment.receiptno)}${item.adjustreason ? ` (fee adjusted: ${item.adjustreason})` : ''}${fromcredit ? ` (₹${fromcredit} from credit ledger)` : ''}`.trim(),
     academicyear: text(payment.academicyear), admissionyear: text(payment.academicyear), program: text(payment.program), programcode: text(payment.programcode),
     colid: payment.colid, classdate: new Date(), duedate: item.duedate || undefined, paiddate, status: 'Active', feeid: item.feeid
-  }));
+  }; });
   return Ledger.insertMany(rows, { ordered: false });
 }
 
@@ -137,4 +155,4 @@ async function adjustFee(lead, { academicyear, programcode, feeid, amount, reaso
   return { reset: false, item: { ...item, amount: money(value), adjusted: true, adjustreason: why } };
 }
 
-module.exports = { adjustFee, feeStructure, createFeePayment, postToLedger, leadCategory, endOfToday, PURPOSE };
+module.exports = { creditRef, adjustFee, feeStructure, createFeePayment, postToLedger, leadCategory, endOfToday, PURPOSE };

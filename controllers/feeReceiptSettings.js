@@ -10,7 +10,7 @@ router.use(async (req, res, next) => {
 });
 // Any logged-in user of the institution, students included: only what is printed on a receipt.
 router.get('/view', run(req => S.forReceipt(req.actor.colid)));
-router.use(async (req, res, next) => { try { if (/^Student$/i.test(req.actor.role || '') || !await canOpen(req.actor, [PAGE])) return res.status(403).json({ message: 'You do not have access to Fees receipt settings. Ask your administrator to allow it in Menu access.' }); next(); } catch (e) { next(e); } });
+router.use(async (req, res, next) => { try { if (/^Student$/i.test(req.actor.role || '') || !await canOpen(req.actor, [PAGE, '/fees-dashboard-admin'])) return res.status(403).json({ message: 'You do not have access to Fees receipt settings. Ask your administrator to allow it in Menu access.' }); next(); } catch (e) { next(e); } });
 router.get('/', run(req => S.forAdmin(req.actor.colid)));
 router.post('/save', run(async req => ({ message: 'Saved', data: await S.save(req.actor, req.body?.part, req.body?.value) })));
 module.exports = router;

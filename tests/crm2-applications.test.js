@@ -27,6 +27,7 @@ function fixture({ owned = true, current = null } = {}) {
     if (name === '../Models/user') return { exists: async () => true };
     if (name === '../Models/applicationfeeds' || name === '../Models/provisionaladmissionfeeds') return { findOne: () => lean({ amount: 100 }) };
     if (name === '../services/crm2ApplicationIndexes') return async () => {};
+    if (name === '../services/programAdmission') return { ...actualRequire(name), admissionProblem: async () => '' };
     return actualRequire(name);
   } });
   const invoke = async (method, route, input = {}, portalLead) => {

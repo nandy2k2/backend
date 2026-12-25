@@ -97,7 +97,7 @@ router.get('/payments', wrap(async (req, res) => {
   const data = [];
   for (const row of rows) {
     const p = await expire(row);
-    data.push({ _id: p._id, purpose: p.purpose, program: p.program, programcode: p.programcode, academicyear: p.academicyear, amount: p.amount, mode: p.mode, method: p.method, status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, createdAt: p.createdAt, expiresAt: p.expiresAt, paytoken: p.status === 'Pending' && p.mode === 'Online' && p.token ? p.token : '',
+    data.push({ _id: p._id, purpose: p.purpose, program: p.program, programcode: p.programcode, academicyear: p.academicyear, amount: p.amount, creditamount: p.creditamount || 0, mode: p.mode, method: p.method, status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, createdAt: p.createdAt, expiresAt: p.expiresAt, paytoken: p.status === 'Pending' && p.mode === 'Online' && p.token ? p.token : '',
       items: (p.items || []).map(item => ({ semester: item.semester, feegroup: item.feegroup, feeitem: item.feeitem, amount: item.amount })) });
   }
   res.json({ success: true, data });
@@ -105,14 +105,17 @@ router.get('/payments', wrap(async (req, res) => {
 // Program fees from fee configuration for one of the lead's programs interested (due, paid and upcoming items).
 router.get('/fees', wrap(async (req, res) => {
   const { feeStructure } = require('../services/crm2LeadFees');
-  res.json({ success: true, data: await feeStructure(req.portalLead, { academicyear: req.query.academicyear, programcode: req.query.programcode }) });
+  const l = req.portalLead, [data, credit] = await Promise.all([feeStructure(l, { academicyear: req.query.academicyear, programcode: req.query.programcode }), require('../services/creditLedger').available(l.colid, { lead: true, leadid: String(l._id), email: l.email, phone: l.phone })]);
+  res.json({ success: true, data: { ...data, credit } });
 }));
 // Starts an online payment for the selected due fee items; the lead completes it on the secure pay page.
 router.post('/fees/pay', wrap(async (req, res) => {
   const { createFeePayment } = require('../services/crm2LeadFees');
-  const { activeConfig } = require('./crm2leadadminctlrds');
-  const payment = await createFeePayment(req.portalLead, req.body, { config: await activeConfig(req.portalLead.colid) });
-  res.json({ success: true, data: { _id: payment._id, amount: payment.amount, paytoken: payment.token, expiresAt: payment.expiresAt } });
+  const { activeConfig, markPaid } = require('./crm2leadadminctlrds');
+  let payment = await createFeePayment(req.portalLead, req.body, { config: await activeConfig(req.portalLead.colid) });
+  // The credit covers everything, so there is nothing to pay online.
+  if (payment.amount === 0 && payment.creditamount > 0) payment = await markPaid(payment, { by: req.portalLead.email });
+  res.json({ success: true, data: { _id: payment._id, amount: payment.amount, creditamount: payment.creditamount || 0, status: payment.status, receiptno: payment.status === 'Paid' ? payment.receiptno : '', paytoken: payment.status === 'Pending' ? payment.token : '', expiresAt: payment.expiresAt } });
 }));
 // Self-service password change. Other sessions end; this browser gets a fresh session token.
 router.post('/password', wrap(async (req, res) => {
@@ -123,6 +126,7 @@ router.post('/password', wrap(async (req, res) => {
   const salt = randomBytes(16).toString('hex'), hash = `scrypt:${salt}:${(await derive(next, salt, 64)).toString('hex')}`;
   const { _id, colid } = req.portalLead;
   await Lead.updateOne({ _id, colid }, { $set: { password: hash, passwordvault: vault.seal(next) } });
+  await require('../services/crm2ApplicationLead').followLeadPassword(req.portalLead, next);
   await Session.deleteMany({ leadid: _id, colid });
   const token = randomBytes(32).toString('hex');
   await Session.create({ tokenhash: digest(token), leadid: _id, colid, credentialhash: digest(hash), expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000) });

@@ -7,7 +7,8 @@ const schema = new mongoose.Schema({
   applicationid: { type: mongoose.Schema.Types.ObjectId },
   program: String, programcode: String,
   purpose: { type: String, required: true, trim: true },
-  amount: { type: Number, required: true, min: 1 },
+  // 0 only when the credit ledger covers all of it.
+  amount: { type: Number, required: true, min: 0 }, creditamount: Number, creditused: Number,
   mode: { type: String, enum: ['Manual', 'Online'], required: true },
   method: { type: String, trim: true },
   reference: { type: String, trim: true },

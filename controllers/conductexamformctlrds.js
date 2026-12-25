@@ -553,8 +553,10 @@ exports.studentContext = async (req, res) => {
     const regularCourses = [...compulsory.map((row) => enrich(row, "regularfee", "Regular")), ...electives.map((row) => enrich(row, "regularfee", "Regular"))]
       .filter((row, index, arr) => row.coursecode && arr.findIndex((item) => item.coursecode === row.coursecode) === index)
       .sort((a, b) => sortText(a.coursecode, b.coursecode));
+    const selectedExamFees = req.selectedExamFee ? await req.selectedExamFee.rowsFor({ colid, coursecodes: failed.map((row) => row.coursecode) }) : null;
     const supplementaryCourses = failed
       .map((row) => enrich(row, "supplementaryfee", atktMode ? "ATKT" : "Supplementary"))
+      .map((row) => (selectedExamFees ? { ...row, ...req.selectedExamFee.pick(selectedExamFees, { academicyear, examcode, exam: exam?.examname, course: row.course, coursecode: row.coursecode, programcode: student.programcode }) } : row))
       .filter((row, index, arr) => row.coursecode && arr.findIndex((item) => item.coursecode === row.coursecode) === index)
       .sort((a, b) => sortText(a.coursecode, b.coursecode));
     const maxFee = await examFeeMaxFor({ colid, academicyear, regulation, programcode: student.programcode, examcode });
@@ -583,6 +585,11 @@ exports.studentContext = async (req, res) => {
     const examScholarship = req.query.examFine === 'Yes' ? !!await ExamScholarship.findOne({ colid, academicyear, regulation, examcode, programcode: clean(student.programcode), semester, regno, status: { $not: /^Inactive$/i } }).lean() : false;
     const paidSubmissionLocked=req.query.examFine==='Yes'&&await paidExamSubmission({colid,regno,academicyear,examcode:clean(req.query.examcode)});
     const singleSubmission=req.query.singleSubmission==='Yes' ? await ConductExamFormSubmission.findOne({colid,regno,academicyear,examcode,status:{$ne:'Draft'}}).sort({createdAt:-1}).select('formid data documents courses totalfee status createdAt').lean() : null;
+    if (selectedExamFees && singleSubmission?.courses) singleSubmission.courses = singleSubmission.courses.map((row) => {
+      if (!/^Supplementary$/i.test(clean(row.examtype)) || num(row.fee) > 0) return row;
+      const now = supplementaryCourses.find((item) => item.coursecode === clean(row.coursecode));
+      return { ...row, feenote: now?.fee > 0 ? `submitted with fee 0, Exam fees now has Rs. ${now.fee}` : now?.feenote || 'submitted with fee 0' };
+    });
     const fillupDeadline = req.query.examFine === 'Yes' ? examFormDeadline(await FormFillupDates.findOne({ colid, academicyear, examcode, program: student.program, programcode: student.programcode }).lean()) : null;
     res.json({ data: { student, exam, forms, regularCourses, supplementaryCourses, atktCourses: atktMode ? supplementaryCourses : [], examFeeLedger, maxFee, atktDiagnostics, formOverview, examFineRules, fineDate: fineToday(), examScholarship, paidSubmissionLocked, fillupDeadline, ...(req.query.singleSubmission==='Yes'?{singleSubmission}:{}) } });
   } catch (err) {

@@ -64,6 +64,7 @@ router.post('/cancel',async(req,res) => {
       for(const entry of reversalItems(receipt)) {
         const ledger=await Ledger.findOne({_id:entry.id,colid:req.actor.colid}).session(session).lean();
         if(!ledger || !Number.isFinite(ledger.paid) || !Number.isFinite(ledger.balance) || ledger.paid + 0.000001 < entry.amount) throw Error('Ledger payment cannot be reversed. No changes were made.');
+        if(ledger.programtransferid) throw Error('The student moved to another program and a fee of this receipt was closed. No changes were made.');
         const mode=String(receipt.paymode || '').toLowerCase();
         const inc={paid:-entry.amount,balance:entry.amount};
         if(['cash','upi','cheque','card','pg','neft'].includes(mode)) {
@@ -74,6 +75,9 @@ router.post('/cancel',async(req,res) => {
         const student=await User.findOne({colid:req.actor.colid,regno:ledger.regno,role:'Student'}).select('institution').session(session).lean();
         for(const item of receipt.items.filter(i=>String(i.ledgerid)===entry.id)) snapshots.push({...item,paiddate:receipt.paiddate,paymode:receipt.paymode,transactionid:receipt.transactionid,institution:student?.institution || ledger.institution || ''});
       }
+      // Money that came from the credit ledger goes back there.
+      if(receipt.paymode==='Credit ledger') await require('../services/creditLedger').giveBack(req.actor.colid,receipt.transactionid,req.actor.email,session);
+      if(receipt.pdcid) await require('../services/feesRefundDesk').reopenPdc(req.actor.colid,receipt,req.actor.email,session);
       await Audit.create([{colid:req.actor.colid,receiptid:receipt._id,transactionid:receipt.transactionid,receiptno:receipt.receiptno,totalpaid:receipt.totalpaid,cancelreason:reason,cancelnote:note,cancelledby:req.actor.email,cancelledat:new Date(),items:snapshots}],{session});
     });
     res.json({message:'Receipt cancelled and ledger balances reversed'});

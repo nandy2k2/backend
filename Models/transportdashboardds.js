@@ -1,0 +1,12 @@
+// Transport dashboard: maintenance plans, what maintenance and running really cost, and people waiting for a seat.
+// Dates are India dates as text (YYYY-MM-DD). Vehicles, routes, trips and seats stay in transportnewds.js.
+const mongoose = require('mongoose'), text = { type: String, trim: true, default: '' }, money = { type: Number, default: 0, min: 0 }, colid = { type: Number, required: true, index: true };
+const model = (n, s) => mongoose.models[n] || mongoose.model(n, s), stamps = { timestamps: true };
+const plan = new mongoose.Schema({ colid, vehicleid: { type: String, required: true }, work: { type: String, required: true, trim: true }, duedate: text, everydays: { type: Number, default: 0 }, duekm: { type: Number, default: 0 }, everykm: { type: Number, default: 0 }, remindbefore: { type: Number, default: 7 }, servicecentre: text, estimate: money, notes: text, status: { type: String, enum: ['Active', 'Stopped', 'Done'], default: 'Active' }, lastdone: text, remindedat: Date, user: text }, stamps);
+plan.index({ colid: 1, vehicleid: 1 });
+const cost = new mongoose.Schema({ colid, vehicleid: { type: String, required: true }, vehicle: text, registrationnumber: text, kind: { type: String, enum: ['Maintenance', 'Running'], required: true }, date: { type: String, required: true }, item: { type: String, required: true, trim: true }, planid: text, routeid: text, servicecentre: text, servicephone: text, serviceaddress: text, invoiceno: text, odometer: { type: Number, default: 0 }, parts: money, labour: money, other: money, tax: money, amount: { type: Number, required: true, min: 0 }, remarks: text, user: text }, stamps);
+cost.index({ colid: 1, date: 1 }); cost.index({ colid: 1, vehicleid: 1, date: 1 });
+const demand = new mongoose.Schema({ colid, personid: { type: String, required: true }, passengertype: text, personname: text, email: text, regno: text, pickup: { type: String, required: true, trim: true }, drop: { type: String, required: true, trim: true }, routeid: text, routename: text, status: { type: String, enum: ['Open', 'Closed'], default: 'Open' }, closedwhy: text }, stamps);
+demand.index({ colid: 1, personid: 1, pickup: 1, drop: 1 }, { unique: true, partialFilterExpression: { status: 'Open' } });
+const log = new mongoose.Schema({ colid, action: text, detail: text, user: text }, stamps);
+module.exports = { Plan: model('transportmaintenanceplands', plan), Cost: model('transportvehiclecostds', cost), Demand: model('transportseatdemandds', demand), Log: model('transportdashboardlogds', log) };

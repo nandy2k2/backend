@@ -347,6 +347,7 @@ async function saveLead(body, colid, mode = '', owner = null, feedback = {}, { c
   if (payload.telecalleremail && (!existing || emailKey(payload.telecalleremail) !== emailKey(existing.telecalleremail))) payload.telecallerassignedat = new Date();
   try {
     const saved = await (existing ? Lead.findOneAndUpdate({ _id: body.id, colid, ...(ownedField ? { [ownedField]: exactEmail(owner.email) } : {}) }, payload, { new: true, runValidators: true }) : Lead.create(payload));
+    if (existing && saved && payload.password) await require('../services/crm2ApplicationLead').followLeadPassword(saved, body.password);
     // New or removed documents start or withdraw their approval requests (Lead document approval). Never blocks the save.
     if (saved && (saved.documents?.length || existing?.documents?.length)) {
       try { await require('../services/crm2DocApproval').syncLeadDocuments(saved.toObject ? saved.toObject() : saved); } catch (e) { console.error('Lead document approval sync failed', e.message); }

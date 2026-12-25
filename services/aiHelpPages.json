@@ -276,6 +276,11 @@
   },
   {
     "group": "Help",
+    "title": "Transport help",
+    "path": "/help-transport"
+  },
+  {
+    "group": "Help",
     "title": "Vehicle and room booking help",
     "path": "/help-booking"
   },
@@ -4863,6 +4868,16 @@
     "group": "Recruitment",
     "title": "Generate offer letter 2",
     "path": "/recruitment-offer-letter-2"
+  },
+  {
+    "group": "Transport new",
+    "title": "Transport dashboard",
+    "path": "/transport-new-dashboard"
+  },
+  {
+    "group": "Transport new",
+    "title": "Employee transport",
+    "path": "/employee-transport"
   },
   {
     "group": "Transport new",

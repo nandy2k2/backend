@@ -7,6 +7,8 @@ const schema = new mongoose.Schema({
   colid: { type: Number, required: true }, token: { type: String, required: true, unique: true }, transactionid: { type: String, required: true, unique: true },
   studentid: String, student: String, regno: String, email: String, phone: String, program: String, programcode: String,
   items: { type: [item], required: true }, amount: { type: Number, required: true },
+  // Credit = ad hoc money for the credit ledger (credit holds its fee details). creditamount = part of the fees paid from credit.
+  kind: { type: String, enum: ['Fees', 'Credit'], default: 'Fees' }, credit: Object, creditamount: Number,
   gateway: { type: String, enum: ['cashfree', 'easebuzz', 'icici'], required: true }, origin: { type: String, required: true }, remarks: String,
   status: { type: String, enum: ['Waiting', 'Paid', 'Posted', 'Review', 'Expired', 'Cancelled', 'Closed'], default: 'Waiting' },
   attempts: { type: [attempt], default: [] }, starting: Date, checkedAt: Date, expiresAt: { type: Date, required: true },

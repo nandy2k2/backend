@@ -71,7 +71,7 @@ async function create(actor, body = {}) {
   if (!MINUTES.includes(minutes)) throw fail('Choose how long the QR code stays valid');
   if (remarks.length > 300) throw fail('Remarks can have at most 300 letters');
   if (!/^[a-f\d]{24}$/i.test(text(body.studentid))) throw fail('Select a student');
-  const student = await User.findOne({ _id: text(body.studentid), colid, role: /^student$/i }).select('name regno email phone program programcode').lean();
+  const student = await User.findOne({ _id: text(body.studentid), colid, role: /^student$/i }).select('name regno email phone program programcode admissionapplicationid').lean();
   if (!student) throw fail('Student not found', 404);
   if (!text(student.regno)) throw fail('This student has no registration number');
   const ledgers = await Ledger.find({ _id: { $in: items.map(i => i.id) }, colid, regno: student.regno }).lean(), by = new Map(ledgers.map(l => [String(l._id), l]));
@@ -80,7 +80,7 @@ async function create(actor, body = {}) {
     if (paise(l.balance) < i.paise) throw fail(`${l.feeitem}: the amount is more than the balance. Load the fees again.`, 409);
     return { ledgerid: i.id, feegroup: l.feegroup, feeitem: l.feeitem, academicyear: l.academicyear, semester: l.semester, amount: i.paise / 100 };
   });
-  const amount = items.reduce((t, i) => t + i.paise, 0) / 100;
+  const credits = require('./creditLedger'), { total, creditP } = credits.splitCredit(items, body.credit || 0), amount = (total - creditP) / 100;
   if (amount < 1) throw fail('The smallest amount for a QR payment is ₹1');
   const programcode = text(ledgers[0].programcode || student.programcode), available = await gateways(colid, programcode);
   if (!available.length) throw fail('No payment gateway is active. Set up Cashfree (Client), Easebuzz or ICICI first.');
@@ -88,14 +88,17 @@ async function create(actor, body = {}) {
   await sweep(colid, { regno: student.regno });
   const open = await Qr.findOne({ colid, regno: student.regno, 'items.ledgerid': { $in: items.map(i => i.id) }, $or: [{ status: 'Waiting', expiresAt: { $gt: new Date() } }, { status: { $in: ['Paid', 'Review'] } }] }).lean();
   if (open) throw fail(open.status === 'Waiting' ? 'A QR code for one of these fees is already waiting for payment. Use it, or cancel it first.' : 'A QR payment for one of these fees was received but has no receipt yet. Open QR payments to finish it.', 409, { existing: view(open) });
-  const token = crypto.randomBytes(32).toString('hex');
-  return (await Qr.create({ colid, token, transactionid: `CFQR-${colid}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, studentid: String(student._id), student: student.name, regno: student.regno, email: student.email, phone: student.phone, program: student.program, programcode,
-    items: rows, amount, gateway: gateway.key, origin, remarks, expiresAt: new Date(Date.now() + minutes * 60000), createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject();
+  const token = crypto.randomBytes(32).toString('hex'), transactionid = `CFQR-${colid}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, expiresAt = new Date(Date.now() + minutes * 60000);
+  // The credit is set aside while the QR code is open, with an hour to spare for a slow payment.
+  if (creditP) await credits.hold(colid, credits.ofStudent(student), `${transactionid}-CR`, creditP, new Date(+expiresAt + 3600000));
+  try { return (await Qr.create({ colid, token, transactionid, ...(creditP ? { creditamount: creditP / 100 } : {}), studentid: String(student._id), student: student.name, regno: student.regno, email: student.email, phone: student.phone, program: student.program, programcode,
+    items: rows, amount, gateway: gateway.key, origin, remarks, expiresAt, createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject(); }
+  catch (e) { if (creditP) await credits.release(colid, `${transactionid}-CR`); throw e; }
 }
 const link = r => `${r.origin}/counter-fee-pay?token=${r.token}`;
 const statusOf = r => (r.status === 'Waiting' && new Date(r.expiresAt) <= new Date() ? 'Expired' : r.status);
 // What staff screens get.
-const view = r => ({ _id: String(r._id), student: r.student, regno: r.regno, items: r.items, amount: r.amount, gateway: NAMES[r.gateway], status: statusOf(r), url: link(r), local: /^https?:\/\/(localhost|127\.|\[::1\])/i.test(r.origin), opened: r.attempts?.length > 0,
+const view = r => ({ _id: String(r._id), student: r.student, regno: r.regno, items: r.items, amount: r.amount, kind: r.kind || 'Fees', creditamount: r.creditamount || 0, gateway: NAMES[r.gateway], status: statusOf(r), url: link(r), local: /^https?:\/\/(localhost|127\.|\[::1\])/i.test(r.origin), opened: r.attempts?.length > 0,
   transactionid: r.status === 'Posted' ? r.transactionid : '', gatewayref: r.gatewayref || '', paidAt: r.paidAt || null, problem: r.problem || '', note: r.note || '', remarks: r.remarks || '', expiresAt: r.expiresAt, createdAt: r.createdAt, createdbyname: r.createdbyname || r.createdby || '' });
 
 /* ---------- payer opens checkout ---------- */
@@ -190,8 +193,14 @@ async function post(row) {
     await session.withTransaction(async () => {
       changed = [];
       if (await Receipt.findOne({ transactionid: row.transactionid }).session(session).lean()) { await Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '' } }, { session }); return; }
-      const student = await User.findOne({ _id: row.studentid, colid: row.colid }).select('name email phone address academicyear admissionyear regulation program programcode semester section Major Minor major minor').session(session).lean() || {};
-      const paiddate = new Date(indiaDay(row.paidAt || new Date())), details = `${NAMES[row.gateway]} QR payment`, items = [];
+      const student = await User.findOne({ _id: row.studentid, colid: row.colid }).select('name email phone address academicyear admissionyear regulation program programcode semester section Major Minor major minor regno admissionapplicationid').session(session).lean() || {};
+      const paiddate = new Date(indiaDay(row.paidAt || new Date())), details = `${NAMES[row.gateway]} QR payment`, items = [], posted = note => Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '', ...(note ? { note } : {}) }, $push: { history: { action: 'Receipt created', at: new Date() } } }, { session });
+      if (row.kind === 'Credit') { await require('./creditLedger').fromQr(row, NAMES[row.gateway], session); await posted(); return; }
+      if (row.creditamount) {
+        const out = await require('./creditLedger').settle(session, { colid: row.colid, student: { ...student, _id: row.studentid, regno: row.regno }, items: row.items.map(i => ({ id: i.ledgerid, feeitem: i.feeitem, paise: paise(i.amount) })), creditP: paise(row.creditamount), txid: row.transactionid, short: true,
+          actor: { email: row.createdby, name: row.createdbyname }, pay: { paymode: 'PG', reference: row.gatewayref, paydetails: `${details}: ${row.gatewayref}`, paiddate, remarks: row.remarks || '', action: 'Counter QR Payment' } });
+        changed = out.changed; await posted(out.short ? `₹${out.short} of the credit was no longer available, so that amount is still due in the ledger.` : ''); return;
+      }
       for (const i of row.items) {
         const l = await Ledger.findOne({ _id: i.ledgerid, colid: row.colid, regno: row.regno }).session(session).lean();
         if (!l || paise(l.balance) < paise(i.amount)) throw fail(`${i.feeitem}: the ledger balance is now ₹${l ? Number(l.balance) || 0 : 0}, less than the ₹${i.amount} paid by QR.`, 409, { review: true });
@@ -207,7 +216,7 @@ async function post(row) {
       const first = items[0];
       await Receipt.create([{ colid: row.colid, transactionid: row.transactionid, paiddate, referenceNumber: row.gatewayref, paymode: 'PG', paydetails: details, remarks: row.remarks, transactionremarks: row.remarks, collectedby: row.createdby, collectedbyname: row.createdbyname, totalpaid: row.amount,
         ...Object.fromEntries(['academicyear', 'admissionyear', 'regulation', 'program', 'programcode', 'semester', 'section', 'major', 'minor', 'student', 'regno', 'email', 'phone', 'address'].map(f => [f, first[f]])), items }], { session });
-      await Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '' }, $push: { history: { action: 'Receipt created', at: new Date() } } }, { session });
+      await posted();
     });
   } catch (e) {
     if (e.code !== 11000) {
@@ -227,6 +236,7 @@ async function cancel(row, actor) {
   row = await refresh(row, true);
   if (row.status !== 'Waiting') return row;
   const done = await Qr.findOneAndUpdate({ _id: row._id, status: 'Waiting' }, { $set: { status: 'Cancelled' }, $push: { history: { action: 'Cancelled', by: actor.email, at: new Date() } } }, { new: true }).lean();
+  if (done?.creditamount) await require('./creditLedger').release(done.colid, `${done.transactionid}-CR`);
   return done || Qr.findById(row._id).lean();
 }
 async function retry(row) {
@@ -238,6 +248,7 @@ async function close(row, actor, note) {
   note = text(note); if (note.length < 5 || note.length > 300) throw fail('Write what was done, for example refunded (5 to 300 letters)');
   const done = await Qr.findOneAndUpdate({ _id: row._id, status: 'Review' }, { $set: { status: 'Closed', note }, $push: { history: { action: 'Closed', by: actor.email, note, at: new Date() } } }, { new: true }).lean();
   if (!done) throw fail('Only a payment that needs checking can be closed', 409);
+  if (done.creditamount) await require('./creditLedger').release(done.colid, `${done.transactionid}-CR`);
   return done;
 }
-module.exports = { NAMES, MINUTES, fail, gateways, create, start, refresh, sweep, post, cancel, retry, close, view, statusOf, link, cleanItems, cleanOrigin, iciciPaid, indiaDay };
+module.exports = { NAMES, MINUTES, fail, gateways, confirmed, create, start, refresh, sweep, post, cancel, retry, close, view, statusOf, link, cleanItems, cleanOrigin, iciciPaid, indiaDay };

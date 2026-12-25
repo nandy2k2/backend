@@ -42,7 +42,7 @@ staff.post('/:id/close', run(async (req, res) => res.json({ data: P.view(await P
 const publicRouter = express.Router();
 const byToken = async req => { const t = text(req.params.token), row = /^[a-f0-9]{64}$/.test(t) && await Qr.findOne({ token: t }).lean(); if (!row) throw P.fail('This payment link is not valid. Ask the counter for a new QR code.', 404); return row; };
 async function publicView(row) {
-  const status = P.statusOf(row), out = { student: row.student, regno: row.regno, amount: row.amount, items: row.items.map(i => ({ feeitem: i.feeitem, semester: i.semester, amount: i.amount })), gateway: P.NAMES[row.gateway],
+  const status = P.statusOf(row), out = { student: row.student, regno: row.regno, amount: row.amount, creditamount: row.creditamount || 0, items: row.items.map(i => ({ feeitem: i.feeitem, semester: i.semester, amount: i.amount })), gateway: P.NAMES[row.gateway],
     status: ['Paid', 'Review', 'Closed'].includes(status) ? 'Received' : status, expiresAt: row.expiresAt };
   if (status === 'Posted') {
     const r = await receiptOf(row.colid, row.transactionid); for (const o of [r.receipt, ...r.receipt.items]) { delete o.address; delete o.phone; delete o.email; }

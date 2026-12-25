@@ -27,9 +27,11 @@ function match(colid, q) {
 }
 async function search(colid, body) {
   const m = match(colid, clean(body)), live = { $ne: ['$cancelled', true] }, amount = { $ifNull: ['$totalpaid', 0] };
+  // Credit adjustments are receipts, but not new money.
+  const received = { $and: [live, { $ne: ['$paymode', 'Credit ledger'] }] };
   const [rows, [t], modes] = await Promise.all([
     Receipt.find(m).select('transactionid receiptno paiddate student regno phone email program programcode academicyear semester section paymode referenceNumber chequenumber totalpaid collectedbyname collectedby cancelled cancelreason items.feeitem items.feegroup createdAt').sort({ paiddate: -1, createdAt: -1 }).limit(ROWS).lean(),
-    Receipt.aggregate([{ $match: m }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $cond: [live, amount, 0] } }, cancelled: { $sum: { $cond: [live, 0, 1] } }, cancelledamount: { $sum: { $cond: [live, 0, amount] } }, people: { $addToSet: '$regno' } } }, { $project: { count: 1, amount: 1, cancelled: 1, cancelledamount: 1, students: { $size: '$people' } } }]),
+    Receipt.aggregate([{ $match: m }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: { $cond: [received, amount, 0] } }, cancelled: { $sum: { $cond: [live, 0, 1] } }, cancelledamount: { $sum: { $cond: [live, 0, amount] } }, people: { $addToSet: '$regno' } } }, { $project: { count: 1, amount: 1, cancelled: 1, cancelledamount: 1, students: { $size: '$people' } } }]),
     Receipt.aggregate([{ $match: { ...m, cancelled: { $ne: true } } }, { $group: { _id: { $toUpper: { $ifNull: ['$paymode', ''] } }, count: { $sum: 1 }, amount: { $sum: amount } } }, { $sort: { amount: -1 } }])
   ]);
   return { limit: ROWS, truncated: (t?.count || 0) > ROWS, totals: { count: t?.count || 0, students: t?.students || 0, amount: money(t?.amount || 0), cancelled: t?.cancelled || 0, cancelledamount: money(t?.cancelledamount || 0) },

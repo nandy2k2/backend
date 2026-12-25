@@ -48,6 +48,8 @@ router.use('/reports', require('./feesReports'));
 // QR payments at the counter, and any counter receipt with the institution's heading and note.
 const counterQr = require('./counterQrPayment');
 router.use('/qr', counterQr.staff);
+router.use('/credit', require('./creditLedger'));
+router.use('/desk', require('./feesDesk'));
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.
@@ -81,12 +83,13 @@ router.get('/summary', run(async (req, res) => {
   const todayKey = C.todayIndia(), dayStart = new Date(`${todayKey}T00:00:00+05:30`);
   const [dates, tx] = await Promise.all([
     DateSetup.find({ colid, ...(year ? { academicyear: year } : {}) }).lean(),
-    require('../Models/counterfee2transactionds').find({ colid, paiddate: { $gte: dayStart, $lt: new Date(dayStart.getTime() + 86400000) } }).select('totalpaid').lean()
+    require('../Models/counterfee2transactionds').find({ colid, paymode: { $ne: 'Credit ledger' }, paiddate: { $gte: dayStart, $lt: new Date(dayStart.getTime() + 86400000) } }).select('totalpaid').lean()
   ]);
   const views = dates.map(d => dateView(d, todayKey)), dated = new Set(dates.map(d => `${keyOf(d.programcode)}|${d.semester}`));
   res.json({ structures, active, assignments: assignments.length, programs: assigned.size, programsemesters: progsem.size,
     unassignedprograms: year ? programs.filter(p => !assigned.has(keyOf(p.programcode))).length : null,
     dates: { total: dates.length, open: views.filter(v => v.status === 'Open').length, fine: views.filter(v => v.status === 'Fine applies').length, withfines: dates.filter(d => d.fines?.length).length, missing: [...progsem].filter(k => !dated.has(k)).length },
+    credit: await require('../services/creditLedger').summary(colid).catch(e => { console.error('Credit summary', e.message); return null; }),
     collection: { today: todayKey, receipts: tx.length, amount: C.money(tx.reduce((t, r) => t + (Number(r.totalpaid) || 0), 0)) } });
 }));
 
@@ -301,7 +304,7 @@ router.post('/collect/prepare', run(async (req, res) => {
   const ledgerQ = { colid, ...who, academicyear, programcode: exactRx(programcode), semester };
   const [setup, existing, program] = await Promise.all([
     DateSetup.findOne({ colid, academicyear, programcode: exactRx(programcode), semester }).lean(),
-    Ledger.find({ ...ledgerQ, feeid: { $not: /^fine:/ } }).select('_id').lean(),
+    Ledger.find({ ...ledgerQ, feeid: { $not: /^fine:/ }, programtransferid: { $not: /./ } }).select('_id').lean(),
     Program.findOne({ colid, year: academicyear, programcode: exactRx(programcode) }).select('program').lean()
   ]);
   let created = 0, nofees = false;

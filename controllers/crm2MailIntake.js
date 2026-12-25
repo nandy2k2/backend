@@ -7,7 +7,7 @@ const User = require('../Models/user');
 const { History, recordDuplicate, emailKey, phoneKey } = require('../services/crm2LeadHistory');
 const { mailRange, mailboxSearch, inMailRange, storedMailRange } = require('../utils/crm2MailRange');
 const Config = mongoose.models.crm2mailconfig || mongoose.model('crm2mailconfig', new mongoose.Schema({ colid: Number, name: String, provider: String, username: String, secret: String, smtpHost: String, smtpPort: Number, pop3Host: String, pop3Port: Number, imapHost: String, imapPort: Number, active: { type: Boolean, default: true } }, { timestamps: true }));
-const candidateSchema = new mongoose.Schema({ colid: Number, configid: mongoose.Schema.Types.ObjectId, messageid: String, name: String, email: String, phone: String, subject: String, body: String, sentat: Date, receivedat: Date, status: { type: String, default: 'Pending' }, reviewedby: String, reviewedat: Date, deletedat: Date, deletedby: String }, { timestamps: true });
+const candidateSchema = new mongoose.Schema({ colid: Number, configid: mongoose.Schema.Types.ObjectId, messageid: String, name: String, email: String, phone: String, subject: String, body: String, sentat: Date, receivedat: Date, status: { type: String, default: 'Pending' }, reviewedby: String, reviewedat: Date, agentid: mongoose.Schema.Types.ObjectId, leadid: mongoose.Schema.Types.ObjectId, deletedat: Date, deletedby: String }, { timestamps: true });
 candidateSchema.index({ colid: 1, configid: 1, messageid: 1 }, { unique: true });
 const Candidate = mongoose.models.crm2mailcandidate || mongoose.model('crm2mailcandidate', candidateSchema);
 const esc = value => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -91,18 +91,26 @@ router.post('/candidates/delete', wrap(async (req, res) => {
   const result = await Candidate.updateMany({ colid: req.colid, _id: { $in: ids }, status, deletedat: null }, { $set: { deletedat: new Date(), deletedby: req.actor.email } });
   res.json({ deleted: result.modifiedCount });
 }));
-router.post('/scan', wrap(async (req, res) => {
-  const config = await Config.findOne({ _id: req.body.configid, colid: req.colid, active: true }).lean();
-  if (!config?.imapHost) throw new Error('Select an active configuration with IMAP server details. POP3 settings are stored; intake uses IMAP.');
-  require('../utils/crm2MailCriteria').validateMailCriteria(req.body);
-  const range = mailRange(req.body), ranged = Object.keys(range).length > 0;
+// Opens a mailbox read only. Used by a scan and by the connection check of CRM 2 Settings.
+async function openMailbox(config) {
   // Prevent mailbox configuration from becoming a proxy to private network services.
   const addresses = await require('dns').promises.resolve4(config.imapHost);
   if (!addresses.length || addresses.some(address => /^(127\.|10\.|169\.254\.|192\.168\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address))) throw new Error('Use a public IPv4 mail server');
   const { ImapFlow } = require('imapflow');
-  const { simpleParser } = require('mailparser');
   const client = new ImapFlow({ host: addresses[0], tls: { servername: config.imapHost }, port: config.imapPort || 993, secure: true, auth: { user: config.username, pass: decrypt(config.secret) }, logger: false, connectionTimeout: 15000, socketTimeout: 30000 });
-  let scanned = 0, matched = 0;
+  // Without a listener a dropped connection would stop the server.
+  client.on?.('error', () => {});
+  return client;
+}
+// Reads matching emails into the review list. Emails read before are not added again.
+async function scanMailbox(colid, input) {
+  const config = await Config.findOne({ _id: input.configid, colid, active: true }).lean();
+  if (!config?.imapHost) throw new Error('Select an active configuration with IMAP server details. POP3 settings are stored; intake uses IMAP.');
+  require('../utils/crm2MailCriteria').validateMailCriteria(input);
+  const range = mailRange(input), ranged = Object.keys(range).length > 0;
+  const client = await openMailbox(config);
+  const { simpleParser } = require('mailparser');
+  let scanned = 0, matched = 0, added = 0;
   const messageids = [];
   try {
     await client.connect(); await client.mailboxOpen('INBOX', { readOnly: true });
@@ -114,12 +122,13 @@ router.post('/scan', wrap(async (req, res) => {
       scanned++;
       if (msg.source.length > 5 * 1024 * 1024) continue;
       const mail = await simpleParser(msg.source), body = String(mail.text || '').slice(0, 30000), subject = String(mail.subject || '');
-      if (!require('../utils/crm2MailCriteria').matchesMailCriteria(subject, body, req.body)) continue;
+      if (!require('../utils/crm2MailCriteria').matchesMailCriteria(subject, body, input)) continue;
       const sender = mail.from?.value?.[0]; if (!sender?.address) continue;
       const messageid = `${client.mailbox.uidValidity}:${msg.uid}`;
       const phone = require('../utils/crm2MailCriteria').extractMailPhone(subject, body);
-      await Candidate.updateOne({ colid: req.colid, configid: config._id, messageid }, { $setOnInsert: { name: sender.name || sender.address.split('@')[0], email: emailKey(sender.address), phone: phone.trim(), subject, body, status: 'Pending' } }, { upsert: true });
-      const candidate = { colid: req.colid, configid: config._id, messageid, deletedat: null };
+      const first = await Candidate.updateOne({ colid: colid, configid: config._id, messageid }, { $setOnInsert: { name: sender.name || sender.address.split('@')[0], email: emailKey(sender.address), phone: phone.trim(), subject, body, status: 'Pending' } }, { upsert: true });
+      if (first?.upsertedCount) added++;
+      const candidate = { colid: colid, configid: config._id, messageid, deletedat: null };
       if (msg.internalDate && Number.isFinite(+new Date(msg.internalDate))) await Candidate.updateOne({ ...candidate, receivedat: null }, { $set: { receivedat: msg.internalDate } });
       if (mail.date instanceof Date && Number.isFinite(mail.date.getTime())) await Candidate.updateOne({ ...candidate, sentat: null }, { $set: { sentat: mail.date } });
       if (phone) await Candidate.updateOne({ ...candidate, status: 'Pending', phone: { $in: ['', null] } }, { $set: { phone } });
@@ -127,8 +136,12 @@ router.post('/scan', wrap(async (req, res) => {
       matched++;
     }
   } finally { await client.logout().catch(() => {}); }
+  return { scanned, matched, added, messageids, configid: config._id };
+}
+router.post('/scan', wrap(async (req, res) => {
+  const { scanned, matched, messageids, configid } = await scanMailbox(req.colid, req.body);
   if (req.body.includeFresh === true) {
-    const freshIds = await Candidate.distinct('_id', { colid: req.colid, configid: config._id, messageid: { $in: messageids }, status: 'Pending', deletedat: null });
+    const freshIds = await Candidate.distinct('_id', { colid: req.colid, configid: configid, messageid: { $in: messageids }, status: 'Pending', deletedat: null });
     return res.json({ scanned, matched, freshIds, message: `Checked ${scanned} emails; ${freshIds.length} ready for review.` });
   }
   res.json({ scanned, matched, message: `Checked ${scanned} emails; ${matched} matched. Review before approving.` });
@@ -169,6 +182,7 @@ router.post('/lead', wrap(async (req, res) => {
   res.json({ success: true, id: saved._id });
 }));
 module.exports = router;
+Object.assign(module.exports, { Config, Candidate, encrypt, openMailbox, scanMailbox });
 module.exports.smtpCredentials = async (colid, id) => {
   const config = await Config.findOne({ colid, _id: id, active: true }).lean();
   if (!config?.smtpHost || !config.secret) throw new Error('Active SMTP configuration not found');

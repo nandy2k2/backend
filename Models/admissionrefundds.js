@@ -27,11 +27,15 @@ const admissionRefundSchema = new mongoose.Schema({
   ledgerid: { type: String },
   colid: { type: Number, required: [true, "Please enter colid"] },
   createdby: { type: String },
-  createdname: { type: String }
+  createdname: { type: String },
+  // Added by Fees dashboard admin > Admission cancellation. feeyear and feesemester are those of the fee; the ones above are the student's.
+  cancellationno: { type: String }, requestref: { type: String }, reason: { type: String }, remarks: { type: String }, bankname: { type: String }, feeyear: { type: String }, feesemester: { type: String }
 }, { timestamps: true });
 
 admissionRefundSchema.index({ colid: 1, regno: 1 });
 admissionRefundSchema.index({ colid: 1, academicyear: 1 });
 admissionRefundSchema.index({ colid: 1, programcode: 1 });
+
+admissionRefundSchema.index({ colid: 1, requestref: 1 });
 
 module.exports = mongoose.model("Admissionrefundds", admissionRefundSchema);

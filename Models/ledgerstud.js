@@ -212,6 +212,9 @@ const ledgerstudschema = new mongoose.Schema({
     },
     feetransferid: String,
     feetransferretired: {type:Boolean,default:false},
+    // Set when the student moved to another program: this fee is closed and its money cannot be refunded or reversed again.
+    programtransferid: String,
+    programtransfercarried: Number,
     admissionyear: {
        type: String,
     },

@@ -1,5 +1,6 @@
 const AdmissionFormField = require('./../Models/admissionformfield');
 const { admissionProblem } = require('../services/programAdmission');
+const { syncApplication } = require('../services/crm2ApplicationLead');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
 const addressBlock = require('../utils/admissionAddressBlock');
 const AdmissionFormDocument = require('../Models/admissionformdocument');
@@ -895,7 +896,9 @@ const duplicateReply = fields => {
 const duplicateFields = async (payload, id) => {
   const digits = String(payload.phone || '').replace(/\D/g, '').slice(-10);
   const phone = digits.length === 10 ? { $regex: `${digits.split('').join('\\D*')}\\D*$` } : payload.phone;
-  const taken = extra => AdmissionApplication.exists({ colid: payload.colid, ...extra, ...(id ? { _id: { $ne: id } } : {}) });
+  // Applications the same person added from their lead login are theirs, not duplicates.
+  const own = id && mongoose.isValidObjectId(id) ? await AdmissionApplication.findOne({ _id: id, colid: payload.colid }).select('crmleadid').lean() : null;
+  const taken = extra => AdmissionApplication.exists({ colid: payload.colid, ...extra, ...(id ? { _id: { $ne: id } } : {}), ...(own?.crmleadid ? { crmleadid: { $ne: own.crmleadid } } : {}) });
   const [email, mobile] = await Promise.all([taken({ email: payload.email }), taken({ phone })]);
   return [email && 'email', mobile && 'phone'].filter(Boolean);
 };
@@ -920,6 +923,7 @@ exports.createApplication = async (req, res) => {
     const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
     if (closed) return res.status(400).json({ msg: closed });
     const data = await AdmissionApplication.create(payload);
+    const lead = await syncApplication(data);
     const mailStatus = await sendAdmissionConfirmationMail(data);
     emitAdmissionApplicationSubmitted({
       colid: data.colid,
@@ -928,6 +932,7 @@ exports.createApplication = async (req, res) => {
     });
     const response = normalizeApplicationResponse(data);
     response.mailStatus = mailStatus;
+    response.leadlogin = !!lead.samelogin;
     res.json(response);
   } catch (err) {
     if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
@@ -970,6 +975,7 @@ exports.saveDraftApplication = async (req, res) => {
         { new: true }
       );
       const repaired = await ensureApplicationIdentifiers(data);
+      await syncApplication(repaired, current);
       return res.json(normalizeApplicationResponse(repaired));
     }
 
@@ -980,6 +986,7 @@ exports.saveDraftApplication = async (req, res) => {
     payload.applicationid = payload.applicationid || String(generatedId);
     payload.applicationnumber = payload.applicationnumber || String(generatedId);
     const data = await AdmissionApplication.create(payload);
+    await syncApplication(data);
     res.json(normalizeApplicationResponse(data));
   } catch (err) {
     if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
@@ -1025,6 +1032,7 @@ exports.submitDraftApplication = async (req, res) => {
       payload,
       { new: true }
     );
+    const lead = await syncApplication(data, current);
     await require('../utils/admissionPhoto').linkPhoto(data);
     const mailStatus = await sendAdmissionConfirmationMail(data);
     const repaired = await ensureApplicationIdentifiers(data);
@@ -1035,6 +1043,7 @@ exports.submitDraftApplication = async (req, res) => {
     });
     const response = normalizeApplicationResponse(repaired);
     response.mailStatus = mailStatus;
+    response.leadlogin = !!lead.samelogin;
     res.json(response);
   } catch (err) {
     if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));
@@ -1124,6 +1133,8 @@ exports.bulkCreateApplications = async (req, res) => {
     }
 
     res.json({ inserted: insertable.length, errors });
+    // Leads are created after the reply, so a large upload does not wait for them.
+    for (const row of insertable) await syncApplication(row);
   } catch (err) {
     if (err.code === 11000) return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });
     res.status(500).json({ msg: err.message });
@@ -1137,8 +1148,10 @@ exports.updateApplication = async (req, res) => {
       payload.applicationid = payload.applicationid || String(req.body.id);
       payload.applicationnumber = payload.applicationnumber || String(req.body.id);
     }
+    const before = await AdmissionApplication.findOne({ _id: req.body.id, colid: payload.colid });
     const duplicate = await AdmissionApplication.findOne({
       _id: { $ne: req.body.id },
+      ...(before?.crmleadid ? { crmleadid: { $ne: before.crmleadid } } : {}),
       colid: payload.colid,
       $or: [{ email: payload.email }, { phone: payload.phone }]
     });
@@ -1154,6 +1167,7 @@ exports.updateApplication = async (req, res) => {
     );
 
     const repaired = await ensureApplicationIdentifiers(data);
+    await syncApplication(repaired, before);
     res.json(normalizeApplicationResponse(repaired));
   } catch (err) {
     if (err.code === 11000) return res.status(400).json({ msg: 'Duplicate email or phone is not allowed' });

@@ -1,0 +1,53 @@
+// Programwise form 2c: remedial fee of the selected exam. The database part runs only with FORM_2C_TEST_DB set to a throwaway database (emptied first).
+const test = require('node:test'), assert = require('node:assert/strict'), mongoose = require('mongoose'), DB = process.env.FORM_2C_TEST_DB;
+const { pick } = require('../services/selectedExamFee');
+const row = (x = {}) => ({ academicyear: '2026-27', examcode: 'DEC26', status: 'Active', exam: 'Dec 2026', programcode: 'BBA', semester: '2', course: 'Business Law', coursecode: 'BA201', supplementaryfee: 500, ...x }), who = { academicyear: '2026-27', examcode: 'DEC26', exam: 'Dec 2026', course: 'Business Law', coursecode: 'BA201', programcode: 'BBA' };
+test('exam code and course code decide; semester never does', () => {
+  assert.deepEqual(pick([row({ semester: '7' })], who), { fee: 500, feenote: '' });
+  assert.equal(pick([row({ exam: ' dec  2026', course: 'BUSINESS LAW', coursecode: ' ba201 ' })], who).fee, 500);
+  assert.equal(pick([row({ semester: '2', supplementaryfee: 0 }), row({ semester: '4', supplementaryfee: 300 })], who).fee, 300);
+  assert.equal(pick([row({ programcode: 'BCOM', supplementaryfee: 300 })], who).fee, 300);
+  assert.equal(pick([row({ programcode: 'BCOM', supplementaryfee: 300 }), row()], who).fee, 500);
+  assert.match(pick([row(), row({ semester: '3', supplementaryfee: 700 })], who).feenote, /different supplementary/);
+  assert.equal(pick([row({ exam: 'December exam', course: 'Law' })], who).fee, 500);
+  assert.equal(pick([row({ course: 'Law', supplementaryfee: 700 }), row()], who).fee, 500);
+  assert.equal(pick([row({ examcode: ' dec-26', coursecode: 'BA 201' })], who).fee, 500);
+  assert.equal(pick([row({ coursecode: 'BA-201', supplementaryfee: 700 }), row()], who).fee, 500);
+  assert.match(pick([row({ examcode: 'MAY26' })], who).feenote, /only for exam code MAY26 \(2026-27\), not for DEC26/);
+  assert.match(pick([row({ academicyear: '2025-26' })], who).feenote, /DEC26 \(2025-26\)/);
+  assert.match(pick([row({ status: 'inactive' })], who).feenote, /Inactive/);
+  assert.match(pick([row({ supplementaryfee: 0 })], who).feenote, /is 0/);
+  assert.match(pick([row({ coursecode: 'BA2011' })], who).feenote, /no entry/);
+});
+test('load and submit over HTTP', { skip: !DB }, async t => {
+  assert.match(DB, /127\.0\.0\.1|localhost/); process.env.JWT_SECRET = 'test-only';
+  const M = p => require(`../Models/${p}`), express = require('express'), jwt = require('jsonwebtoken');
+  await mongoose.connect(DB); await mongoose.connection.dropDatabase(); t.after(() => mongoose.disconnect());
+  const base = { colid: 1, academicyear: '2026-27' }, put = (m, x) => M(m).collection.insertOne(x);
+  for (const r of ['R1', 'R2']) await put('user', { colid: 1, role: 'Student', name: r, regno: r, email: `${r}@x.in`, phone: '9', program: 'BBA', programcode: 'BBA', semester: '4', regulation: 'R26', section: 'A' });
+  for (const code of ['DEC26', 'MAY26']) await put('conductexamds', { ...base, examname: code, examcode: code, type: 'Supplementary', formactive: 'Yes', session: 'Odd', semester: '2' });
+  await put('conductexamformds', { ...base, formid: 'F1', formname: 'F', program: 'BBA', programcode: 'BBA', exam: 'DEC26', examcode: 'DEC26', examtype: 'Supplementary', tabs: [], documents: [], status: 'Active' });
+  // Failed in the original exam MAY26
+  for (const r of ['R1', 'R2']) for (const c of ['BA201', 'BA202', 'BA203']) await put('examinationmodel2marksds', { ...base, examcode: 'MAY26', exam: 'MAY26', program: 'BBA', programcode: 'BBA', semester: '2', course: c, coursecode: c, regno: r, status: 'Fail' });
+  const fee = (examcode, coursecode, semester, supplementaryfee) => put('conductexamfeeds', { ...base, regulation: 'R26', exam: examcode, examcode, program: 'BBA', programcode: 'BBA', semester, course: coursecode, coursecode, regularfee: 50, supplementaryfee, status: 'Active' });
+  await fee('MAY26', 'BA201', '2', 111); await fee('DEC26', 'BA201', '2', 500); await fee('DEC26', 'BA202', '4', 300); await M('conductexamfeeds').collection.updateOne({ coursecode: 'BA202' }, { $set: { course: 'Another name', exam: 'December 2026', coursecode: 'ba-202 ' } }); await fee('MAY26', 'BA203', '2', 222);
+  await put('conductexamformfillupdatesds', { ...base, exam: 'DEC26', examcode: 'DEC26', program: 'BBA', programcode: 'BBA', lastdate: new Date('2099-12-31') });
+  const app = express(); app.use(express.json()); app.use('/b', require('../controllers/programwiseForm2b')); app.use('/c', require('../controllers/programwiseForm2c'));
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); t.after(() => server.close());
+  const call = async (path, regno, body) => { const token = jwt.sign({ colid: 1, user: `${regno}@x.in` }, 'test-only'); const r = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) }); return { status: r.status, body: await r.json() }; };
+  const q = '/context?academicyear=2026-27&examcode=DEC26&examtype=Supplementary', fees = r => Object.fromEntries(r.body.data.supplementaryCourses.map(c => [c.coursecode, c.fee]));
+  assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/c${q}`)).status, 401);
+  const b = await call(`/b${q}`, 'R1'), c = await call(`/c${q}&regno=R2`, 'R1');
+  assert.deepEqual(fees(b), { BA201: 500, BA202: 0, BA203: 0 }); assert.equal('feenote' in b.body.data.supplementaryCourses[0], false);
+  assert.deepEqual(fees(c), { BA201: 500, BA202: 300, BA203: 0 }); assert.equal(c.body.data.student.regno, 'R1');
+  assert.match(c.body.data.supplementaryCourses[2].feenote, /only for exam code MAY26/);
+  const send = { academicyear: '2026-27', examcode: 'DEC26', exam: 'DEC26', examtype: 'Supplementary', formid: 'F1', regulation: 'R26', semester: '4', data: {}, documents: [], courses: c.body.data.supplementaryCourses.map(x => ({ ...x, fee: 1 })) };
+  assert.equal((await call('/c/submit', 'R1', { ...send, courses: [{ coursecode: 'ZZ9', course: 'x' }] })).status, 400);
+  send.courses[0].course = 'Changed in the browser';
+  const s = await call('/c/submit', 'R1', send); assert.equal(s.status, 200, JSON.stringify(s.body)); assert.equal(s.body.totalfee, 800);
+  const led = await M('ledgerstud').find({ colid: 1, regno: 'R1' }).lean(); assert.equal(led.length, 1); assert.equal(led[0].amount, 800); assert.equal(led[0].balance, 800);
+  assert.equal(await M('conductexamrollds').countDocuments({ regno: 'R1', examcode: 'DEC26' }), 3);
+  const kept = (await call(`/c${q}`, 'R1')).body.data.singleSubmission.courses; assert.deepEqual(kept.map(x => [x.fee, !!x.feenote]), [[500, false], [300, false], [0, true]]);
+  await fee('DEC26', 'BA203', '6', 250); const later = (await call(`/c${q}`, 'R1')).body.data; assert.match(later.singleSubmission.courses[2].feenote, /fee 0, Exam fees now has Rs. 250/); assert.equal(later.singleSubmission.courses[2].fee, 0);
+  assert.equal((await call('/c/submit', 'R1', send)).status, 409); assert.equal((await call('/b/submit', 'R1', send)).status, 409);
+});

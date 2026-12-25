@@ -169,6 +169,7 @@ async function updateAdmissionPayment(payment, params = {}) {
     updatePayload,
     { new: true }
   );
+  if (provisionalPayment && isSuccess) await require("../services/creditLedger").fromProvisional(payment, "icici");
 }
 
 exports.initiateIciciPayment = async (req, res) => {

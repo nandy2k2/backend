@@ -145,6 +145,8 @@ app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBa
 app.use('/api/v2/internal-marks-dates-2', require('./controllers/internalMarksDates2'));
 app.use("/api/v2/university-records", require("./controllers/universityRecords"));
 app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));
+app.use('/api/v2/transport-dashboard', require('./controllers/transportDashboard'));
+app.use('/api/v2/transport-seats', require('./controllers/transportPassenger'));
 app.use("/api/v2/vehicle-requisition", require("./controllers/bookings").vehicle);
 app.use("/api/v2/room-booking", require("./controllers/bookings").room);
 app.use('/api/v2/undertaking-1', require('./controllers/undertaking1ctlrds'));
@@ -6302,6 +6304,7 @@ app.post('/api/v2/conductexam/student-programwise-exam-form-2a-submit', (req,res
   return conductexamformctlrds.submitStudentExamForm(req,res);
 });
 app.use('/api/v2/programwise-form-2b', require('./controllers/programwiseForm2b'));
+app.use('/api/v2/programwise-form-2c', require('./controllers/programwiseForm2c'));
 app.post('/api/v2/conductexam/examroll-payment-reconcile',require('./controllers/examRollPaymentReconcile').run);
 app.get("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.list);
 app.post("/api/v2/conductexam/form-fillup-dates", conductexamformfillupdatesctlrds.save);
@@ -7494,6 +7497,8 @@ app.post("/api/v2/repair-maintenance/user-to-counter-fee/update", repairmaintena
 app.get("/api/v2/repair-maintenance/program-change/options", repairmaintenancectlrds.programChangeOptions);
 app.use("/api/v2/question-paper-indent", require("./controllers/questionpaperindentctlrds"));
 app.use('/api/v2/crm2-mail', require('./controllers/crm2MailIntake'));
+app.use('/api/v2/crm2-settings', require('./controllers/crm2Settings'));
+require('./services/crm2MailAgent').startScheduler();
 app.use("/api/v2/crm2", require("./controllers/crm2ctlrds"));
 app.use('/api/v2/crm2', require('./controllers/crm2leadreportctlrds'));
 app.use('/api/v2/crm2/config', require('./controllers/crm2configurationctlrds').router);

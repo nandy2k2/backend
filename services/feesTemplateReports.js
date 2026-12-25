@@ -86,7 +86,8 @@ async function load(kind,colid,body={}){
   const date={};if(body.from)date.$gte=new Date(body.from);if(body.to)date.$lte=new Date(body.to);
   if(Object.values(date).some(d=>!Number.isFinite(d.getTime())))throw Error('Select a valid date range');
   const dated=Object.keys(date).length?{paiddate:date}:{};
-  const receipts=await Receipt.find({colid,...dated}).sort({paiddate:-1}).lean();
+  // Credit adjustments are not new money: it was counted on the day the credit was received.
+  const receipts=await Receipt.find({colid,paymode:{$ne:'Credit ledger'},...dated}).sort({paiddate:-1}).lean();
   const online=await Online.find({colid,paymentstatus:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
   const gateway=await Gateway.find({colid,type:'Student',status:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
   const onlineIds=new Set(online.map(row=>String(row._id))),onlineRefs=new Set(online.flatMap(row=>[row.refno,row.gatewayrefno].filter(Boolean).map(ref=>`${row.regno}|${ref}`)));

@@ -3,13 +3,13 @@
 const express = require('express'), { Request, Level, Counter } = require('../Models/bookingrequestds'), Drivers = require('../Models/transportdriverds');
 const { text, key, fail, oid, plural, invalid, rowsOf, idsOf, run, guard, staff, staffBy, canOpen } = require('../services/staffGuard');
 const B = require('../services/bookingRules'), C = require('../services/bookingCalendar'), mail = require('../services/bookingMail');
-const FACULTY = '/faculty-dashboard-3', PAGES = { vehicle: { book: '/transport-new-vehicle-requisition', approve: '/transport-new-requisition-approvals', workflow: '/transport-new-requisition-workflow' }, room: { book: '/estate-room-booking', approve: '/estate-room-booking-approvals', workflow: '/estate-room-booking-workflow' } };
+const FACULTY = '/faculty-dashboard-3', TRANSPORT = '/transport-new-dashboard', PAGES = { vehicle: { book: '/transport-new-vehicle-requisition', approve: '/transport-new-requisition-approvals', workflow: '/transport-new-requisition-workflow' }, room: { book: '/estate-room-booking', approve: '/estate-room-booking-approvals', workflow: '/estate-room-booking-workflow' } };
 
 function build(kind) {
-  const router = express.Router(), P = PAGES[kind], what = kind === 'vehicle' ? 'vehicle' : 'room';
+  const router = express.Router(), desk = kind === 'vehicle' ? [TRANSPORT] : [], P = PAGES[kind], what = kind === 'vehicle' ? 'vehicle' : 'room';
   const isApprover = async a => !!(await Level.exists({ colid: a.colid, kind, active: 'Yes', approveremail: key(a.email) }) || await Request.exists({ colid: a.colid, kind, status: 'Pending', 'steps.approvers.email': key(a.email) }));
   const area = req => (/^\/workflow/.test(req.path) ? 'workflow' : /^\/(approvals|decide|drivers)/.test(req.path) ? 'approve' : 'book');
-  router.use(guard(req => (/^\/staff/.test(req.path) ? [P.workflow] : area(req) === 'book' ? [P.book, FACULTY] : [P[area(req)]]), (a, req) => (area(req) === 'approve' ? isApprover(a) : false)));
+  router.use(guard(req => (/^\/staff/.test(req.path) ? [P.workflow, ...desk] : area(req) === 'book' ? [P.book, FACULTY, ...desk] : [P[area(req)], ...desk]), (a, req) => (area(req) === 'approve' ? isApprover(a) : false)));
   const levelsOf = colid => Level.find({ colid, kind }).sort({ applies: 1, level: 1, approvername: 1 }).lean();
   // Who may decide now: the approvers saved with the request, and those of the same level in the workflow today.
   const turn = (r, levels, email) => { const s = r.steps[r.step], e = key(email); if (r.status !== 'Pending' || !s) return false; return s.approvers.some(p => key(p.email) === e) || B.stepsFor(levels, r.resourcetype).some(x => x.level === s.level && x.approvers.some(p => key(p.email) === e)); };
@@ -37,7 +37,7 @@ function build(kind) {
   }
   router.post('/save', run(async (req, a) => { const d = await create(a, req.body || {}, await levelsOf(a.colid)); return { message: `${d.requestno} sent for approval. ${d.resourcename} is held for you.` }; }));
   router.post('/cancel', run(async (req, a) => {
-    const q = { _id: oid(req.body.id), colid: a.colid, kind, requesteremail: key(a.email) }, r = await Request.findOne(q).lean(); if (!r) throw fail('This request was not found', 404); if (!B.HELD.includes(r.status)) throw fail(`This request is already ${r.status.toLowerCase()}`, 409); if (r.endat <= B.nowIndia()) throw fail('This booking is over', 409);
+    const q = { _id: oid(req.body.id), colid: a.colid, kind, requesteremail: key(a.email) }, r = await Request.findOne(q).lean(); if (!r) throw fail('This request was not found', 404); if (!B.HELD.includes(r.status)) throw fail(`This request is already ${r.status.toLowerCase()}`, 409); if (r.endat <= B.nowIndia()) throw fail('This booking is over', 409); if (r.allocationid) throw fail('This vehicle is given to an event. Release it in Transport dashboard > Event vehicles.', 409);
     const u = await Request.findOneAndUpdate({ ...q, status: r.status }, { $set: { status: 'Cancelled', closedby: text(a.name) || a.email, closedat: new Date(), closeremarks: text(req.body.remarks).slice(0, 500) } }, { new: true }).lean(); if (!u) throw fail('This request has just changed. Refresh the page.', 409);
     mail.send(u, u.steps.filter((s, i) => i <= u.step).flatMap(s => (s.byemail ? [s.byemail] : s.approvers.map(p => p.email))), 'cancelled', `${u.requestername} has cancelled this request.`); return { message: `${u.requestno} cancelled` };
   }));
@@ -58,7 +58,7 @@ function build(kind) {
 
   /* ---------- approvals ---------- */
   router.get('/approvals', run(async (req, a) => {
-    const seesAll = await canOpen(a, [P.approve]), levels = await levelsOf(a.colid), rows = await Request.find({ colid: a.colid, kind }).sort({ startat: -1 }).limit(3000).lean(), me = key(a.email);
+    const seesAll = await canOpen(a, [P.approve, ...desk]), levels = await levelsOf(a.colid), rows = await Request.find({ colid: a.colid, kind }).sort({ startat: -1 }).limit(3000).lean(), me = key(a.email);
     const mine = r => turn(r, levels, a.email) || r.steps.some(s => key(s.byemail) === me || s.approvers.some(p => key(p.email) === me));
     return { rows: rows.filter(r => seesAll || mine(r)).map(r => ({ ...view(r), turn: turn(r, levels, a.email), decided: r.steps.some(s => key(s.byemail) === me) })), resources: kind === 'vehicle' ? await C.resources(a.colid, kind) : [] };
   }));

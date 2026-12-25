@@ -16,6 +16,7 @@ const Log = require('../Models/cashfreepaymentlogds');
 const Ins = require('../Models/insdetails');
 const vault = require('../services/crm2PasswordVault');
 const { canOpen } = require('../services/crm2PageAccess');
+const creditRef = payment => require('../services/crm2LeadFees').creditRef(payment);
 
 const PAGES = ['/crm2-lead-edit-2', '/crm2-lead-view', '/crm2-admin-dashboard-2'];
 const METHODS = ['Cash', 'UPI', 'Card', 'Cheque', 'Demand draft', 'Bank transfer', 'Other'];
@@ -45,12 +46,17 @@ async function gateway(config, path, body) {
 
 // Marks a pending payment paid exactly once and, when linked, adds it to the application's payment.
 async function markPaid(payment, { gatewayref, paiddate = new Date(), by } = {}) {
-  const done = await Payment.findOneAndUpdate({ _id: payment._id, status: 'Pending' }, { $set: { status: 'Paid', paiddate, gatewayref, receiptno: payment.receiptno || receipt(), updatedby: by } }, { new: true }).lean();
-  if (!done) return Payment.findById(payment._id).lean();
+  // Credit is used first; using it again for the same payment never takes more.
+  const credits = require('../services/creditLedger'), ref = payment.creditamount ? creditRef(payment) : '';
+  let creditused = 0;
+  if (ref) creditused = await credits.use(payment.colid, { lead: true, leadid: String(payment.leadid), email: payment.leademail, phone: payment.leadphone }, ref, credits.paise(payment.creditamount), { by: payment.leademail, byname: payment.lead, purpose: 'Lead portal fees', items: (payment.items || []).map(i => ({ feeitem: i.feeitem, amount: i.amount })) }) / 100;
+  const done = await Payment.findOneAndUpdate({ _id: payment._id, status: 'Pending' }, { $set: { status: 'Paid', paiddate, gatewayref, receiptno: payment.receiptno || receipt(), updatedby: by, ...(ref ? { creditused } : {}) } }, { new: true }).lean();
+  if (!done) { const now = await Payment.findById(payment._id).lean(); if (ref && now?.status !== 'Paid') await credits.giveBack(payment.colid, ref, 'Payment not completed', null); return now; }
+  await credits.fromLeadPayment(done);
   if (done.applicationid) await Application.updateOne({ _id: done.applicationid, colid: done.colid }, { $set: { paymentstatus: 'Paid', paiddate, paymentrefno: gatewayref || done.reference || done.receiptno }, $inc: { paidamount: done.amount } });
   // Program fee payments from the lead portal are also posted to the Student ledger (once, on this Pending -> Paid move).
   if (done.items?.length) {
-    try { await require('../services/crm2LeadFees').postToLedger(done); await Payment.updateOne({ _id: done._id }, { $set: { ledgerposted: new Date() }, $unset: { ledgererror: '' } }); done.ledgerposted = new Date(); }
+    try { await require('../services/crm2LeadFees').postToLedger(done); await Payment.updateOne({ _id: done._id }, { $set: { ledgerposted: new Date(), ...(creditused < (done.creditamount || 0) ? { ledgererror: `₹${Math.round((done.creditamount - creditused) * 100) / 100} of the credit was no longer available and is still due` } : {}) }, ...(creditused < (done.creditamount || 0) ? {} : { $unset: { ledgererror: '' } }) }); done.ledgerposted = new Date(); }
     catch (error) { await Payment.updateOne({ _id: done._id }, { $set: { ledgererror: String(error.message).slice(0, 300) } }); done.ledgererror = error.message; }
   }
   return done;
@@ -70,6 +76,7 @@ async function refresh(payment) {
 async function expire(payment) {
   if (payment.status === 'Pending' && payment.expiresAt && new Date(payment.expiresAt) < new Date()) {
     await Payment.updateOne({ _id: payment._id, status: 'Pending' }, { $set: { status: 'Expired' } });
+    if (payment.creditamount) await require('../services/creditLedger').release(payment.colid, creditRef(payment));
     return { ...payment, status: 'Expired' };
   }
   return payment;
@@ -138,6 +145,7 @@ router.post('/lead/:id/login', wrap(async (req, res) => {
     set.passwordvault = vault.seal(password);
   }
   await Lead.updateOne({ _id: lead._id, colid: req.colid }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { runValidators: true });
+  if (set.password) await require('../services/crm2ApplicationLead').followLeadPassword(lead, String(req.body.password));
   const saved = await leadFor(req, '+password');
   res.json({ success: true, message: set.password ? 'Login saved. The lead must use the new password from now on.' : 'Username saved', username: saved.username || '', email: saved.email, password: vault.reveal(saved).state });
 }));
@@ -200,6 +208,7 @@ router.post('/payments/:pid/cancel', wrap(async (req, res) => {
   await paymentFor(req);
   const done = await Payment.findOneAndUpdate({ _id: oid(req.params.pid), colid: req.colid, status: 'Pending' }, { $set: { status: 'Cancelled', updatedby: req.actor.email } }, { new: true }).lean();
   if (!done) throw fail('Only a pending payment can be cancelled');
+  if (done.creditamount) await require('../services/creditLedger').release(done.colid, creditRef(done));
   res.json({ success: true, message: 'Payment link cancelled', data: done });
 }));
 router.post('/payments/:pid/check', wrap(async (req, res) => {
@@ -221,7 +230,7 @@ const pub = fn => async (req, res) => {
 };
 const publicView = async p => {
   const ins = await Ins.findOne({ colid: p.colid }).select('institutionname logolink logo').lean().catch(() => null);
-  return { institution: ins?.institutionname || '', logo: ins?.logolink || ins?.logo || '', name: p.lead, purpose: p.purpose, program: p.program || '', amount: p.amount,
+  return { institution: ins?.institutionname || '', logo: ins?.logolink || ins?.logo || '', name: p.lead, purpose: p.purpose, program: p.program || '', amount: p.amount, creditamount: p.creditamount || 0,
     items: (p.items || []).map(item => ({ semester: item.semester, feegroup: item.feegroup, feeitem: item.feeitem, amount: item.amount })), status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, expiresAt: p.expiresAt };
 };
 publicRouter.get('/:token', pub(async (req, res) => res.json({ success: true, data: await publicView(req.payment) })));

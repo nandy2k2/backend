@@ -37,6 +37,9 @@ const CounterFee2TransactionSchema = new mongoose.Schema({
   transactionid: { type: String, required: true, unique: true },
   // The number printed on the receipt when a format is set in Fees receipt settings; otherwise the transaction ID is printed.
   receiptno: String,
+  // Set on miscellaneous fee receipts (Student / Non student) and on receipts made when a post-dated cheque is realised.
+  misctype: String,
+  pdcid: String,
   paiddate: Date,
   referenceNumber: String,
   chequenumber: String,

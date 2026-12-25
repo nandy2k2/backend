@@ -11,7 +11,9 @@ const request = new mongoose.Schema({
   requestername: text, requesteremail: { type: String, trim: true, lowercase: true, required: true }, department: text,
   status: { type: String, enum: ['Pending', 'Approved', 'Rejected', 'Cancelled'], default: 'Pending' }, step: { type: Number, default: 0 },
   steps: [{ _id: false, level: Number, approvers: [person], status: { type: String, default: 'Pending' }, byname: text, byemail: text, at: Date, remarks: text }],
-  closedby: text, closedat: Date, closeremarks: text
+  closedby: text, closedat: Date, closeremarks: text,
+  // Set when Transport dashboard gave this vehicle to an event; it is changed only there.
+  eventid: text, eventname: text, allocationid: text
 }, { timestamps: true });
 request.index({ colid: 1, kind: 1, resourceid: 1, startat: 1 }); request.index({ colid: 1, kind: 1, requesteremail: 1 }); request.index({ colid: 1, kind: 1, status: 1 });
 const level = new mongoose.Schema({ colid: { type: Number, required: true, index: true }, kind: { type: String, enum: ['vehicle', 'room'], required: true }, applies: { type: String, default: 'All' }, level: { type: Number, required: true, min: 1, max: 10 }, approvername: text, approveremail: { type: String, trim: true, lowercase: true, required: true }, active: { type: String, enum: ['Yes', 'No'], default: 'Yes' }, user: text }, { timestamps: true });

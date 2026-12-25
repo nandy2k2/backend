@@ -22,7 +22,18 @@ const vehicleSchema = new mongoose.Schema({
   typeid: { type: String, trim: true, default: "" },
   type: { type: String, trim: true, default: "" },
   vehicletype: { type: String, trim: true, enum: ["AC", "Non AC", ""], default: "" },
-  seatingcapacity: { type: Number, default: 0 }
+  seatingcapacity: { type: Number, default: 0 },
+  // Added by Transport dashboard. costperseat is the transport fee of one seat; dates are YYYY-MM-DD.
+  costperseat: { type: Number, default: 0 },
+  seatlayout: { type: String, trim: true, default: "2+2" },
+  fueltype: { type: String, trim: true, default: "" },
+  makemodel: { type: String, trim: true, default: "" },
+  drivername: { type: String, trim: true, default: "" },
+  driverphone: { type: String, trim: true, default: "" },
+  odometer: { type: Number, default: 0 },
+  fitnesstill: { type: String, trim: true, default: "" },
+  permittill: { type: String, trim: true, default: "" },
+  puctill: { type: String, trim: true, default: "" }
 }, { timestamps: true });
 
 const waypointSchema = new mongoose.Schema({
@@ -72,8 +83,19 @@ const applicationSchema = new mongoose.Schema({
   comments: { type: String, trim: true, default: "" },
   approvedby: { type: String, trim: true, default: "" },
   approveddate: { type: Date },
-  ledgerid: { type: String, trim: true, default: "" }
+  ledgerid: { type: String, trim: true, default: "" },
+  // Added by Transport dashboard. An employee has the email in regno and the fee in the payroll employee ledger.
+  // seatno stays empty (not "") for seats given on the older pages, so the unique seat index ignores them.
+  seatno: { type: Number },
+  passengertype: { type: String, trim: true, default: "Student" },
+  personid: { type: String, trim: true, default: "" },
+  department: { type: String, trim: true, default: "" },
+  phone: { type: String, trim: true, default: "" },
+  pickup: { type: String, trim: true, default: "" },
+  drop: { type: String, trim: true, default: "" },
+  source: { type: String, trim: true, default: "" }
 }, { timestamps: true });
+applicationSchema.index({ colid: 1, scheduleid: 1, seatno: 1 }, { unique: true, name: "transport_seat_waiting", partialFilterExpression: { approvalstatus: "Pending", seatno: { $type: "number" } } });
 
 const assignmentSchema = new mongoose.Schema({
   ...base,
@@ -94,8 +116,23 @@ const assignmentSchema = new mongoose.Schema({
   regno: { type: String, trim: true, default: "" },
   assignedby: { type: String, trim: true, default: "" },
   assigneddate: { type: Date, default: Date.now },
-  ledgerid: { type: String, trim: true, default: "" }
+  ledgerid: { type: String, trim: true, default: "" },
+  // Added by Transport dashboard. An employee has the email in regno and the fee in the payroll employee ledger.
+  // seatno stays empty (not "") for seats given on the older pages, so the unique seat index ignores them.
+  seatno: { type: Number },
+  passengertype: { type: String, trim: true, default: "Student" },
+  personid: { type: String, trim: true, default: "" },
+  department: { type: String, trim: true, default: "" },
+  phone: { type: String, trim: true, default: "" },
+  pickup: { type: String, trim: true, default: "" },
+  drop: { type: String, trim: true, default: "" },
+  source: { type: String, trim: true, default: "" },
+  releasedat: { type: Date },
+  releasedby: { type: String, trim: true, default: "" },
+  releasereason: { type: String, trim: true, default: "" },
+  feeremoved: { type: Boolean, default: false }
 }, { timestamps: true });
+assignmentSchema.index({ colid: 1, scheduleid: 1, seatno: 1 }, { unique: true, name: "transport_seat_taken", partialFilterExpression: { status: "Active", seatno: { $type: "number" } } });
 
 const templateSchema = new mongoose.Schema({
   ...base,

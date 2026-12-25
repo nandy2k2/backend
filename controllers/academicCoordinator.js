@@ -229,11 +229,11 @@ require('./questionPapers').attach(router, { run, courseOf, contexts, usage, fai
 if (!faculty) require('./attendanceInsights').attach(router, { run });
 if (!faculty) require('./coordinatorSetup').attach(router, { run, fail, oid, exact, uniq });
 if (!faculty) {
-  const exams = require('./coordinatorExams').attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq }), schemes = require('./teachingSchemes').attach(router, { run, fail, oid }), promotion = require('./coordinatorPromotions').attach(router, { run, fail, oid });
+  const exams = require('./coordinatorExams').attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq }), schemes = require('./teachingSchemes').attach(router, { run, fail, oid }), promotion = require('./coordinatorPromotions').attach(router, { run, fail, oid }), students = require('./coordinatorStudents').attach(router, { run, oid });
   // The figures on the section cards of the dashboard. One that fails is null, so the other cards still show.
   router.get('/sections', run(async (req, res, a) => {
     const q = Object.fromEntries(['academicyear', 'programcode', 'regulation', 'semester'].map(f => [f, text(req.query[f])])); if (!q.academicyear) throw fail('Choose an academic year');
-    const names = ['promotion', 'schemes', 'exams'], parts = await Promise.allSettled([promotion, schemes, exams].map(x => x.summary(a, q)));
+    const names = ['promotion', 'schemes', 'exams', 'students'], parts = await Promise.allSettled([promotion, schemes, exams, students].map(x => x.summary(a, q)));
     res.json(Object.fromEntries(names.map((n, i) => [n, parts[i].status === 'fulfilled' ? parts[i].value : null])));
   }));
 }
