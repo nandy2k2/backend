@@ -20,10 +20,16 @@ async function referenceSubjects() {
   const sheet = book.worksheets[0];
   return Array.from({ length: 12 }, (_, i) => ({ coursecode: String(sheet.getCell(7, i + 5).value || ''), course: String(sheet.getCell(8, i + 5).value || ''), type: String(sheet.getCell(9, i + 5).value || '') }));
 }
-async function buildWorkbook({ rows, subjects, exam, institution, institute, centre }) {
+const buildWorkbook = list => rollListBook([list]);
+// One sheet for each list. logo: false leaves out the logo of the template.
+async function rollListBook(lists) {
   const book = new ExcelJS.Workbook(); await book.xlsx.readFile(templatePath);
   const old = book.worksheets[0]; const images = old.getImages(); book.removeWorksheet(old.id);
-  const sheet = book.addWorksheet('Roll List');
+  for (const list of lists) fillSheet(book, list, list.logo === false ? [] : images);
+  return book;
+}
+function fillSheet(book, { rows, subjects, exam, institution, institute, centre, name = 'Roll List' }, images) {
+  const sheet = book.addWorksheet(name);
   const last = 4 + subjects.length;
   sheet.pageSetup = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:9', margins: { left: .2, right: .2, top: .25, bottom: .25, header: .1, footer: .1 } };
   sheet.views = [{ state: 'frozen', xSplit: 4, ySplit: 9, showGridLines: false }];
@@ -62,6 +68,5 @@ async function buildWorkbook({ rows, subjects, exam, institution, institute, cen
   [28, 20, 22, 22, 22, 8, 30, 68, 18].forEach((height, i) => { sheet.getRow(i + 1).height = height; });
   if (images.length) sheet.addImage(images[0].imageId, { tl: { col: 0, row: 0 }, ext: { width: 80, height: 80 } });
   sheet.pageSetup.printArea = `A1:${sheet.getColumn(last).letter}${sheet.rowCount}`;
-  return book;
 }
-module.exports = { buildWorkbook, referenceSubjects, selectedSubject, batchOf };
+module.exports = { buildWorkbook, rollListBook, referenceSubjects, selectedSubject, batchOf };

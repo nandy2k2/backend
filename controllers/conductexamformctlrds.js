@@ -22,7 +22,7 @@ const FormFillupDates = require("../Models/conductexamformfillupdatesds");
 const { examFormDeadline } = require('../utils/examFormDeadline');
 const ExamFine = require('../Models/conductexamfineds');
 const { calculateExamFine, fineToday } = require('../utils/conductExamFine');
-const { matchExam } = require('../services/examFormDesign');
+const { matchExam, programForm } = require('../services/examFormDesign');
 const { examFormPrintEligibility } = require('../utils/examFormPrintEligibility');
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -477,12 +477,13 @@ exports.studentContext = async (req, res) => {
     const student = await User.findOne({ colid, regno }).lean();
     if (!student) return res.status(404).json({ message: "Student not found" });
     const exam = await ConductExam.findOne({ colid, academicyear, examcode }).lean();
-    const forms = await ConductExamForm.find({
+    let forms = await ConductExamForm.find({
       ...(req.matchExamForm
         ? matchExam({ colid, academicyear, programcode: student.programcode, exam: clean(exam?.examname) || examcode, examcode })
         : { colid, academicyear, programcode: student.programcode, examtype: atktMode ? { $in: ["ATKT", "Supplementary"] } : examtype }),
       status: { $ne: "Inactive" }
     }).sort({ formname: 1 }).lean();
+    if (req.matchExamForm && !forms.length) forms = await ConductExamForm.find({ ...programForm({ colid, academicyear, programcode: student.programcode, examtype }), status: { $ne: "Inactive" } }).sort({ formname: 1 }).lean();
 
     const semester = clean(req.query.semester) || clean(exam?.semester) || clean(student.semester);
     const regulation = clean(req.query.regulation) || clean(student.regulation);
@@ -906,7 +907,8 @@ exports.submitStudentExamForm = async (req, res) => {
       const scope = { colid, academicyear: clean(req.body.academicyear), examcode: clean(req.body.examcode) };
       const master = await ConductExam.findOne(scope).lean();
       if (!master || !/^yes$/i.test(clean(master.formactive))) return res.status(403).json({ message: "This exam is not open for form fill-up" });
-      const linked = await ConductExamForm.exists({ ...matchExam({ ...scope, programcode: student.programcode, exam: clean(master.examname) }), formid, status: { $ne: "Inactive" } });
+      const ownForm = { ...matchExam({ ...scope, programcode: student.programcode, exam: clean(master.examname) }), status: { $ne: "Inactive" } };
+      const linked = await ConductExamForm.exists({ ...ownForm, formid }) || (!await ConductExamForm.exists(ownForm) && await ConductExamForm.exists({ ...programForm({ ...scope, programcode: student.programcode, examtype }), formid, status: { $ne: "Inactive" } }));
       if (!linked) return res.status(400).json({ message: "This form does not belong to the selected exam. Load the form again." });
       if (clean(master.type) && clean(master.type) !== examtype) return res.status(400).json({ message: `This is a ${master.type} exam. Load the form again.` });
     }

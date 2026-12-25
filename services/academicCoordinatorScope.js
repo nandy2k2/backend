@@ -5,6 +5,7 @@ const Access = require('../Models/programwiseaccessds'), CourseMap = require('..
 const { canOpen } = require('./crm2PageAccess'), { text, key } = require('./onboardingRules');
 const PAGE = '/academic-coordinator-dashboard-2';
 const escape = v => text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { semKey } = require('./examConductRules'); // "1" and "Semester 1" are the same
 async function scopeOf(a) {
   if (/^(all|sysadmin)$/i.test(text(a.role))) return null;
   const rows = await Access.find({ colid: a.colid, useremail: new RegExp(`^${escape(a.email)}$`, 'i') }).select('programcode semester').lean();
@@ -15,7 +16,7 @@ async function teachingOf(a) {
   const rows = await Workload.find({ colid: a.colid, facultyemail: new RegExp(`^${escape(a.email)}$`, 'i'), status: { $not: /^inactive$/i } }).select('academicyear regulation programcode subject semester coursecode').lean();
   return rows.map(r => ({ year: text(r.academicyear), academicyear: key(r.academicyear), regulation: key(r.regulation), programcode: key(r.programcode), subject: key(r.subject), semester: key(r.semester), coursecode: key(r.coursecode) }));
 }
-const inScope = (scope, r) => !scope || scope.some(s => s.programcode === key(r.programcode) && (!s.semester || r.semester === undefined || s.semester === key(r.semester)) && ['academicyear', 'regulation', 'coursecode'].every(f => !s[f] || !text(r[f]) || s[f] === key(r[f])));
+const inScope = (scope, r) => !scope || scope.some(s => s.programcode === key(r.programcode) && (!s.semester || r.semester === undefined || semKey(s.semester) === semKey(r.semester)) && ['academicyear', 'regulation', 'coursecode'].every(f => !s[f] || !text(r[f]) || s[f] === key(r[f])));
 // The dashboard also opens the course and teacher editors of the Onboarding pages. Someone who has only the dashboard may
 // use them for their own programs: every program named in the request, or behind an id in it, must be in scope.
 async function mayUseEditor(a, page, req) {

@@ -27,7 +27,15 @@ const conductExamUnfairMeansSchema = new mongoose.Schema(
     actiontaken: { type: String, trim: true },
     remarks: { type: String, trim: true },
     status: { type: String, trim: true, default: "Reported" },
-    user: { type: String, trim: true }
+    user: { type: String, trim: true },
+    // Approval in the Invigilator dashboard. Records of the Flying squad pages have no approval until it is started there.
+    caseno: { type: String, trim: true },
+    rollid: { type: String, trim: true, index: true },
+    seat: { type: String, trim: true },
+    approval: { type: String, enum: ["", "Pending", "Returned", "Approved", "Rejected", "Withdrawn"], default: "" },
+    step: { type: Number, default: 0 },
+    steps: [{ _id: false, level: Number, name: String, approvers: [{ _id: false, name: String, email: String }], status: { type: String, default: "Pending" }, byname: String, byemail: String, at: Date, remarks: String, action: String }],
+    history: [{ _id: false, what: String, byname: String, byemail: String, at: Date, remarks: String }]
   },
   { timestamps: true }
 );

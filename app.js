@@ -146,6 +146,8 @@ app.use('/api/v2/internal-marks-dates-2', require('./controllers/internalMarksDa
 app.use("/api/v2/university-records", require("./controllers/universityRecords"));
 app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));
 app.use('/api/v2/transport-dashboard', require('./controllers/transportDashboard'));
+app.use('/api/v2/exam-conduct-dashboard', require('./controllers/examConductDashboard'));
+app.use('/api/v2/invigilator-dashboard-new', require('./controllers/invigilatorDashboard'));
 app.use('/api/v2/transport-seats', require('./controllers/transportPassenger'));
 app.use("/api/v2/vehicle-requisition", require("./controllers/bookings").vehicle);
 app.use("/api/v2/room-booking", require("./controllers/bookings").room);

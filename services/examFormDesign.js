@@ -68,4 +68,7 @@ function design(body = {}, { existing = null, used = false } = {}) {
   }
   return { value, errors };
 }
-module.exports = { text, same, exact, design, matchExam, keyOf, optionsOf, TYPES, LIMITS };
+// The form of a program without an exam serves every exam of that year and type. A form made for one exam comes first.
+const programForm = ({ colid, academicyear, programcode, examtype }) => ({ colid, academicyear, programcode, examtype, examcode: { $in: [null, ''] } });
+
+module.exports = { programForm, text, same, exact, design, matchExam, keyOf, optionsOf, TYPES, LIMITS };

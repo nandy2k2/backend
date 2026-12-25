@@ -269,6 +269,7 @@ const examPayload = (body = {}) => ({
   semester: text(body.semester),
   session: text(body.session),
   type: text(body.type),
+  ...(body.conducttype === undefined ? {} : { conducttype: text(body.conducttype) }),
   formactive: text(body.formactive) || "No",
   user: text(body.user)
 });
@@ -358,6 +359,7 @@ const validateExam = (p) => {
   if (!p.examcode) return "Exam code is required";
   if (!["Odd", "Even"].includes(p.session)) return "Session is required";
   if (!["Regular", "Supplementary"].includes(p.type)) return "Exam type is required";
+  if (p.conducttype && !["Internal", "External", "Practical"].includes(p.conducttype)) return "Conduct type must be Internal, External or Practical";
   if (!["Yes", "No"].includes(p.formactive)) return "Form active must be Yes or No";
   return "";
 };

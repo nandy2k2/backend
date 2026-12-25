@@ -2,14 +2,17 @@
 // Students come from four places, so nobody is missed: the classes that take the exam, the exam roll, the exam forms and
 // (for a supplementary exam) the students who failed its courses. Payments are read from the student ledger, not from the
 // copy kept on the exam roll, because that copy can be out of date.
+const { semKey } = require('./examConductRules'); // "1", "Sem 1" and "Semester 1" are the same semester
 const text = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().replace(/\s+/g, ' ') : ''), key = v => text(v).toLowerCase();
 const round = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100 || 0;
 const STATUSES = ['Paid', 'Partly paid', 'Not paid', 'No fee due', 'Fee not in ledger', 'Form not submitted', 'Not on exam roll', 'Admission cancelled'];
+// For a simple count: everybody who still has something to do has not paid.
+const bucket = status => ({ Paid: 'paid', 'No fee due': 'nofee', 'Admission cancelled': 'cancelled' }[status] || 'unpaid');
 const isCancelled = u => /^admission cancelled$/i.test(text(u.status1)) || u.cancelled === true;
 const live = r => !/^(inactive|cancelled|canceled|deleted)$/i.test(text(r.status));
 const balanceOf = r => (r.balance === undefined || r.balance === null ? Number(r.amount || 0) - Number(r.paid || 0) - Number(r.concession || 0) : Number(r.balance) || 0);
 const dues = rows => rows.reduce((o, r) => ({ fee: o.fee + (Number(r.amount) || 0), paid: o.paid + (Number(r.paid) || 0), concession: o.concession + (Number(r.concession) || 0), balance: o.balance + Math.max(0, balanceOf(r)) }), { fee: 0, paid: 0, concession: 0, balance: 0 });
-const klass = r => [key(r.programcode), key(r.semester)].join('|');
+const klass = r => `${key(r.programcode)}|${semKey(r.semester)}`;
 
 // The payment of one submitted form.
 function formPayment(form, ledger) {
@@ -79,4 +82,4 @@ function courseList({ rolls = [], courses = [] }) {
   courses.forEach(add); rolls.forEach(add); return [...m.values()].sort((a, b) => a.coursecode.localeCompare(b.coursecode, undefined, { numeric: true }));
 }
 const fill = (t, s, exam) => String(t).replace(/\{(student|regno|exam|fee|paid|balance|status)\}/gi, (_, k) => { const n = k.toLowerCase(); return n === 'exam' ? exam : ['fee', 'paid', 'balance'].includes(n) ? Number(s[n] || 0).toLocaleString('en-IN') : text(s[n]); });
-module.exports = { STATUSES, build, classesOf, excludedOf, courseList, payment, isCancelled, fill, text, key };
+module.exports = { klass, bucket, STATUSES, build, classesOf, excludedOf, courseList, payment, isCancelled, fill, text, key };

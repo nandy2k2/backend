@@ -341,6 +341,26 @@
   },
   {
     "group": "Dashboard",
+    "title": "Exam conduct dashboard",
+    "path": "/exam-conduct-dashboard"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Invigilator dashboard new",
+    "path": "/invigilator-dashboard-new"
+  },
+  {
+    "group": "Dashboard",
+    "title": "My invigilation",
+    "path": "/my-invigilation"
+  },
+  {
+    "group": "Dashboard",
+    "title": "UFM approvals",
+    "path": "/ufm-approvals"
+  },
+  {
+    "group": "Dashboard",
     "title": "Faculty dashboard 3",
     "path": "/faculty-dashboard-3"
   },

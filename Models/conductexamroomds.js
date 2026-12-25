@@ -7,6 +7,9 @@ const conductExamRoomSchema = new mongoose.Schema({
   floor: { type: String, trim: true, default: "" },
   room: { type: String, required: true, trim: true },
   noofseats: { type: Number, required: true, min: 0 },
+  blockno: { type: String, trim: true, default: "" },
+  // One text for each row, front row first: S seat, X seat not in use, G empty floor.
+  layout: { rows: Number, columns: Number, cells: { type: [String], default: undefined }, door: String },
   roomresourceid: { type: String, trim: true, default: "" },
   status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending", index: true },
   approvalcomments: { type: String, trim: true, default: "" },
