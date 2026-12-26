@@ -4,9 +4,10 @@ const router = require('express').Router(), jwt = require('jsonwebtoken'), mongo
 const Structure = require('../Models/pharmamarkstructureds'), CourseMap = require('../Models/pharmamarkcoursemapds');
 const Assign = require('../Models/pharmamarkassignds'), Entry = require('../Models/pharmamarkentryds'), Result = require('../Models/pharmamarkresultds');
 const RemedialResult = require('../Models/pharmamarkresultremedialds');
-const Courses = require('../Models/regulationcoursemapds'), Exams = require('../Models/conductexamds'), Roll = require('../Models/conductexamrollds');
+const Courses = require('../Models/regulationcoursemapds'), Exams = require('../Models/conductexamds');
 const User = require('../Models/user');
 const pm = require('../services/pharmacyMarks'), { structuresFromRows } = require('../services/coordinatorSetupRules');
+const X = require('../services/marksExaminers'), OwnEntry = require('../Models/marksexaminerentryds'); // several examiners for one component
 const { text, fail, exact, escape } = pm;
 
 const PAGES = {
@@ -172,7 +173,7 @@ route('put', '/structures/:id', STRUCTURE_PAGES, async (req, res, a) => {
   const doc = pm.normaliseStructure(req.body, before.kind);
   const known = new Set(pm.allSubs(before).map(x => String(x.sub._id)));
   for (const c of doc.components) for (const s of [...c.subcomponents, ...c.remedial.subcomponents]) if (s._id && !known.has(s._id)) fail('Invalid sub-component');
-  const entered = new Set((await Entry.distinct('subcomponentid', { colid: a.colid, structureid: before._id })).map(String));
+  const entered = new Set((await Promise.all([Entry, OwnEntry].map(M => M.distinct('subcomponentid', { colid: a.colid, structureid: before._id })))).flat().map(String));
   const problems = pm.breakingEdits(before, doc, entered);
   if (problems.length) fail(problems.join('; '));
   await Structure.updateOne({ colid: a.colid, _id: before._id }, { $set: { ...doc, user: a.email } }, { runValidators: true });
@@ -211,7 +212,8 @@ route('delete', '/course-maps/:id', STRUCTURE_PAGES, async (req, res, a) => {
   const m = await CourseMap.findOne({ colid: a.colid, _id: oid(req.params.id) }).lean();
   if (!m) fail('Assignment not found', 404);
   await needPage(a, (await Structure.findOne({ colid: a.colid, _id: m.structureid }).select('kind').lean())?.kind);
-  if (await Entry.exists({ colid: a.colid, academicyear: m.academicyear, programcode: m.programcode, coursecode: m.coursecode, structureid: m.structureid })) fail('Marks are already entered for this course with this structure');
+  const used = { colid: a.colid, academicyear: m.academicyear, programcode: m.programcode, coursecode: m.coursecode, structureid: m.structureid };
+  if (await Entry.exists(used) || await OwnEntry.exists(used)) fail('Marks are already entered for this course with this structure');
   await CourseMap.deleteOne({ colid: a.colid, _id: m._id });
   res.json({ message: 'Course removed from the structure' });
 });
@@ -264,7 +266,7 @@ route('post', '/assignments', ASSIGN_PAGES, async (req, res, a) => {
   if (!user) fail('Select a user from your institution');
   const exam = await Exams.findOne({ colid: a.colid, academicyear, examcode: need(b.examcode, 'an exam') }).select('examname examcode programcode').lean();
   if (!exam) fail('Select an exam for this academic year');
-  const clash = await Assign.findOne({ colid: a.colid, academicyear, examcode: exam.examcode, programcode, coursecode: { $in: coursecodes }, subcomponentids: { $in: subids }, status: 'Active' }).lean();
+  const clash = await Assign.findOne({ colid: a.colid, academicyear, examcode: exam.examcode, programcode, coursecode: { $in: coursecodes }, subcomponentids: { $in: subids }, $or: [{ status: 'Active' }, { examinerno: { $ne: null } }] }).lean();
   if (clash) fail(`${clash.course || clash.coursecode} already has one of these sub-components assigned to ${clash.username || clash.useremail}`);
   if (fresh.length) await CourseMap.insertMany(fresh);
   const rows = [...maps, ...fresh].map(m => ({
@@ -297,8 +299,8 @@ route('delete', '/assignments/:id', ASSIGN_PAGES, async (req, res, a) => {
 
 /* ---------- Marks entry (the assigned user) ---------- */
 const rollFilter = r => ({ colid: r.colid, academicyear: r.academicyear, examcode: r.examcode, programcode: r.programcode, coursecode: r.coursecode });
-async function rollFor(r) { return pm.rollStudents(await Roll.find(rollFilter(r)).select('regno student').limit(5000).lean()); }
-async function entryCounts(r) { return Entry.find({ ...rollFilter(r), subcomponentid: { $in: r.subcomponentids } }).select('regno subcomponentid').lean(); }
+const rollFor = X.studentsOf;
+async function entryCounts(r) { const m = X.marksOf(r); return m.Model.find({ ...m.filter, subcomponentid: { $in: r.subcomponentids } }).select('regno subcomponentid').lean(); }
 
 route('get', '/entry/mine', ENTRY_PAGES, async (req, res, a) => {
   const rows = await Assign.find({ colid: a.colid, useremail: String(a.email || '').toLowerCase(), status: 'Active' }).sort({ enddate: 1 }).limit(500).lean();
@@ -307,7 +309,7 @@ route('get', '/entry/mine', ENTRY_PAGES, async (req, res, a) => {
   for (const r of rows) {
     const s = structures.get(String(r.structureid)), comp = s?.components.find(c => c.code === r.componentcode);
     const subs = r.subcomponentids.map(id => s && pm.findSub(s, id)).filter(Boolean).map(x => ({ _id: String(x.sub._id), name: x.sub.name, questions: x.sub.questions, fullmarks: x.sub.fullmarks }));
-    out.push({ _id: r._id, mode: pm.modeOf(r.mode), kind: pm.kindOf(r.kind), academicyear: r.academicyear, program: r.program, programcode: r.programcode, semester: r.semester, course: r.course, coursecode: r.coursecode, exam: r.exam, examcode: r.examcode, componentcode: r.componentcode, component: comp?.name || r.componentcode, structure: s?.name || '', subcomponents: subs, startdate: r.startdate, enddate: r.enddate, window: pm.windowState(r, today), ...pm.progress(r, await rollFor(r), await entryCounts(r)) });
+    out.push({ _id: r._id, examinerno: r.examinerno || null, recheck: X.isExtra(r), mode: pm.modeOf(r.mode), kind: pm.kindOf(r.kind), academicyear: r.academicyear, program: r.program, programcode: r.programcode, semester: r.semester, course: r.course, coursecode: r.coursecode, exam: r.exam, examcode: r.examcode, componentcode: r.componentcode, component: comp?.name || r.componentcode, structure: s?.name || '', subcomponents: subs, startdate: r.startdate, enddate: r.enddate, window: pm.windowState(r, today), ...pm.progress(r, await rollFor(r), await entryCounts(r)) });
   }
   res.json({ today, rows: out });
 });
@@ -321,11 +323,11 @@ async function mySheet(a, id) {
 }
 route('get', '/entry/sheet/:id', ENTRY_PAGES, async (req, res, a) => {
   const { r, s, comp, subs } = await mySheet(a, req.params.id);
-  const [students, entries] = await Promise.all([rollFor(r), Entry.find({ ...rollFilter(r), subcomponentid: { $in: subs.map(x => String(x._id)) } }).select('regno subcomponentid questions total').lean()]);
+  const own = X.marksOf(r), [students, entries] = await Promise.all([rollFor(r), own.Model.find({ ...own.filter, subcomponentid: { $in: subs.map(x => String(x._id)) } }).select('regno subcomponentid questions total').lean()]);
   const marks = {};
   for (const e of entries) { marks[e.regno] = marks[e.regno] || {}; marks[e.regno][e.subcomponentid] = { questions: e.questions, total: e.total }; }
   res.json({
-    assignment: { ...r, mode: pm.modeOf(r.mode), structure: s.name, component: comp?.name || r.componentcode, window: pm.windowState(r) },
+    assignment: { ...r, regnos: undefined, reassigned: undefined, recheck: X.isExtra(r), mode: pm.modeOf(r.mode), structure: s.name, component: comp?.name || r.componentcode, window: pm.windowState(r) },
     subcomponents: subs.map(subView),
     students, marks
   });
@@ -336,7 +338,7 @@ route('post', '/entry/sheet/:id', ENTRY_PAGES, async (req, res, a) => {
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
   if (!rows.length) fail('Nothing to save');
   if (rows.length > 5000) fail('Too many rows');
-  const students = new Map((await rollFor(r)).map(x => [x.regno, x])), bySub = new Map(subs.map(x => [String(x._id), x]));
+  const students = new Map((await rollFor(r)).map(x => [x.regno, x])), bySub = new Map(subs.map(x => [String(x._id), x])), own = X.marksOf(r);
   const ops = [];
   for (const row of rows) {
     const regno = text(row?.regno), student = students.get(regno);
@@ -345,13 +347,14 @@ route('post', '/entry/sheet/:id', ENTRY_PAGES, async (req, res, a) => {
     for (const [subid, questions] of Object.entries(row.marks)) {
       const sub = bySub.get(subid);
       if (!sub) fail('Marks were sent for a sub-component that is not assigned to you');
-      const key = { ...rollFilter(r), subcomponentid: subid, regno };
+      const key = { ...own.filter, subcomponentid: subid, regno };
       const value = pm.entryValues(sub, questions, regno);
       if (!value) { ops.push({ deleteOne: { filter: key } }); continue; }
       ops.push({ updateOne: { filter: key, upsert: true, update: { $set: { ...value, fullmarks: sub.fullmarks, student: student.student, regulation: r.regulation, program: r.program, semester: r.semester, course: r.course, exam: r.exam, structureid: s._id, componentcode: r.componentcode, mode: pm.modeOf(r.mode), subcomponent: sub.name, assignmentid: r._id, user: a.email } } } });
     }
   }
-  if (ops.length) await Entry.bulkWrite(ops, { ordered: true });
+  if (X.numbered(r)) for (const o of ops) if (o.updateOne) Object.assign(o.updateOne.update.$set, X.courseOf(r));
+  if (ops.length) await own.Model.bulkWrite(ops, { ordered: true });
   res.json({ message: `Saved marks for ${rows.length} student${rows.length === 1 ? '' : 's'}`, saved: rows.length });
 });
 
@@ -379,8 +382,8 @@ route('get', '/progress', [PAGES.progress], async (req, res, a) => {
 route('get', '/progress/:id', [PAGES.progress], async (req, res, a) => {
   const r = await Assign.findOne({ colid: a.colid, _id: oid(req.params.id) }).lean();
   if (!r) fail('Assignment not found', 404);
-  const s = await Structure.findOne({ colid: a.colid, _id: r.structureid }).lean(), subs = r.subcomponentids.map(id => s && pm.findSub(s, id)).filter(Boolean).map(x => x.sub);
-  const [students, entries] = await Promise.all([rollFor(r), Entry.find({ ...rollFilter(r), subcomponentid: { $in: r.subcomponentids } }).select('regno subcomponentid questions total updatedAt user').lean()]);
+  const s = await Structure.findOne({ colid: a.colid, _id: r.structureid }).lean(), subs = r.subcomponentids.map(id => s && pm.findSub(s, id)).filter(Boolean).map(x => x.sub), own = X.marksOf(r);
+  const [students, entries] = await Promise.all([rollFor(r), own.Model.find({ ...own.filter, subcomponentid: { $in: r.subcomponentids } }).select('regno subcomponentid questions total updatedAt user').lean()]);
   res.json({ assignment: { ...r, structure: s?.name || '' }, subcomponents: subs.map(x => ({ _id: String(x._id), name: x.name, questions: x.questions, fullmarks: x.fullmarks })), students, entries });
 });
 route('get', '/export', [PAGES.progress], async (req, res, a) => {
@@ -401,32 +404,10 @@ async function processScope(a, q) {
   return { scope, filter, programcode, semester, coursecodes, mode, Model: mode === 'Remedial' ? RemedialResult : Result };
 }
 route('post', '/process', [PAGES.processing], async (req, res, a) => {
-  const { scope, filter, mode, Model } = await processScope(a, req.body || {});
+  const { filter, mode, Model } = await processScope(a, req.body || {});
   const assigns = await Assign.find({ ...filter, ...modeFilter(mode) }).lean();
   if (!assigns.length) fail(`No ${mode.toLowerCase()} marks-entry assignments match this selection`);
-  const courses = new Map();
-  for (const r of assigns) if (!courses.has(r.coursecode)) courses.set(r.coursecode, r);
-  const ops = [], blocked = [];
-  let processed = 0;
-  for (const r of courses.values()) {
-    const map = await CourseMap.findOne({ colid: a.colid, academicyear: r.academicyear, regulation: r.regulation, programcode: r.programcode, semester: r.semester, coursecode: r.coursecode }).lean();
-    const s = await Structure.findOne({ colid: a.colid, _id: map?.structureid || r.structureid }).lean();
-    if (!s) { blocked.push(`${r.course || r.coursecode}: structure not found`); continue; }
-    const issues = pm.structureIssues(s);
-    if (issues.length) { blocked.push(`${r.course || r.coursecode} (${s.name}): ${issues.join('; ')}`); continue; }
-    const entries = await Entry.find({ ...rollFilter(r), structureid: s._id }).select('regno subcomponentid total').lean();
-    const byStudent = {};
-    for (const e of entries) { byStudent[e.regno] = byStudent[e.regno] || {}; byStudent[e.regno][e.subcomponentid] = e; }
-    // Remedial results are only for students with at least one remedial mark in this course.
-    const remedialIds = new Set(pm.allSubs(s).filter(x => x.mode === 'Remedial').map(x => String(x.sub._id)));
-    const students = (await rollFor(r)).filter(st => mode !== 'Remedial' || Object.keys(byStudent[st.regno] || {}).some(id => remedialIds.has(id)));
-    for (const st of students) {
-      const result = pm.processStudent(s, byStudent[st.regno] || {}, mode);
-      ops.push({ updateOne: { filter: { ...scope, programcode: r.programcode, coursecode: r.coursecode, regno: st.regno }, upsert: true, update: { $set: { ...result, regulation: r.regulation, program: r.program, semester: r.semester, course: r.course, exam: r.exam, structureid: s._id, structure: s.name, student: st.student, processedby: a.email, processedat: new Date() } } } });
-      processed++;
-    }
-  }
-  for (let i = 0; i < ops.length; i += 1000) await Model.bulkWrite(ops.slice(i, i + 1000), { ordered: false });
+  const { processed, blocked } = await X.processCourses(a, assigns, mode);
   res.json({ message: `Processed ${processed} ${mode.toLowerCase()} student result${processed === 1 ? '' : 's'}`, processed, mode, blocked, rows: await Model.find(filter).sort({ coursecode: 1, regno: 1 }).lean() });
 });
 route('get', '/results', [PAGES.processing], async (req, res, a) => {

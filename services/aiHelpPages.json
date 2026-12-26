@@ -276,11 +276,6 @@
   },
   {
     "group": "Help",
-    "title": "Transport help",
-    "path": "/help-transport"
-  },
-  {
-    "group": "Help",
     "title": "Vehicle and room booking help",
     "path": "/help-booking"
   },
@@ -341,23 +336,8 @@
   },
   {
     "group": "Dashboard",
-    "title": "Exam conduct dashboard",
-    "path": "/exam-conduct-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Invigilator dashboard new",
-    "path": "/invigilator-dashboard-new"
-  },
-  {
-    "group": "Dashboard",
-    "title": "My invigilation",
-    "path": "/my-invigilation"
-  },
-  {
-    "group": "Dashboard",
-    "title": "UFM approvals",
-    "path": "/ufm-approvals"
+    "title": "Financial Accounting Dashboard",
+    "path": "/financial-accounting-dashboard"
   },
   {
     "group": "Dashboard",
@@ -4256,6 +4236,16 @@
   },
   {
     "group": "Financial Accounting & Statements",
+    "title": "Profit and Loss Account",
+    "path": "/fa-statements/profit-loss"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Trading Account",
+    "path": "/fa-statements/trading-account"
+  },
+  {
+    "group": "Financial Accounting & Statements",
     "title": "Income & Expenditure Account",
     "path": "/fa-statements/income-expenditure"
   },
@@ -4273,6 +4263,11 @@
     "group": "Financial Accounting & Statements",
     "title": "Cash Flow Statement (Direct and Indirect Method)",
     "path": "/fa-statements/cash-flow"
+  },
+  {
+    "group": "Financial Accounting & Statements",
+    "title": "Chart of Accounts-wise Report",
+    "path": "/fa-statements/chart-accounts"
   },
   {
     "group": "Financial Accounting & Statements",
@@ -4888,16 +4883,6 @@
     "group": "Recruitment",
     "title": "Generate offer letter 2",
     "path": "/recruitment-offer-letter-2"
-  },
-  {
-    "group": "Transport new",
-    "title": "Transport dashboard",
-    "path": "/transport-new-dashboard"
-  },
-  {
-    "group": "Transport new",
-    "title": "Employee transport",
-    "path": "/employee-transport"
   },
   {
     "group": "Transport new",

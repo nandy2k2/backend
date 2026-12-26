@@ -2,7 +2,7 @@
 // Staff login with access to that dashboard; the institution always comes from the login token.
 const express = require('express'), mongoose = require('mongoose'), jwt = require('jsonwebtoken'), crypto = require('node:crypto'), multer = require('multer');
 const { PROVIDERS, KINDS, AiKey, VoiceAgent, VoiceDocument, VoiceChat, FollowupAgent, FollowupLog, FollowupStop } = require('../Models/crm2aiagentsds');
-const User = require('../Models/user'), Program = require('../Models/mprograms'), Form = require('../Models/admissiondynamicform'), Institution = require('../Models/institutions'), { masterModels } = require('../Models/crm2ds');
+const User = require('../Models/user'), Program = require('../Models/mprograms'), Form = require('../Models/admissiondynamicform'), Institution = require('../Models/institutions'), Criteria = require('../Models/admissionvalidationcriteria'), { masterModels } = require('../Models/crm2ds');
 const ai = require('../services/crm2AiProvider'), voice = require('../services/crm2AiVoice'), followup = require('../services/crm2AiFollowup'), mail = require('../services/crm2LeadFormMail'), vault = require('../services/crm2PasswordVault');
 const { deps: post } = require('../services/crm2DocApprovalMail'), { canOpen } = require('../services/crm2PageAccess');
 const router = express.Router(), publicRouter = express.Router(), text = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
@@ -43,7 +43,7 @@ put('/keys/save', async (req, { colid, email }) => {
   return { _id: String(row._id), message: `${name} saved` };
 });
 put('/keys/delete', async (req, { colid }) => {
-  const id = oid(req.body.id), used = (await Promise.all([VoiceAgent, FollowupAgent].map(M => M.find({ colid, keyid: id }).select('name').lean()))).flat(); if (used.length) throw fail(`This key is used by: ${used.map(u => u.name).join(', ')}. Choose another key there first.`, 409);
+  const id = oid(req.body.id), used = (await Promise.all([...[VoiceAgent, FollowupAgent].map(M => M.find({ colid, keyid: id }).select('name').lean()), Criteria.find({ colid, 'ai.keyid': id }).select('formname').lean().then(r => r.map(c => ({ name: `form ${c.formname}` })))])).flat(); if (used.length) throw fail(`This key is used by: ${used.map(u => u.name).join(', ')}. Choose another key there first.`, 409);
   if (!(await AiKey.deleteOne({ _id: id, colid })).deletedCount) throw fail('API key not found', 404); return { message: 'API key deleted' };
 });
 put('/keys/models', async (req, { colid }) => { const provider = ai.providerOf(text(req.body.provider)); return { models: await ai.listModels(provider, await ai.secretOf({ colid, provider, keyid: req.body.keyid })) }; });

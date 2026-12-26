@@ -12,7 +12,7 @@ const buildFilter = (query = {}) => {
 
 exports.getValidationCriteria = async (req, res) => {
   try {
-    const data = await AdmissionValidationCriteria.find(buildFilter(req.query)).sort({ formname: 1, formid: 1 });
+    const data = await AdmissionValidationCriteria.find(buildFilter(req.query)).select('-ai').sort({ formname: 1, formid: 1 });
     res.json(data);
   } catch (err) {
     res.status(500).json({ msg: err.message });

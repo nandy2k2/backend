@@ -32,6 +32,13 @@ const libraryBookSchema = new mongoose.Schema(
     status: { type: String, trim: true, default: "Available" },
     barcodevalue: { type: String, trim: true },
     qrcodeurl: { type: String, trim: true },
+    // Rare books are issued only from Rare books in Library admin dashboard.
+    rare: { type: String, trim: true },
+    rareperiod: { type: String, trim: true },
+    rarecondition: { type: String, trim: true },
+    rareuse: { type: String, trim: true },
+    rarevalue: { type: Number },
+    rarehandling: { type: String, trim: true },
     remarks: { type: String, trim: true },
     user: { type: String, trim: true }
   },

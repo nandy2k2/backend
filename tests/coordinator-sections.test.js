@@ -7,5 +7,5 @@ test('the section figures are behind the login guard and only on the coordinator
 });
 test('the dashboard shows the sections as cards, and AI help knows them', () => {
   assert.match(read('AcademicCoordinatorDashboard2.jsx'), /<CoordinatorSectionCards /); for (const f of ['StudentPromotions.jsx', 'TeachingSchemes.jsx', 'CoordinatorExams.jsx']) assert.doesNotMatch(read(f), /CardLink|EntryCard/);
-  assert.match(JSON.stringify(require('../services/aiHelpKnowledge')), /four section cards with figures/);
+  assert.match(JSON.stringify(require('../services/aiHelpKnowledge')), /five section cards with figures/);
 });

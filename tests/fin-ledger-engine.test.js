@@ -103,7 +103,8 @@ test('menu groups list exactly the contract pages, and every page has AI help', 
   const fs = require('fs'), path = require('path');
   const menu = fs.readFileSync(path.join(__dirname, '../../ep3-main/src/pages/menuall.js'), 'utf8');
   const pages = require('../services/aiHelpPages.json');
-  for (const [module, m] of Object.entries(contract.modules)) {
+  assert(menu.includes('to="/financial-accounting-dashboard"')); assert(pages.some(p => p.path === '/financial-accounting-dashboard'));
+  for (const [module, m] of Object.entries(contract.modules).filter(([, x]) => !x.single)) {
     const expected = ['dashboard', ...Object.keys(m.setup), ...Object.keys(m.reports)].map(v => m.path + v).sort();
     const listed = [...menu.matchAll(new RegExp(`\\['(${m.path.replace(/\//g, '\\/')}[^']+)'`, 'g'))].map(x => x[1]).sort();
     assert.deepEqual(listed, expected, m.title);

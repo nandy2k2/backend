@@ -63,7 +63,7 @@ function summarise(forms, fieldStats, criteria, mappings) {
     return {
       _id: String(f._id), formid: f.formid, title: f.title || f.formid, level: f.level || '', description: f.description || '', isactive: f.isactive || 'Yes',
       fields: s.fields || 0, required: s.required || 0, pages: (s.pages || []).filter(Boolean).length || (s.fields ? 1 : 0),
-      mandatory: lines(c?.mandatorycriteria).length, additional: lines(c?.validationcriteria).length,
+      mandatory: lines(c?.mandatorycriteria).length, additional: lines(c?.validationcriteria).length, ai: c?.ai?.provider ? { provider: c.ai.provider, model: c.ai.model, lasterror: c.ai.lasterror || '' } : null,
       programs: new Set(m.map(x => x.programcode)).size, years: [...new Set(m.map(x => x.academicyear))].sort().reverse(), assignments: m.length,
       updatedAt: f.updatedAt
     };

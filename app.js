@@ -147,7 +147,10 @@ app.use("/api/v2/university-records", require("./controllers/universityRecords")
 app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));
 app.use('/api/v2/transport-dashboard', require('./controllers/transportDashboard'));
 app.use('/api/v2/exam-conduct-dashboard', require('./controllers/examConductDashboard'));
+app.use('/api/v2/marks-entry-dashboard', require('./controllers/marksEntryDashboard'));
 app.use('/api/v2/invigilator-dashboard-new', require('./controllers/invigilatorDashboard'));
+app.use('/api/v2/library-dashboard', require('./controllers/libraryDashboard'));
+app.use('/api/v2/library-opac', require('./controllers/libraryOpac'));
 app.use('/api/v2/transport-seats', require('./controllers/transportPassenger'));
 app.use("/api/v2/vehicle-requisition", require("./controllers/bookings").vehicle);
 app.use("/api/v2/room-booking", require("./controllers/bookings").room);
@@ -777,6 +780,7 @@ app.use('/api/v2/budget2', require('./controllers/budget2'));
 app.use('/api/v2/change-institution', require('./controllers/changeInstitution'));
 app.use('/api/v2/indirect-tax', require('./controllers/indirectTax'));
 app.use('/api/v2/fin-ledger', require('./controllers/finLedger'));
+app.use('/api/v2/financial-accounting-dashboard', require('./controllers/financialAccountingDashboard'));
 app.use('/api/v2/exam-ayurveda', require('./controllers/ayurvedaExam'));
 app.use('/api/v2/pre-exam-ayurveda', require('./controllers/preExamAyurveda'));
 app.use('/api/v2/post-exam-ayurveda', require('./controllers/postExamAyurveda'));

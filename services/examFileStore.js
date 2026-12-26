@@ -8,13 +8,13 @@ const deps = {
   client: (c, region) => new (require('aws-sdk').S3)({ region: region || c.region, accessKeyId: c.username, secretAccessKey: c.password })
 };
 const usable = c => !!(c?.bucket && c.region && c.username && c.password);
-async function put(colid, file) {
+async function put(colid, file, folder = 'exam-answer-files') {
   const c = await deps.config(colid);
   if (!usable(c)) {
     if (file.data.length > DB_LIMIT) throw fail('Files above 14 MB need AWS storage. Set a default AWS configuration for this institution, or upload a smaller scan.', 413);
     return { store: 'db', data: file.data };
   }
-  const key = `${colid}/exam-answer-files/${randomUUID()}`;
+  const key = `${colid}/${folder}/${randomUUID()}`;
   try { await deps.client(c).putObject({ Bucket: c.bucket, Key: key, Body: file.data, ContentType: file.mime }).promise(); }
   catch (err) { throw fail(`The file could not be stored in AWS: ${err.message}`, 502); }
   return { store: 's3', key, bucket: c.bucket, region: c.region };
@@ -31,4 +31,4 @@ async function remove(row) {
   const c = await deps.config(row.colid);
   if (usable(c)) await deps.client(c, row.region).deleteObject({ Bucket: row.bucket, Key: row.key }).promise().catch(err => console.error('Exam file not removed from AWS:', err.message));
 }
-module.exports = { put, get, remove, deps, S3_LIMIT };
+module.exports = { put, get, remove, deps, usable, S3_LIMIT };

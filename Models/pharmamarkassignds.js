@@ -20,6 +20,9 @@ const schema=new mongoose.Schema({
   enddate:{type:String,required:true},
   exam:String,
   examcode:{type:String,required:true},
+  // Set only when a component has several examiners: 1, 2, 3… Their marks are then kept apart in marksexaminerentryds.
+  examinerno:{type:Number,default:null}, purpose:{type:String,enum:['','Deviation'],default:''}, regnos:{type:[String],default:undefined},
+  reassigned:{type:[{_id:false,from:String,fromname:String,to:String,toname:String,marks:String,reason:String,by:String,at:Date}],default:undefined},
   status:{type:String,default:'Active'},
   user:String
 },{timestamps:true});

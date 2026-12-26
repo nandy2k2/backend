@@ -210,6 +210,9 @@ const ledgerstudschema = new mongoose.Schema({
     feeid: {
         type: String,
     },
+    // Set on library fines, so that a librarian sees the fines of the own library.
+    libraryid: String,
+    libraryname: String,
     feetransferid: String,
     feetransferretired: {type:Boolean,default:false},
     // Set when the student moved to another program: this fee is closed and its money cannot be refunded or reversed again.

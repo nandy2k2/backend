@@ -12,6 +12,7 @@ const MPrograms = require('./../Models/mprograms');
 const Awsconfig = require('./../Models/awsconfig');
 const AiConfiguration = require('./../Models/aiconfigurationds');
 const AdmissionValidationCriteria = require('./../Models/admissionvalidationcriteria');
+const formAi = require('../services/admissionFormAi');
 const mongoose = require('mongoose');
 const path = require('path');
 const crypto = require('crypto');
@@ -776,8 +777,10 @@ exports.validateApplicationWithAi = async (req, res) => {
       });
     }
 
-    const aiConfig = await getDefaultGeminiConfig(payload.colid);
-    if (!aiConfig?.apikey) {
+    // The provider, key and model chosen in the form builder; without a choice, the default Gemini configuration as before.
+    const chosenAi = !!formCriteria.ai?.provider;
+    const aiConfig = chosenAi ? null : await getDefaultGeminiConfig(payload.colid);
+    if (!chosenAi && !aiConfig?.apikey) {
       const comments = 'AI validation skipped because active/default Gemini API configuration is missing.';
       return res.json({
         validationstatus: 'Pass',
@@ -855,8 +858,9 @@ ${JSON.stringify({
 }, null, 2)}
 `;
 
-    const documentParts = includeDocumentValidation ? await buildGeminiDocumentParts(documents) : [];
-    const aiResult = await callGeminiJson(aiConfig.apikey, prompt, documentParts);
+    const aiResult = chosenAi
+      ? await formAi.check({ colid: Number(payload.colid), criteria: formCriteria, prompt, documents: includeDocumentValidation ? documents : [] })
+      : await callGeminiJson(aiConfig.apikey, prompt, includeDocumentValidation ? await buildGeminiDocumentParts(documents) : []);
     const aiComments = textValue(aiResult.validationcomments || aiResult.summary);
     const aiChecksText = JSON.stringify(aiResult.checks || aiResult);
     const hasManualOrFailedDocumentCheck = includeDocumentValidation && /manual|unreadable|cannot be completed|could not be read/i.test(aiChecksText);
@@ -883,7 +887,7 @@ ${JSON.stringify({
       ai: aiResult
     });
   } catch (err) {
-    res.status(500).json({ msg: err.message });
+    res.status(err.status || 500).json({ msg: err.message });
   }
 };
 

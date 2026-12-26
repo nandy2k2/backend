@@ -1,0 +1,25 @@
+// Runs only against a throwaway database: EXAM_TEST_DB=mongodb://127.0.0.1:27998/exam_test?directConnection=true
+const test = require('node:test'), assert = require('node:assert/strict'), URI = (process.env.EXAM_TEST_DB || '').replace('/exam_test', '/schemes_test'), ok = /127\.0\.0\.1:27998\/\w*test/.test(URI);
+test('assessment schemes of courses on a temporary database', { skip: !ok && 'no temporary database' }, async () => {
+  process.env.JWT_SECRET = 'test-only'; const mongoose = require('mongoose'), express = require('express'), jwt = require('jsonwebtoken'); mongoose.set('autoIndex', false); await mongoose.connect(URI); await mongoose.connection.dropDatabase();
+  const M = n => require(`../Models/${n}`), Course = M('regulationcoursemapds'), Map2 = M('pharmamarkcoursemapds'), User = M('user'); await Map2.createIndexes();
+  const app = express(); app.use(express.json()); app.use('/a', require('../controllers/academicCoordinator')); const server = app.listen(0), base = `http://127.0.0.1:${server.address().port}/a`;
+  const call = async (path, body, who = 'admin', colid = 7) => { const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: `Bearer ${jwt.sign({ user: `${who}@x.in`, colid }, 'test-only')}` }, body: body && JSON.stringify(body) }); return { s: r.status, ...(await r.json()) }; };
+  const good = async (...a) => { const r = await call(...a); assert.equal(r.s, 200, JSON.stringify(r).slice(0, 600)); return r; };
+  try {
+    await User.collection.insertMany([{ colid: 7, name: 'Admin', email: 'admin@x.in', role: 'All', status: 1 }, { colid: 7, name: 'Fac', email: 'fac@x.in', role: 'Faculty', status: 1 }]);
+    const c = (code, x = {}) => ({ colid: 7, academicyear: '2026-27', regulation: 'R1', subject: 'P', type: 'Major', semester: 'Semester 1', program: 'Physics', programcode: 'BSP', course: `Course ${code}`, coursecode: code, coursetype: 'Theory', credit: 4, status: 'Active', ...x });
+    const docs = await Course.insertMany([c('A'), c('B'), c('C', { coursetype: 'Practical' }), c('D'), c('Z', { colid: 8 })]), id = Object.fromEntries(docs.map(d => [d.coursecode, String(d._id)]));
+    const make = name => good('/setup/structures/save', { kind: 'general', name, fullmarks: 100, scaledfullmarks: 100, components: [{ name: 'Internal', fullmarks: 30, subcomponents: [{ name: 'Test', fullmarks: 30, scaledmarks: 30, questions: 1 }], remedial: {} }, { name: 'Exam', fullmarks: 70, subcomponents: [{ name: 'Paper', fullmarks: 70, scaledmarks: 70, questions: 5 }], remedial: {} }] });
+    const one = (await make('Theory 100')).id, two = (await make('Other 100')).id; assert.ok(one && two);
+    const apply = (courseids, x, ...w) => call('/setup/schemes/apply', { id: x, courseids }, ...w), used = async () => Object.fromEntries((await good('/overview?academicyear=2026-27')).courses.map(x => [x.coursecode, x.structure?.name || '']));
+    let r = await apply([id.A, id.B], one); assert.equal(r.added, 2); assert.match(r.message, /2 courses added/); assert.deepEqual(await used(), { A: 'Theory 100', B: 'Theory 100', C: '', D: '' }); assert.equal((await good('/overview?academicyear=2026-27')).courses[0].structure.ready, true);
+    r = await apply([id.A, id.C], two); assert.deepEqual([r.added, r.changed], [1, 1]); r = await apply([id.A], two); assert.equal(r.same, 1); assert.ok((await apply([id.Z], one)).s >= 400); assert.ok((await apply([], one)).s >= 400); assert.equal((await apply([id.D], one, 'fac')).s, 403);
+    // marks entered: the scheme stays
+    await M('pharmamarkentryds').collection.insertOne({ colid: 7, academicyear: '2026-27', programcode: 'BSP', coursecode: 'B', structureid: new mongoose.Types.ObjectId(one) }); r = await apply([id.B], two); assert.match(r.skipped[0].reason, /marks are already entered/); r = await apply([id.B], ''); assert.equal(r.removed, 0); r = await apply([id.C], ''); assert.equal(r.removed, 1);
+    // Excel
+    const row = (coursecode, structure, x = {}) => ({ rowNumber: 2, academicyear: '2026-27', regulation: 'r1', programcode: 'bsp', semester: '1', coursecode, structure, ...x }), rows = [row('D', 'theory 100'), row('d', 'Other 100'), row('A', 'Theory 100'), row('B', 'Other 100'), row('Q', 'Theory 100'), row('C', 'None'), row('C', '')];
+    const e = (await good('/setup/schemes/upload-check', { rows })).rows; assert.equal(e[0].error, ''); assert.match(e[1].error, /already in row/); assert.equal(e[2].warning, 'Replaces Other 100'); assert.match(e[3].error, /marks are already entered/); assert.match(e[4].error, /No active course/); assert.match(e[5].error, /No scheme/); assert.match(e[6].error, /Enter the scheme|already in row/);
+    assert.deepEqual((await good('/setup/schemes/upload', { rows })).results.map(x => x.status), ['Saved', 'Failed', 'Updated', 'Failed', 'Failed', 'Failed', 'Failed']); assert.deepEqual(await used(), { A: 'Theory 100', B: 'Theory 100', C: '', D: 'Theory 100' }); assert.equal(await Map2.countDocuments({ colid: 8 }), 0);
+  } finally { server.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); }
+});

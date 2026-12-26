@@ -51,6 +51,9 @@ function checkRecord(kind, data, ctx) {
     dup(['name'], h => `An account named ${data.name} already exists (code ${h.code})`);
     const expected = subtypeNature[data.subtype];
     if (expected && expected !== data.nature) throw fail(`Sub type ${data.subtype} needs nature ${expected}`);
+    const head = { 'Sales / direct income': ['Income'], Purchases: ['Expenditure'], 'Direct expense': ['Expenditure'], Stock: ['Asset'], 'Stock adjustment': ['Income', 'Expenditure'] }[data.trading];
+    if (head && !head.includes(data.nature)) throw fail(`Trading account head ${data.trading} needs nature ${head.join(' or ')}`);
+    if (data.trading === 'Stock' && ['Cash', 'Bank'].includes(data.subtype)) throw fail('A cash or bank account cannot be a stock account');
     if ((data.nature === 'Income' || data.nature === 'Expenditure') && data.opening) throw fail('Income and expenditure accounts start each year at zero, so they cannot have an opening balance');
   }
   if (kind === 'party') {
@@ -106,6 +109,24 @@ function checkRecord(kind, data, ctx) {
     const visit = (node, path) => { if (path.includes(node)) return [...path, node]; for (const next of edges.get(node) || []) { const loop = visit(next, [...path, node]); if (loop) return loop; } return null; };
     const loop = visit(data.source.toLowerCase(), []);
     if (loop) throw fail(`These rules would apportion in a circle (${loop.join(' → ').toUpperCase()}). Remove one of the links.`, 409);
+  }
+  if (kind === 'feemap') {
+    dup(['feecategory', 'feeitem'], () => `Accounts are already set for ${data.feecategory || 'all categories'} / ${data.feeitem || 'all items'}`);
+    const cash = a => ['Cash', 'Bank'].includes(a.subtype), use = (key, label, natures, wantCash) => { if (!data[key]) return; const a = activeAccount(data[key], label); if (cash(a) !== wantCash) throw fail(`${label} ${a.code} ${wantCash ? 'must be' : 'cannot be'} a cash or bank account`); if (!natures.includes(a.nature)) throw fail(`${label} ${a.code} must have nature ${natures.join(' or ')}`); };
+    use('receivable', 'Fees receivable account', ['Asset'], false); use('income', 'Fee income account', ['Income', 'Liability'], false); use('collection', 'Collection account', ['Asset'], true);
+    use('concession', 'Concession account', ['Expenditure', 'Income'], false); use('refundaccount', 'Refund account', ['Income', 'Expenditure', 'Liability'], false);
+    const used = ['receivable', 'income', 'collection', 'concession'].map(k => data[k].toLowerCase()); if (new Set(used).size < used.length) throw fail('Receivable, income, collection and concession must be four different accounts');
+    if (data.costcentre) activeCentre(data.costcentre);
+  }
+  if (kind === 'feemode') {
+    dup(['paymode'], h => `${data.paymode} already goes to ${h.account}`);
+    if (!['Cash', 'Bank'].includes(activeAccount(data.account).subtype)) throw fail(`Account ${data.account} must be a cash or bank account`);
+  }
+  if (kind === 'bankline') {
+    const a = activeAccount(data.account); if (a.subtype !== 'Bank') throw fail(`Account ${a.code} is not a bank account (sub type Bank)`);
+    if ((data.deposit > 0) === (data.withdrawal > 0)) throw fail('Enter either a deposit or a withdrawal, not both');
+    if (data.date > ctx.today) throw fail('The statement date cannot be after today');
+    if (ctx.finished && data.date <= ctx.finished) throw fail(`This bank account is reconciled up to ${ctx.finished}. Reopen that reconciliation before changing the statement for those dates.`, 409);
   }
   if (kind === 'strength') {
     if (data.costcentre) activeCentre(data.costcentre);

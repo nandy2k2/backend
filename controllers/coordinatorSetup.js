@@ -87,13 +87,13 @@ function attach(router, { run, fail, oid, exact, uniq }, only = null) {
     const doc = pm.normaliseStructure(req.body, kind), subs = doc.components.flatMap(c => [...c.subcomponents, ...c.remedial.subcomponents]);
     if (await Structure.exists({ colid: a.colid, name: exact(doc.name), ...(before ? { _id: { $ne: before._id } } : {}) })) invalid({ name: `${doc.name} already exists` });
     const issues = pm.structureIssues(doc); if (issues.length) throw fail(issues.join('. '));
-    if (!before) { subs.forEach(s => delete s._id); await Structure.create({ ...doc, colid: a.colid, user: a.email }); return res.json({ message: `${doc.name} created` }); }
+    if (!before) { subs.forEach(s => delete s._id); const made = await Structure.create({ ...doc, colid: a.colid, user: a.email }); return res.json({ id: String(made._id), message: `${doc.name} created` }); }
     const known = new Set(pm.allSubs(before).map(x => String(x.sub._id))), kept = new Set(subs.map(s => s._id).filter(Boolean)); if ([...kept].some(id => !known.has(id))) throw fail('Invalid sub-component');
     const q = { colid: a.colid, structureid: before._id }, problems = pm.breakingEdits(before, doc, new Set((await Entry.distinct('subcomponentid', q)).map(String))), given = new Set((await Assign.distinct('subcomponentids', q)).map(String));
     for (const { sub } of pm.allSubs(before)) if (given.has(String(sub._id)) && !kept.has(String(sub._id))) problems.push(`${sub.name} is given to a teacher for marks entry and cannot be removed`);
     if (problems.length) throw fail([...new Set(problems)].join('. '), 409);
     const r = await Structure.updateOne({ _id: before._id, colid: a.colid, updatedAt: before.updatedAt }, { $set: { ...doc, user: a.email } }, { runValidators: true }); if (!r.matchedCount) throw fail('Someone else changed this structure. Close and open it again', 409);
-    res.json({ message: `${doc.name} saved` });
+    res.json({ id: String(before._id), message: `${doc.name} saved` });
   }));
   router.post('/setup/structures/delete', run(async (req, res, a) => { const s = await structureOf(a, req.body.id), maps = await guard(a, s); if (maps.length) throw fail(`${plural(maps.length, 'course')} use this structure. Remove them first`, 409); await Structure.deleteOne({ _id: s._id, colid: a.colid }); res.json({ message: `${s.name} deleted` }); }));
   router.get('/setup/courses', run(async (req, res, a) => {
@@ -111,6 +111,51 @@ function attach(router, { run, fail, oid, exact, uniq }, only = null) {
     const m = await StructureMap.findOne({ _id: oid(req.body.id), colid: a.colid }).lean(); if (!m) throw fail('Course not found', 404); if (!inScope(a.scope, m)) throw fail('This program is not open to you', 403); await need(a, pm.kindOf((await structureOf(a, String(m.structureid))).kind));
     const q = { colid: a.colid, academicyear: m.academicyear, programcode: m.programcode, coursecode: m.coursecode, structureid: m.structureid }; if (await Entry.exists(q)) throw fail('Marks are already entered for this course, so it cannot be removed', 409); if (await Assign.exists(q)) throw fail('Marks entry is assigned for this course. Remove that first', 409);
     await StructureMap.deleteOne({ _id: m._id, colid: a.colid }); res.json({ message: `${m.course || m.coursecode} removed` });
+  }));
+  // Assessment schemes: gives one marks structure to many courses, changes it, or removes it. A course keeps its structure
+  // once marks entry has been given out or marks are entered. id '' removes.
+  const PLACE = ['academicyear', 'regulation', 'programcode', 'semester', 'coursecode'], placeOf = c => PLACE.map(f => key(c[f])).join('|');
+  const heldBy = async (a, m) => { const q = { colid: a.colid, academicyear: m.academicyear, programcode: m.programcode, coursecode: m.coursecode, structureid: m.structureid }; return await Entry.exists(q) ? 'marks are already entered' : await Assign.exists(q) ? 'marks entry is already given to a teacher' : ''; };
+  const mapOf = (a, c) => StructureMap.findOne({ colid: a.colid, ...Object.fromEntries(PLACE.map(f => [f, exact(c[f])])) }).lean();
+  // allowed(kind) says whether the user may change structures of that kind.
+  async function giveScheme(a, c, s, allowed) {
+    if (PLACE.some(f => !text(c[f]))) return { state: 'skipped', reason: 'its regulation, semester or code is empty' };
+    const old = await mapOf(a, c); if (!old && !s) return { state: 'same' }; if (old && s && String(old.structureid) === String(s._id)) return { state: 'same' };
+    if (old) {
+      const was = await Structure.findOne({ _id: old.structureid, colid: a.colid }).select('kind').lean(); if (was && !await allowed(pm.kindOf(was.kind))) return { state: 'skipped', reason: `you cannot change ${pm.kindOf(was.kind)} schemes` };
+      const held = await heldBy(a, old); if (held) return { state: 'skipped', reason: held };
+      const q = { _id: old._id, colid: a.colid, structureid: old.structureid }, r = s ? await StructureMap.updateOne(q, { $set: { structureid: s._id, program: c.program, course: c.course, user: a.email } }) : await StructureMap.deleteOne(q);
+      return (s ? r.matchedCount : r.deletedCount) ? { state: s ? 'changed' : 'removed' } : { state: 'skipped', reason: 'someone else has just changed it' };
+    }
+    try { await StructureMap.create({ colid: a.colid, structureid: s._id, ...Object.fromEntries([...PLACE, 'program', 'course'].map(f => [f, c[f]])), user: a.email }); return { state: 'added' }; }
+    catch (e) { if (e.code === 11000) return { state: 'skipped', reason: 'someone else has just added one' }; throw e; }
+  }
+  const allower = a => { const m = new Map(); return kind => { if (!m.has(kind)) m.set(kind, may(a, kind)); return m.get(kind); }; };
+  router.post('/setup/schemes/apply', run(async (req, res, a) => {
+    const id = text(req.body.id), s = id ? await structureOf(a, id) : null; if (s) { await need(a, pm.kindOf(s.kind)); const issues = pm.structureIssues(s); if (issues.length) throw fail(`Finish this scheme first: ${issues.join('. ')}`); }
+    const wanted = ids(req.body.courseids), courses = await CourseMap.find({ colid: a.colid, _id: { $in: wanted }, status: { $not: /^inactive$/i } }).lean(); if (courses.length !== wanted.length) throw fail('A course was not found. Refresh and try again', 404); if (courses.some(c => !inScope(a.scope, c))) throw fail('A course is not open to you', 403);
+    const out = { added: 0, changed: 0, removed: 0, same: 0, skipped: [] }, seen = new Set(), allowed = allower(a);
+    for (const c of courses) { if (seen.has(placeOf(c))) continue; seen.add(placeOf(c)); const r = await giveScheme(a, c, s, allowed); if (r.state === 'skipped') out.skipped.push({ course: c.course, coursecode: c.coursecode, reason: r.reason }); else out[r.state]++; }
+    const parts = [['added', out.added], ['changed', out.changed], ['removed', out.removed]].filter(([, n]) => n).map(([l, n]) => `${plural(n, 'course')} ${l}`), name = s ? `${s.name}: ` : '';
+    res.json({ ...out, message: `${name}${parts.join(', ') || 'nothing changed'}${out.skipped.length ? `. ${plural(out.skipped.length, 'course')} left as before` : ''}` });
+  }));
+  // One Excel row for each course. Semester 1, Sem 1 and 1 are the same.
+  const semKey = v => key(v).replace(/^sem(ester)?[\s.-]*(?=\w)/, '');
+  async function checkSchemes(a, input) {
+    const rows = uploaded(input), years = uniq(rows.map(r => r.academicyear)), [courses, structures, maps] = await Promise.all([CourseMap.find({ colid: a.colid, academicyear: { $in: years.map(exact) }, status: { $not: /^inactive$/i } }).lean(), Structure.find({ colid: a.colid }).lean(), StructureMap.find({ colid: a.colid, academicyear: { $in: years.map(exact) } }).lean()]);
+    const at = r => [key(r.academicyear), key(r.regulation), key(r.programcode), semKey(r.semester), key(r.coursecode)].join('|'), byCourse = new Map(), byMap = new Map(maps.map(m => [placeOf(m), m])), byName = new Map(structures.map(s => [key(s.name), s])), byId = new Map(structures.map(s => [String(s._id), s])), seen = new Map(), allowed = allower(a);
+    for (const c of courses) if (!byCourse.has(at(c))) byCourse.set(at(c), c);
+    const out = []; for (const r of rows) {
+      const missing = [['academicyear', 'academic year'], ['regulation', 'regulation'], ['programcode', 'program code'], ['semester', 'semester'], ['coursecode', 'course code'], ['structure', 'scheme']].find(([f]) => !text(r[f])), c = byCourse.get(at(r)), s = byName.get(key(r.structure)), old = c && byMap.get(placeOf(c)), was = old && byId.get(String(old.structureid)), same = old && s && String(old.structureid) === String(s._id);
+      let error = missing ? `Enter the ${missing[1]}` : !c || !inScope(a.scope, c) ? 'No active course with this year, regulation, program code, semester and course code' : seen.has(at(r)) ? `This course is already in row ${seen.get(at(r))}` : !s ? 'No scheme with this name' : pm.structureIssues(s).length ? 'The marks of this scheme do not add up' : !await allowed(pm.kindOf(s.kind)) || (was && !same && !await allowed(pm.kindOf(was.kind))) ? 'You are not allowed to change this kind of scheme' : '';
+      if (!error && old && !same) { const held = await heldBy(a, old); if (held) error = `Cannot be changed: ${held}`; } if (c && !seen.has(at(r))) seen.set(at(r), r.rowNumber);
+      out.push({ c, s, view: { rowNumber: r.rowNumber, ...Object.fromEntries([...PLACE, 'structure'].map(f => [f, text(r[f])])), course: c && inScope(a.scope, c) ? c.course : '', now: c && inScope(a.scope, c) ? was?.name || '' : '', error, warning: error ? '' : same ? 'Already has this scheme' : was ? `Replaces ${was.name}` : '' } });
+    } return out;
+  }
+  router.post('/setup/schemes/upload-check', run(async (req, res, a) => res.json({ rows: (await checkSchemes(a, req.body.rows)).map(x => x.view) })));
+  router.post('/setup/schemes/upload', run(async (req, res, a) => {
+    const results = [], allowed = allower(a); for (const { c, s, view } of await checkSchemes(a, req.body.rows)) { let error = view.error, state = 'Failed'; if (!error) { const r = await giveScheme(a, c, s, allowed); if (r.state === 'skipped') error = `Not changed: ${r.reason}`; else state = r.state === 'changed' ? 'Updated' : r.state === 'same' ? 'Skipped' : 'Saved'; if (r.state === 'same') error = 'Already has this scheme'; } results.push({ ...view, error, status: state }); }
+    res.json({ results });
   }));
   async function checkStructures(a, rows) {
     const [general, pharmacy, names] = await Promise.all([may(a, 'general'), may(a, 'pharmacy'), Structure.find({ colid: a.colid }).distinct('name')]); if (!general && !pharmacy) await need(a, 'general');

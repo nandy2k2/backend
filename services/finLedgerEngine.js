@@ -100,6 +100,51 @@ function incomeExpenditure(ctx, p, input) {
   rows.push({ side: income >= expenditure ? 'Expenditure' : 'Income', schedule: '', group: 'Balance', code: '', account: income >= expenditure ? 'Excess of income over expenditure (surplus)' : 'Excess of expenditure over income (deficit)', amount: r2(Math.abs(income - expenditure)) });
   return result([col('side', 'Side'), col('schedule', 'Schedule'), col('group', 'Group'), col('code', 'Code'), col('account', 'Account'), money('amount', `${p.from} to ${p.to}`)], rows, [{ label: 'Income', value: income, currency: true }, { label: 'Expenditure', value: expenditure, currency: true }, { label: 'Surplus / (deficit)', value: r2(income - expenditure), currency: true }], { chart: { field: 'group', value: 'amount' } });
 }
+// Trading account. Stock bought or issued directly through a stock account shows as its own line, so that the gross
+// profit always agrees with the books whichever way stock is recorded.
+function tradingParts(ctx, p) {
+  const of = head => [...ctx.accounts.values()].filter(a => a.trading === head), before = dayBefore(p.from);
+  const row = (side, group, a, amount) => ({ side, group, schedule: a.schedule || '', code: a.code || '', account: a.name, amount: r2(amount) });
+  const moves = (head, side, group, sign) => of(head).map(a => row(side, group, a, sign * movement(ctx, a.code, p.from, p.to)));
+  const opening$ = of('Stock').map(a => row('Debit', 'Opening stock', a, balance(ctx, a.code, before))), closing = of('Stock').map(a => row('Credit', 'Closing stock', a, balance(ctx, a.code, p.to)));
+  const purchases = moves('Purchases', 'Debit', 'Purchases', 1), direct = moves('Direct expense', 'Debit', 'Direct expenses', 1), sales = moves('Sales / direct income', 'Credit', 'Sales and direct income', -1);
+  const adjusted = r2(-of('Stock adjustment').reduce((t, a) => t + movement(ctx, a.code, p.from, p.to), 0));
+  const through = r2(sum(closing, r => r.amount) - sum(opening$, r => r.amount) - adjusted);
+  const rows = [...opening$, ...purchases, ...direct, ...sales, ...closing].filter(r => r.amount);
+  if (through) rows.push(row(through > 0 ? 'Debit' : 'Credit', through > 0 ? 'Purchases' : 'Stock used', { name: through > 0 ? 'Stock bought directly into stock accounts' : 'Stock issued directly from stock accounts' }, Math.abs(through)));
+  const total = side => sum(rows.filter(r => r.side === side), r => r.amount);
+  return { rows, gross: r2(total('Credit') - total('Debit')), sales: sum(sales, r => r.amount), marked: [...ctx.accounts.values()].some(a => a.trading) };
+}
+const twoSided = p => [col('side', 'Side'), col('group', 'Head'), col('schedule', 'Schedule'), col('code', 'Code'), col('account', 'Account'), money('amount', `${p.from} to ${p.to}`)];
+const balancing = (rows, amount, profit, loss) => { if (amount) rows.push({ side: amount > 0 ? 'Debit' : 'Credit', group: 'Balance', schedule: '', code: '', account: amount > 0 ? profit : loss, amount: r2(Math.abs(amount)), balancing: true }); };
+function tradingAccount(ctx, p) {
+  const t = tradingParts(ctx, p), rows = [...t.rows];
+  balancing(rows, t.gross, 'Gross profit carried to Profit and Loss', 'Gross loss carried to Profit and Loss');
+  return result(twoSided(p), rows, [{ label: 'Sales and direct income', value: t.sales, currency: true }, { label: t.gross < 0 ? 'Gross loss' : 'Gross profit', value: t.gross, currency: true }, { label: 'Gross margin %', value: pct(t.gross, t.sales) }],
+    { notes: t.marked ? [] : ['No account is marked for the trading account yet. Edit the account in the Chart of accounts and choose its Trading account head.'], chart: { field: 'group', value: 'amount' } });
+}
+function profitLoss(ctx, p) {
+  const t = tradingParts(ctx, p), rows = [];
+  balancing(rows, -t.gross, 'Gross loss from Trading account', 'Gross profit from Trading account'); rows.forEach(r => { r.group = 'Trading result'; r.balancing = false; });
+  for (const r of ieAmounts(ctx, p.from, p.to)) if (r.amount && !r.account.trading) rows.push({ side: r.account.nature === 'Income' ? 'Credit' : 'Debit', group: r.account.group || (r.account.nature === 'Income' ? 'Other income' : 'Expenses'), schedule: r.account.schedule || '', code: r.account.code, account: r.account.name, amount: r.amount });
+  const total = side => sum(rows.filter(r => r.side === side), r => r.amount), net = r2(total('Credit') - total('Debit')), books = surplus(ctx, p.from, p.to);
+  balancing(rows, net, 'Net profit (surplus)', 'Net loss (deficit)');
+  return result(twoSided(p), rows, [{ label: t.gross < 0 ? 'Gross loss' : 'Gross profit', value: t.gross, currency: true }, { label: net < 0 ? 'Net loss' : 'Net profit', value: net, currency: true }, { label: 'Net margin %', value: pct(net, t.sales + sum(ieAmounts(ctx, p.from, p.to).filter(r => r.account.nature === 'Income' && !r.account.trading), r => r.amount)) }],
+    { notes: Math.abs(net - books) >= 0.01 ? [`Net profit differs from the Income and Expenditure surplus by ${r2(net - books)}. Check the Trading account heads.`] : [], chart: { field: 'group', value: 'amount' } });
+}
+// Every account with its opening, movement and closing, for the chart of accounts drill-down.
+function chartAccounts(ctx, p, input) {
+  const filter = dimensionFilter(input), before = dayBefore(p.from), byAccount = new Map();
+  for (const l of ctx.lines) if (l.date <= p.to && filter(l)) { const x = byAccount.get(l.account) || { open: 0, debit: 0, credit: 0, entries: 0 }; if (l.date <= before) x.open += l.debit - l.credit; else { x.debit += l.debit; x.credit += l.credit; x.entries++; } byAccount.set(l.account, x); }
+  // Income and expenditure start at zero every financial year.
+  const yearOpen = new Map(); for (const l of ctx.lines) if (l.date >= p.fyStart && l.date <= before && isIE(l.nature) && filter(l)) yearOpen.set(l.account, (yearOpen.get(l.account) || 0) + l.debit - l.credit);
+  const rows = [...ctx.accounts.values()].map(a => {
+    const x = byAccount.get(a.code) || { open: 0, debit: 0, credit: 0, entries: 0 }, open = r2(isIE(a.nature) ? yearOpen.get(a.code) || 0 : opening(a) + x.open), close = r2(open + x.debit - x.credit);
+    return { nature: a.nature, group: a.group || a.nature, schedule: a.schedule || '', code: a.code, account: a.name, active: a.active || 'Yes', opening: Math.abs(open), openingdrcr: open < 0 ? 'Cr' : 'Dr', debit: r2(x.debit), credit: r2(x.credit), closing: Math.abs(close), drcr: close < 0 ? 'Cr' : 'Dr', balance: r2(natural(a, close)), entries: x.entries };
+  }).sort((a, b) => contract.natures.indexOf(a.nature) - contract.natures.indexOf(b.nature) || a.group.localeCompare(b.group) || a.code.localeCompare(b.code, undefined, { numeric: true }));
+  return result([col('nature', 'Nature'), col('group', 'Group'), col('schedule', 'Schedule'), col('code', 'Code'), col('account', 'Account'), money('opening', 'Opening'), col('openingdrcr', 'Dr / Cr'), money('debit', 'Debit'), money('credit', 'Credit'), money('closing', 'Closing'), col('drcr', 'Dr / Cr'), { field: 'entries', headerName: 'Entries', type: 'number' }], rows,
+    [{ label: 'Accounts', value: rows.length }, { label: 'Used in this period', value: rows.filter(r => r.entries).length }, { label: 'Debit', value: sum(rows, r => r.debit), currency: true }, { label: 'Credit', value: sum(rows, r => r.credit), currency: true }], { chart: { field: 'nature', value: 'debit' } });
+}
 function trialBalance(ctx, p, input) {
   const filter = dimensionFilter(input), before = dayBefore(p.from);
   const rows = [...ctx.accounts.values()].map(a => {
@@ -440,6 +485,7 @@ function parseTargets(value) {
 }
 
 const faReports = {
+  'trading-account': tradingAccount, 'profit-loss': profitLoss, 'chart-accounts': chartAccounts,
   'balance-sheet': balanceSheet, 'income-expenditure': incomeExpenditure, 'trial-balance': trialBalance, 'receipts-payments': receiptsPayments, 'cash-flow': cashFlow,
   'general-ledger': (ctx, p, input) => runningLedger(ctx, p, input, input.account ? [input.account] : [...ctx.accounts.keys()].sort()),
   'party-ledger': partyLedger, 'day-book': dayBook, 'month-book': monthBook,
@@ -504,8 +550,8 @@ function faDashboard(ctx, p, data) {
     alerts: [...(Math.abs(tb) > 0.009 ? [`Trial balance is out by ${tb}: opening balances in the chart of accounts do not agree.`] : []), ...(ctx.accounts.size === 0 ? ['Start by adding your chart of accounts, then post vouchers.'] : [])],
     areas: [
       { key: 'entries', title: 'Masters and vouchers', subtitle: 'Chart of accounts, parties and voucher entry', icon: 'edit', color: '#2563eb', add: 'vouchers', addLabel: 'New voucher', pages: ['vouchers', 'accounts', 'parties'], stats: [{ label: 'vouchers', value: vouchers.length }, { label: 'accounts', value: ctx.accounts.size }, { label: 'parties', value: ctx.parties.size }], preview: top([...vouchers].sort((a, b) => (a.date < b.date ? 1 : -1))).map(v => ({ label: `${v.voucherno} · ${v.vouchertype}`, hint: v.date, value: v.amount, currency: true })) },
-      { key: 'statements', title: 'Financial statements', subtitle: 'Balance sheet, I&E, trial balance, cash flow and more', icon: 'statements', color: '#7c3aed', pages: ['balance-sheet', 'income-expenditure', 'trial-balance', 'receipts-payments', 'cash-flow', 'schedule-statements', 'comparative-statements', 'periodic-statements'], stats: [{ label: 'total assets', value: assets, currency: true }, { label: 'surplus', value: r2(income - expenditure), currency: true }], preview: [{ label: 'Income', value: income, currency: true }, { label: 'Expenditure', value: expenditure, currency: true }, { label: 'Trial balance difference', value: tb, currency: true, warn: Math.abs(tb) > 0.009 }] },
-      { key: 'books', title: 'Books and ledgers', subtitle: 'General and party ledgers, day, month, bank and cash books', icon: 'book', color: '#059669', pages: ['general-ledger', 'party-ledger', 'day-book', 'month-book', 'bank-book', 'cash-book'], stats: [{ label: 'cash and bank', value: cash, currency: true }, { label: 'posting lines', value: ctx.lines.filter(l => l.date >= p.from && l.date <= p.to).length }], preview: top([...ctx.accounts.values()].filter(isCash).map(a => ({ label: `${a.code} · ${a.name}`, value: balance(ctx, a.code, p.to), currency: true }))) },
+      { key: 'statements', title: 'Financial statements', subtitle: 'Balance sheet, I&E, trial balance, cash flow and more', icon: 'statements', color: '#7c3aed', pages: ['balance-sheet', 'profit-loss', 'trading-account', 'income-expenditure', 'trial-balance', 'receipts-payments', 'cash-flow', 'schedule-statements', 'comparative-statements', 'periodic-statements'], stats: [{ label: 'total assets', value: assets, currency: true }, { label: 'surplus', value: r2(income - expenditure), currency: true }], preview: [{ label: 'Income', value: income, currency: true }, { label: 'Expenditure', value: expenditure, currency: true }, { label: 'Trial balance difference', value: tb, currency: true, warn: Math.abs(tb) > 0.009 }] },
+      { key: 'books', title: 'Books and ledgers', subtitle: 'General and party ledgers, day, month, bank and cash books', icon: 'book', color: '#059669', pages: ['chart-accounts', 'general-ledger', 'party-ledger', 'day-book', 'month-book', 'bank-book', 'cash-book'], stats: [{ label: 'cash and bank', value: cash, currency: true }, { label: 'posting lines', value: ctx.lines.filter(l => l.date >= p.from && l.date <= p.to).length }], preview: top([...ctx.accounts.values()].filter(isCash).map(a => ({ label: `${a.code} · ${a.name}`, value: balance(ctx, a.code, p.to), currency: true }))) },
       { key: 'registers', title: 'Voucher registers', subtitle: 'Journal, reversal, payment, receipt, contra and adjustment', icon: 'list', color: '#d97706', pages: ['journal-register', 'reverse-journal-register', 'payment-register', 'receipt-register', 'contra-adjustment-register'], stats: [{ label: 'payments', value: byType.Payment }, { label: 'receipts', value: byType.Receipt }, { label: 'journals', value: byType.Journal }], preview: contract.voucherTypes.map(t => ({ label: t, value: byType[t] })) },
       { key: 'analytics', title: 'Ratios and KPIs', subtitle: 'Liquidity, solvency and efficiency at a glance', icon: 'insights', color: '#0891b2', pages: ['ratios-kpi'], stats: [{ label: 'current ratio', value: currentLiab ? r2(currentAssets / currentLiab) : 0 }, { label: 'expense to income %', value: pct(expenditure, income) }], preview: [{ label: 'Current assets', value: currentAssets, currency: true }, { label: 'Current liabilities', value: currentLiab, currency: true }] },
       { key: 'audit', title: 'Audit and controls', subtitle: 'User activity log, voucher changes and deletions', icon: 'shield', color: '#db2777', pages: ['audit-trail', 'voucher-modifications'], stats: [{ label: 'changes in 30 days', value: audit.filter(a => new Date(a.date) >= recentFrom).length }, { label: 'deletions', value: audit.filter(a => a.action === 'Delete').length }, { label: 'reversals', value: audit.filter(a => a.action === 'Reverse').length }], preview: top([...audit].reverse()).map(a => ({ label: `${a.action} · ${a.label}`, hint: `${a.actor} · ${String(a.date).slice(0, 10)}`, chip: a.action })) }
@@ -560,3 +606,4 @@ function dashboard(module, data, input = {}) {
   return { period: p, ...out };
 }
 module.exports.dashboard = dashboard;
+Object.assign(module.exports, { today, opening });

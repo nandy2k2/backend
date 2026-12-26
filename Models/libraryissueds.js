@@ -42,6 +42,9 @@ const libraryIssueSchema = new mongoose.Schema(
     issuedby: { type: String, trim: true },
     returnedby: { type: String, trim: true },
     requestid: { type: String, trim: true },
+    purpose: { type: String, trim: true },
+    conditionout: { type: String, trim: true },
+    conditionin: { type: String, trim: true },
     user: { type: String, trim: true }
   },
   { timestamps: true }

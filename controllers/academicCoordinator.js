@@ -7,7 +7,7 @@ const User = M('user'), Program = M('mprograms'), CourseMap = M('regulationcours
 const { Mapping } = M('outcomemappingds'), Workload = M('workloadassignmentds'), Component = M('assessmentcomponentds'), Structure = M('pharmamarkstructureds'), StructureMap = M('pharmamarkcoursemapds'), StructureEntry = M('pharmamarkentryds'), StructureAssign = M('pharmamarkassignds');
 const Resource = M('neplmsresourceds'), Lecture = M('neplmslessonplan2ds'), Content = M('neplmslessoncontentds'), Quiz = M('neplmsquizds'), Descriptive = M('neplmsdescriptiveassessmentds'), Live = M('neplmslivequizds'), Exam = M('onlineexamds'), MindMap = M('neplmsmindmapds'), ClassGroup = M('neplmsclassgroupds'), PreReading = M('neplmsprereadingds'), LiveAttempt = M('neplmslivequizattemptds');
 const Submission = M('neplmsassignmentsubmissionds'), QuizAttempt = M('neplmsquizattemptds'), DescriptiveAttempt = M('neplmsdescriptiveattemptds'), Progress = M('neplmslessoncontentprogressds'), LmsMarks = M('neplmsassessmentmarksds'), ExamMarks = M('exammodel2componentmarksds');
-const { canOpen } = require('../services/crm2PageAccess'), { PAGE, scopeOf, teachingOf, inScope } = require('../services/academicCoordinatorScope');
+const { structureIssues } = require('../services/pharmacyMarks'), { canOpen } = require('../services/crm2PageAccess'), { PAGE, scopeOf, teachingOf, inScope } = require('../services/academicCoordinatorScope');
 const R = require('../services/academicCoordinatorRules'), A = require('../services/courseAssessmentRules'), { findCourse } = require('../services/onboardingRules'), mapping = require('../services/outcomeMapping');
 const { text, key, belongs, RESOURCE } = R;
 const ACTIVE = { status: { $not: /^inactive$/i } }, exact = v => new RegExp(`^${text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
@@ -55,7 +55,7 @@ router.get('/overview', run(async (req, res, a) => {
     CourseMap.find(live).select([...R.CONTEXT, 'credit coursetype deliverytype department'].join(' ')).sort({ program: 1, semester: 1, course: 1 }).limit(10000).lean(), Program.find({ colid }).select('year program name programcode totalcredits noofsemesters department level excluded').lean(),
     counter(Syllabus, q, { coverage: { $sum: '$coveragepercentage' } }), counter(CO, live), counter(Mapping, { ...q, 'cells.0': { $exists: true } }, {}, { kind: '$kind' }), counter(Workload, { ...live, ...own }, { hours: { $sum: '$hoursperweek' }, names: { $addToSet: '$facultyname' } }),
     counter(Resource, { ...live, ...own, resourcetype: { $in: Object.values(RESOURCE) } }, {}, { resourcetype: '$resourcetype' }), counter(Lecture, live), counter(Content, { ...live, ...own }), counter(Quiz, { ...live, ...own }), counter(Descriptive, { ...live, ...own }), counter(Live, { ...live, ...own }), counter(Exam, q),
-    Component.find(live).select('academicyear regulation programcode type subject semester coursecode marks').lean(), Structure.find({ colid }).select('name kind').lean(), StructureMap.find(q).lean(),
+    Component.find(live).select('academicyear regulation programcode type subject semester coursecode marks').lean(), Structure.find({ colid }).select('name kind fullmarks components').lean(), StructureMap.find(q).lean(),
     PO.aggregate([{ $match: live }, { $group: { _id: { regulation: '$regulation', programcode: '$programcode' }, n: { $sum: 1 } } }]), Outcome.aggregate([{ $match: live }, { $group: { _id: { regulation: '$regulation', programcode: '$programcode', kind: '$outcometype' }, n: { $sum: 1 } } }]), a.mine ? counter(PreReading, { ...live, ...own }) : null
   ]);
   const byCode = new Map(), structure = new Map(structures.map(s => [String(s._id), s])); for (const x of components) { const k = key(x.coursecode); byCode.set(k, [...(byCode.get(k) || []), x]); }
@@ -64,7 +64,7 @@ router.get('/overview', run(async (req, res, a) => {
     return {
       _id: String(c._id), ...context(c), credit: Number(c.credit || 0), coursetype: text(c.coursetype) || 'Theory', deliverytype: text(c.deliverytype) || 'Compulsory', teachers: uniq(w.flatMap(g => g.names)), hours: total(w, 'hours'),
       syllabus: total(s), coverage: Math.round(total(s, 'coverage') * 100) / 100, co: total(cos(c)), copo: total(m.filter(g => g.kind === 'PO')), assignment: of(RESOURCE.assignment), material: of(RESOURCE.material), lesson: of(RESOURCE.lesson) + total(lectures(c)), sequence: total(contents(c)),
-      online: (a.mine ? [quizzes, written, exams] : [quizzes, written, lives, exams]).reduce((n, f) => n + total(f(c)), 0), ...(a.mine ? { live: total(lives(c)), prereading: total(readings(c)) } : {}), component: parts.length, marks: total(parts, 'marks'), structure: st ? { name: st.name, kind: st.kind === 'general' ? 'General' : 'Pharmacy' } : null
+      online: (a.mine ? [quizzes, written, exams] : [quizzes, written, lives, exams]).reduce((n, f) => n + total(f(c)), 0), ...(a.mine ? { live: total(lives(c)), prereading: total(readings(c)) } : {}), component: parts.length, marks: total(parts, 'marks'), structure: st ? { _id: String(st._id), name: st.name, kind: st.kind === 'general' ? 'General' : 'Pharmacy', fullmarks: st.fullmarks, ready: !structureIssues(st).length } : null
     };
   });
   const programs = new Map(), id = (code, regulation) => `${key(code)}|${key(regulation)}`;

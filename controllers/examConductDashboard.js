@@ -230,4 +230,4 @@ router.post('/upload', run(async (req, a) => {
   for (const [, l] of R.group(ready.filter(x => x.o.work.dates), x => `${key(x.row.exam.examcode)}|${key(x.row.programcode)}`)) try { await writeDates(a, s, l.map(x => x.row), l[0].o.work.dates, true); } catch (e) { l.forEach(x => set(x.o, 'Failed', `Dates not saved: ${e.message}`)); }
   ready.forEach(x => { if (!status.has(x.o.rowNumber)) set(x.o, x.o.work.isNew ? 'Saved' : 'Updated'); }); return { results: [...status.values()].sort((x, y) => x.rowNumber - y.rowNumber) };
 }));
-module.exports = router; module.exports.load = load; module.exports.tools = { grid, others, roomsOf, write }; // used by the Invigilator dashboard
+module.exports = router; module.exports.load = load; module.exports.tools = { grid, others, roomsOf, write, scopeFrom }; // used by the Invigilator dashboard

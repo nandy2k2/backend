@@ -3,6 +3,7 @@
 // The institution (colid) always comes from the signed-in token, never from the request body.
 const router = require('express').Router(), jwt = require('jsonwebtoken'), crypto = require('crypto');
 const Record = require('../Models/finledgerds'), Audit = require('../Models/finledgerauditds');
+const store = require('../services/finLedgerStore'), { nextNumber } = store;
 const contract = require('../services/finLedgerContract'), engine = require('../services/finLedgerEngine'), validation = require('../services/finLedgerValidation');
 
 async function guard(req, res, next) {
@@ -17,8 +18,11 @@ async function guard(req, res, next) {
     if (!definition) return res.status(404).json({ message: 'Unknown page' });
     const actor = { ...user, colid: Number(login.colid) };
     if (!/^Sysadmin$/i.test(user.role)) {
-      const excluded = await require('../Models/userPageExclusion').exists({ colid: actor.colid, userid: actor._id, role: actor.role, denied: definition.path });
-      if (excluded || (!/^All$/i.test(user.role) && !await require('../Models/menuaccessds').exists({ colid: actor.colid, role: actor.role, path: definition.path, access: 'Allow' }) && !await require('../services/additionalAccess').hasPage(actor, definition.path))) return res.sendStatus(403);
+      const denied = path => require('../Models/userPageExclusion').exists({ colid: actor.colid, userid: actor._id, role: actor.role, denied: path });
+      const allowed = async path => /^All$/i.test(user.role) || await require('../Models/menuaccessds').exists({ colid: actor.colid, role: actor.role, path, access: 'Allow' }) || await require('../services/additionalAccess').hasPage(actor, path);
+      // The Financial Accounting Dashboard shows every finance page, so access to it opens them too.
+      const desk = contract.modules.desk.path, open = !await denied(definition.path) && (await allowed(definition.path) || (definition.path !== desk && !await denied(desk) && await allowed(desk)));
+      if (!open) return res.sendStatus(403);
     }
     req.actor = actor; req.definition = definition; res.set('Cache-Control', 'no-store'); next();
   } catch { res.status(401).json({ message: 'Please log in again' }); }
@@ -112,14 +116,18 @@ async function normalize(req, kind, input, existing) {
     if (!voucher.voucherno) voucher.voucherno = existing?.data.voucherno || await nextNumber(colid, voucher.financialyear, voucher.vouchertype);
     return voucher;
   }
+  if (kind === 'bankline') {
+    if (existing?.data.vouchers?.length) throw fail('This line is matched. Undo the match before editing it.');
+    const [account, finished] = await Promise.all([Record.find({ colid, kind: 'account', void: false, 'data.code': data.account }).lean(), require('../services/finBankRecon').finishedOn(colid, data.account)]);
+    if (existing && existing.data.account !== data.account) throw fail('A statement line cannot be moved to another bank account');
+    if (existing && finished && existing.data.date <= finished) throw fail(`This bank account is reconciled up to ${finished}. Reopen that reconciliation first.`, 409);
+    validation.checkRecord(kind, data, { accounts: account.map(flat), finished, today: engine.today() });
+    return { ...data, vouchers: [], matchid: '' };
+  }
   const rows = async k => (await Record.find({ colid, kind: k, void: false }).lean()).map(flat);
   const peers = (await rows(kind)).filter(r => !existing || String(r._id) !== String(existing._id));
-  validation.checkRecord(kind, data, { peers, accounts: ['budget', 'commitment'].includes(kind) ? await rows('account') : [], costcentres: ['budget', 'commitment', 'allocation', 'strength'].includes(kind) ? await rows('costcentre') : [], budgets: kind === 'revision' ? await rows('budget') : [] });
+  validation.checkRecord(kind, data, { peers, accounts: ['budget', 'commitment', 'feemap', 'feemode'].includes(kind) ? await rows('account') : [], costcentres: ['budget', 'commitment', 'allocation', 'strength', 'feemap'].includes(kind) ? await rows('costcentre') : [], budgets: kind === 'revision' ? await rows('budget') : [] });
   return data;
-}
-async function nextNumber(colid, fy, type) {
-  const counter = await Record.findOneAndUpdate({ colid, kind: 'counter', key: `${fy}|${type}`, void: false }, { $inc: { 'data.next': 1 }, $setOnInsert: { module: 'fa' } }, { upsert: true, new: true }).lean();
-  return `${type.slice(0, 3).toUpperCase()}/${fy}/${String(counter.data.next).padStart(4, '0')}`;
 }
 const keyOf = (kind, data) => (kind === 'revision' ? `${data.budget}|${crypto.randomUUID()}` : contract.kinds[kind].key.map(k => String(data[k] ?? '').toLowerCase()).join('|'));
 
@@ -128,6 +136,7 @@ async function saveRecord(req, kind, input, id, revision) {
   if (id) {
     const existing = await Record.findOne({ _id: id, colid, kind, void: false }).lean();
     if (!existing) throw fail('Record not found', 404);
+    if (kind === 'voucher') await store.protectVoucher(colid, existing);
     const data = await normalize(req, kind, input, existing);
     const updated = await Record.findOneAndUpdate({ _id: id, colid, kind, void: false, revision: Number(revision) }, { $set: { data, key: kind === 'revision' ? existing.key : keyOf(kind, data), updatedBy: who }, $inc: { revision: 1 } }, { new: true }).lean();
     if (!updated) throw fail('This record was changed by someone else. Reload before editing.', 409);
@@ -152,7 +161,8 @@ const options = all => {
 
 router.get('/:module/:view/meta', handle(async (req, res) => {
   const d = req.definition, m = contract.modules[d.module], all = await load(req.actor.colid);
-  res.json({ title: d.title, module: d.module, moduleTitle: m.title, kind: d.kind || null, report: !!d.report, filters: d.filters || [], fields: d.kind ? contract.kinds[d.kind].fields : [], lineFields: d.kind === 'voucher' ? contract.lineFields : [], approval: !!(d.kind && contract.kinds[d.kind].approval), options: options(all), dashboard: !!d.dashboard, pages: [{ view: 'dashboard', title: 'Dashboard', dashboard: true }, ...Object.entries(m.setup).map(([view, kind]) => ({ view, title: contract.kinds[kind].title, setup: true })), ...Object.entries(m.reports).map(([view, title]) => ({ view, title, setup: false }))] });
+  const opts = options(all); if (d.kind === 'feemap' || d.kind === 'feemode') Object.assign(opts, await require('../services/finFeePosting').lists(req.actor.colid));
+  res.json({ title: d.title, module: d.module, moduleTitle: m.title, kind: d.kind || null, report: !!d.report, filters: d.filters || [], fields: d.kind ? contract.kinds[d.kind].fields : [], lineFields: d.kind === 'voucher' ? contract.lineFields : [], approval: !!(d.kind && contract.kinds[d.kind].approval), options: opts, dashboard: !!d.dashboard, pages: [{ view: 'dashboard', title: 'Dashboard', dashboard: true }, ...Object.entries(m.setup).map(([view, kind]) => ({ view, title: contract.kinds[kind].title, setup: true })), ...Object.entries(m.reports).map(([view, title]) => ({ view, title, setup: false }))] });
 }));
 router.post('/:module/:view/report', handle(async (req, res) => {
   if (!req.definition.report) throw fail('This page is not a report');
@@ -172,7 +182,7 @@ router.post('/:module/:view/summary', handle(async (req, res) => {
 router.post('/:module/:view/list', handle(async (req, res) => {
   const kind = req.definition.kind; if (!kind) throw fail('This page has no records');
   const query = { colid: req.actor.colid, kind, void: false }, fy = String(req.body?.financialyear || '').trim();
-  if (fy && kind !== 'account' && kind !== 'party' && kind !== 'costcentre') query['data.financialyear'] = fy;
+  if (fy && !['feemap', 'feemode', 'bankline'].includes(kind) && kind !== 'account' && kind !== 'party' && kind !== 'costcentre') query['data.financialyear'] = fy;
   const rows = (await Record.find(query).sort({ 'data.date': -1, updatedAt: -1 }).limit(5000).lean()).map(flat);
   res.json({ rows: kind === 'voucher' ? rows.map(r => ({ ...r, lineCount: (r.lines || []).length })) : rows });
 }));
@@ -187,6 +197,9 @@ router.post('/:module/:view/delete', handle(async (req, res) => {
   if (!existing) throw fail('Record not found', 404);
   if (kind === 'voucher' && reason.length < 5) throw fail('Enter a reason of at least 5 characters for deleting the voucher');
   if (kind === 'voucher' && (existing.data.reversedby || existing.data.reversalof)) throw fail('Reversed vouchers and reversal vouchers cannot be deleted');
+  if (kind === 'voucher') await store.protectVoucher(colid, existing);
+  if (kind === 'bankline') { if (existing.data.vouchers?.length) throw fail('This line is matched. Undo the match before deleting it.'); const finished = await require('../services/finBankRecon').finishedOn(colid, existing.data.account); if (finished && existing.data.date <= finished) throw fail(`This bank account is reconciled up to ${finished}. Reopen that reconciliation first.`, 409); }
+  if (kind === 'account') { const c = existing.data.code; if (await Record.exists({ colid, void: false, $or: [{ kind: { $in: ['bankline', 'feemode'] }, 'data.account': c }, { kind: 'feemap', $or: ['receivable', 'income', 'collection', 'concession', 'refundaccount'].map(k => ({ [`data.${k}`]: c })) }] })) throw fail('This account is used in fees mapping or a bank statement. Mark it inactive instead.'); }
   if (kind === 'budget' && existing.data.status === 'Approved') throw fail('An approved budget cannot be deleted. Raise a budget revision instead.');
   if (kind === 'revision' && existing.data.status !== 'Pending') throw fail('Only a pending revision can be deleted');
   if (kind === 'account' && await Record.exists({ colid, kind: { $in: ['voucher'] }, void: false, 'data.lines.account': existing.data.code })) throw fail('This account is used in vouchers. Mark it inactive instead.');
@@ -204,6 +217,7 @@ router.post('/:module/:view/reverse', handle(async (req, res) => {
   if (reason.length < 5) throw fail('Enter a reason of at least 5 characters for the reversal');
   const original = await Record.findOne({ _id: req.body?.id, colid, kind: 'voucher', void: false }).lean().catch(() => null);
   if (!original) throw fail('Voucher not found', 404);
+  await store.protectVoucher(colid, original, true);
   if (original.data.reversedby) throw fail('This voucher is already reversed');
   if (original.data.reversalof) throw fail('A reversal voucher cannot itself be reversed');
   if (date && date < original.data.date) throw fail(`The reversal date cannot be before the voucher date ${original.data.date}`);
@@ -247,3 +261,5 @@ router.get('/:module/:view/history/:id', handle(async (req, res) => {
 module.exports = router;
 module.exports.guard = guard;
 module.exports.normalize = normalize;
+module.exports.loadAll = async colid => asData(await load(colid));
+module.exports.wrap = handle;

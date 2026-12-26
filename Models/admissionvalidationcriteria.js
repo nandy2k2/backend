@@ -6,6 +6,8 @@ const AdmissionValidationCriteriaSchema = new mongoose.Schema({
   formid: { type: String, required: true, trim: true },
   validationcriteria: { type: String, default: '' },
   mandatorycriteria: { type: String, default: '' },
+  // The AI chosen in the form builder. Empty: the institution's default Gemini configuration.
+  ai: { type: new mongoose.Schema({ provider: { type: String, enum: ['Claude', 'OpenAI', 'Gemini'] }, keyid: String, model: String, lasterror: String, lasterrorat: Date }, { _id: false }), default: undefined },
   user: String
 }, { timestamps: true });
 

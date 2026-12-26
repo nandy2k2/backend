@@ -28,11 +28,18 @@ async function call(provider, secret, url, body, ms = 60000) {
   }
   return data;
 }
-// messages: [{ role: 'user' | 'assistant', text }], first and last from the user.
+// messages: [{ role: 'user' | 'assistant', text, files? }], first and last from the user. files: [{ name, mime, data }] with base64 PDF, JPG or PNG.
+const content = (provider, m) => {
+  if (!m.files?.length) return provider === 'Gemini' ? [{ text: m.text }] : m.text;
+  const pdf = f => f.mime === 'application/pdf', label = f => `Attached document: ${f.name}`;
+  if (provider === 'Claude') return [...m.files.flatMap(f => [{ type: 'text', text: label(f) }, { type: pdf(f) ? 'document' : 'image', source: { type: 'base64', media_type: f.mime, data: f.data } }]), { type: 'text', text: m.text }];
+  if (provider === 'OpenAI') return [...m.files.flatMap((f, i) => [{ type: 'text', text: label(f) }, pdf(f) ? { type: 'file', file: { filename: `document-${i + 1}.pdf`, file_data: `data:${f.mime};base64,${f.data}` } } : { type: 'image_url', image_url: { url: `data:${f.mime};base64,${f.data}` } }]), { type: 'text', text: m.text }];
+  return [...m.files.flatMap(f => [{ text: label(f) }, { inline_data: { mime_type: f.mime, data: f.data } }]), { text: m.text }];
+};
 function request(provider, model, system, messages) {
-  if (provider === 'Claude') return ['https://api.anthropic.com/v1/messages', { model, max_tokens: 8000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: messages.map(m => ({ role: m.role, content: m.text })) }];
-  if (provider === 'OpenAI') return ['https://api.openai.com/v1/chat/completions', { model, messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: m.text }))] }];
-  return [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { system_instruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })) }];
+  if (provider === 'Claude') return ['https://api.anthropic.com/v1/messages', { model, max_tokens: 8000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: messages.map(m => ({ role: m.role, content: content(provider, m) })) }];
+  if (provider === 'OpenAI') return ['https://api.openai.com/v1/chat/completions', { model, messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: content(provider, m) }))] }];
+  return [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { system_instruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: content(provider, m) })) }];
 }
 function answer(provider, data) {
   const out = provider === 'Claude' ? (data.content || []).filter(p => p.type === 'text').map(p => p.text).join('') : provider === 'OpenAI' ? data.choices?.[0]?.message?.content : (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
