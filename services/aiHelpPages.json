@@ -30,6 +30,41 @@
     "path": "/enrollment-profile-approvals"
   },
   {
+    "group": "Menu Master",
+    "title": "Fees type master",
+    "path": "/menu-master/fees-type"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Fees entry",
+    "path": "/menu-master/fees-entry"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Class Entry",
+    "path": "/menu-master/class-entry"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Practical batch new",
+    "path": "/onboarding/practical-batch-new"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Syllabus entry new",
+    "path": "/syllabus-ayurveda"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Exam duty",
+    "path": "/onboarding/exam-duty"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Fees collection",
+    "path": "/menu-students/fees-collection"
+  },
+  {
     "group": "Menu System",
     "title": "Employee entry new",
     "path": "/menu-system/employee-entry"
@@ -46,6 +81,26 @@
   },
   {
     "group": "Menu System",
+    "title": "Role allocation",
+    "path": "/menu-system/role-allocation"
+  },
+  {
+    "group": "Menu System",
+    "title": "User Allocation",
+    "path": "/menu-system/user-allocation"
+  },
+  {
+    "group": "Menu System",
+    "title": "Subject Entry",
+    "path": "/onboarding/course-assessment"
+  },
+  {
+    "group": "Menu System",
+    "title": "Teacher Subject",
+    "path": "/onboarding/teacher-subjects"
+  },
+  {
+    "group": "Menu System",
     "title": "Password",
     "path": "/menu-system/password"
   },
@@ -58,6 +113,101 @@
     "group": "Menu System",
     "title": "DB Backup new",
     "path": "/menu-system/db-backup"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Inward",
+    "path": "/menu-utility/inward"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Outward",
+    "path": "/menu-utility/outward"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Duplicate fees receipt",
+    "path": "/menu-utility/duplicate-fees-receipt"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Enrollment change",
+    "path": "/menu-utility/enrollment-change"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Certificate issue",
+    "path": "/menu-utility/certificate-issue"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Circular entry",
+    "path": "/menu-utility/circular-entry"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "View circular",
+    "path": "/menu-utility/view-circular"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Notice",
+    "path": "/menu-utility/notice-entry"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "View notice",
+    "path": "/menu-utility/view-notice"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Student user communication",
+    "path": "/menu-utility/student-communication"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Attendance summary",
+    "path": "/menu-utility/attendance-summary"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Attendance SMS",
+    "path": "/menu-utility/attendance-sms"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Student photo upload bulk",
+    "path": "/menu-utility/student-photo-bulk"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Auto roll no",
+    "path": "/menu-utility/auto-roll-no"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Student document upload",
+    "path": "/menu-utility/student-document-upload"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Assessment bill",
+    "path": "/menu-utility/assessment-bill"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Campus Placement",
+    "path": "/menu-utility/campus-placement"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Scholarship entry",
+    "path": "/menu-utility/scholarship-entry"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "Syllabus view",
+    "path": "/menu-utility/syllabus-view"
   },
   {
     "group": "University setup",
@@ -583,11 +733,6 @@
     "group": "Academic Configuration",
     "title": "Passmarks configuration",
     "path": "/passmarksconfiguration"
-  },
-  {
-    "group": "Academic Configuration",
-    "title": "Syllabus Ayurveda",
-    "path": "/syllabus-ayurveda"
   },
   {
     "group": "Academic Configuration",
@@ -1688,26 +1833,6 @@
     "group": "Onboarding",
     "title": "Student upload",
     "path": "/onboarding/students"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Combined course assessment",
-    "path": "/onboarding/course-assessment"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Teacher Subject",
-    "path": "/onboarding/teacher-subjects"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Exam duty",
-    "path": "/onboarding/exam-duty"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Practical batch new",
-    "path": "/onboarding/practical-batch-new"
   },
   {
     "group": "Onboarding",
@@ -5073,6 +5198,16 @@
     "group": "Transport new",
     "title": "Vehicle requisition workflow",
     "path": "/transport-new-requisition-workflow"
+  },
+  {
+    "group": "Settings",
+    "title": "Linked institutions",
+    "path": "/linked-institutions"
+  },
+  {
+    "group": "Settings",
+    "title": "Linked username mapping",
+    "path": "/settings-linked-username-mapping"
   },
   {
     "group": "Settings",

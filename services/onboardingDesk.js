@@ -76,7 +76,7 @@ function material(b = {}, ctx) {
   const e = {}, course = ctx.courses.find(c => key(c.coursecode) === key(b.coursecode)); if (!course) e.course = text(b.coursecode) ? `${text(b.coursecode)} is not a course of this program and semester` : 'Choose the course';
   const wanted = uniq((Array.isArray(b.sections) ? b.sections : text(b.sections).split(/[,;]/))), sections = wanted.map(w => ctx.sections.find(s => key(s) === key(w))), bad = wanted.filter((w, i) => !sections[i]); if (!wanted.length) e.sections = 'Choose at least one section'; else if (bad.length) e.sections = `Section ${bad.join(', ')} is not in Section master for this program and semester`;
   const all = course ? ctx.chapters.filter(c => key(c.coursecode) === key(course.coursecode)) : [], hits = all.filter(c => key(c.chapter) === key(b.chapter) && (!text(b.module) || key(c.module) === key(b.module)) && (!text(b.unit) || key(c.unit) === key(b.unit))), chapter = hits[0];
-  if (course && !chapter) e.chapter = !all.length ? 'This course has no chapters in Syllabus Ayurveda' : text(b.chapter) ? 'This chapter is not in Syllabus Ayurveda' : 'Choose the chapter';
+  if (course && !chapter) e.chapter = !all.length ? 'This course has no chapters in Syllabus entry new' : text(b.chapter) ? 'This chapter is not in Syllabus entry new' : 'Choose the chapter';
   const type = TYPES.find(t => key(t) === key(b.type)) || ''; if (!type) e.type = 'Choose the material type'; const note = long(b.note); if (note.length > 1000) e.note = 'Use at most 1000 letters';
   return { value: { course: text(course?.course), coursecode: text(course?.coursecode), sections: sections.filter(Boolean), unit: text(chapter?.unit), module: text(chapter?.module), chapter: long(chapter?.chapter), type, note }, errors: e };
 }

@@ -224,7 +224,7 @@ async function settle(session, { colid, student, items, creditP, pay, actor, txi
     if (c) { const r = row(c, 0); parts.credit.push(r); note(r, 'Paid from credit ledger', creditId); }
     if (m) { const r = row(m, c); parts.money.push(r); if (!cheque) note(r, pay.action || 'Counter Fee Payment', txid); }
     if (!now) continue;
-    const field = pay.paymode.toLowerCase(), money = cheque ? 0 : m, balance = (bal0 - now) / 100;
+    const field = (pay.field ?? pay.paymode).toLowerCase(), money = cheque ? 0 : m, balance = (bal0 - now) / 100;
     const done = await Ledger.updateOne({ _id: l._id, colid, paid: l.paid ?? null, balance: l.balance }, { $set: { paid: (paid0 + now) / 100, balance, paiddate: pay.paiddate, paymode: money ? pay.paymode : MODE, paydetails: [money && (pay.paydetails || pay.reference), c && `Credit ledger ₹${c / 100}`].filter(Boolean).join('; '), feecounter: actor.email, ...(money && ['cash', 'upi', 'card', 'pg', 'neft', 'cheque'].includes(field) ? { [field]: (paise(l[field]) + money) / 100 } : {}), ...(balance <= 0 ? { status: 'paid' } : {}) }, $push: { approvalhistory: { $each: history } } }, { session });
     if (done.matchedCount !== 1) throw fail('The ledger changed while saving. Try again.', 409);
     changed.push(l._id);

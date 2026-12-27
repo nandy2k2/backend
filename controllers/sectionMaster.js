@@ -1,9 +1,9 @@
-// University setup > Section master, mounted at /api/v2/section-master.
+// University setup > Section master and its copy Menu Master > Class Entry, mounted at /api/v2/section-master.
 // colid and the user come from the login token. Program and semester are checked against their masters on every save.
 const router = require('express').Router(), mongoose = require('mongoose'), jwt = require('jsonwebtoken');
 const User = require('../Models/user'), Section = require('../Models/sectionmasterds'), M = require('../services/studentMasters');
 const { canOpen } = require('../services/crm2PageAccess');
-const { text, key, natural } = M, PAGE = '/section-master', MAX = 30;
+const { text, key, natural } = M, PAGE = '/section-master', COPY = '/menu-master/class-entry', MAX = 30;
 const exact = v => new RegExp(`^${text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 const fail = (message, status = 400, errors) => Object.assign(Error(message), { status, errors }), first = e => Object.values(e)[0];
 const unique = v => [v.programcode, v.semester, v.section].map(key).join('|');
@@ -15,7 +15,7 @@ router.use(async (req, res, next) => {
     if (!a || /^student$/i.test(a.role)) return res.status(403).json({ message: 'Staff login required' });
     // Users who add students may also read and add sections from the student form. The rest needs the page itself.
     const shared = (req.method === 'GET' && req.path === '/') || req.path === '/save';
-    if (!await canOpen(a, shared ? [PAGE, '/user-management-dashboard'] : [PAGE])) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' });
+    if (!await canOpen(a, shared ? [PAGE, COPY, '/user-management-dashboard'] : [PAGE, COPY])) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' });
     req.actor = a; res.set('Cache-Control', 'no-store'); next();
   } catch (e) { console.error(e); res.status(500).json({ message: 'Something went wrong. Try again.' }); }
 });

@@ -145,6 +145,8 @@ app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBa
 app.use('/api/v2/section-master', require('./controllers/sectionMaster'));
 app.use('/api/v2/category-master', require('./controllers/categoryMaster'));
 app.use('/api/v2/menu-system', require('./controllers/menuSystem'));
+app.use('/api/v2/linked-usernames', require('./controllers/linkedUsernames'));
+app.use('/api/v2/role-allocation', require('./controllers/roleAllocation'));
 app.use('/api/v2/internal-marks-dates-2', require('./controllers/internalMarksDates2'));
 app.use("/api/v2/university-records", require("./controllers/universityRecords"));
 app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));

@@ -3,7 +3,7 @@ const router = require('express').Router(), mongoose = require('mongoose'), jwt 
 const User = require('../Models/user'), Linked = require('../Models/linkedinstitutionds'), Menu = require('../Models/menuaccessds'), Role = mongoose.models.usermanagementrole;
 const Department = require('../Models/academicmasterdepartmentds'), Designation = require('../Models/academicdesignationds'), InsDetails = require('../Models/insdetails');
 const { canOpen } = require('../services/crm2PageAccess'), R = require('../services/onboardingRules'), S = require('../services/menuSystem'), { reserved } = require('../services/userManagementDashboard'), { text, key } = R;
-const PAGE = { entry: '/menu-system/employee-entry', users: '/menu-system/manage-users', roles: '/menu-system/roles', quota: '/menu-system/admission-category-change' };
+const PAGE = { entry: '/menu-system/employee-entry', users: '/menu-system/manage-users', roles: '/menu-system/roles', quota: '/menu-system/admission-category-change', mapping: '/settings-linked-username-mapping', allocation: '/menu-system/role-allocation', assign: '/menu-system/user-allocation' }, LU = require('../services/linkedUsername');
 const esc = v => text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), exact = v => new RegExp(`^\\s*${esc(v)}\\s*$`, 'i'), STAFF = { role: { $not: /^student$/i } }, ACTIVE = { status: { $not: /^inactive$/i } };
 const uniq = list => { const m = new Map(); for (const v of list) { const t = text(v); if (t && !/^na$/i.test(t) && !m.has(key(t))) m.set(key(t), t); } return [...m.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); };
 const fail = (message, status = 400, errors) => Object.assign(Error(message), { status, errors }), stop = errors => { if (Object.keys(errors).length) throw fail(Object.values(errors)[0], 400, errors); };
@@ -27,8 +27,8 @@ router.use(login);
 const tries = new Map();
 router.post('/password', run(async (req, a) => {
   const id = String(a._id), now = Date.now(); for (const [k, v] of tries) if (v.until <= now) tries.delete(k); const t = tries.get(id); if (t?.n >= 8) throw fail('Too many wrong attempts. Try again after 15 minutes.', 429);
-  const me = await User.findById(a._id).select('password').lean(), errors = S.ownPassword(req.body, me?.password); if (errors.current && req.body?.current) tries.set(id, { n: (t?.n || 0) + 1, until: t?.until || now + 900000 });
-  stop(errors); const r = await User.updateOne({ _id: a._id, password: me.password }, { $set: { password: req.body.next } }); if (!r.matchedCount) throw fail('The password was changed somewhere else. Try again.', 409); tries.delete(id); return { message: 'Password changed. Use the new password the next time you log in.' };
+  const me = await User.findById(a._id).select('password email colid').lean(), errors = S.ownPassword(req.body, me?.password); if (errors.current && req.body?.current) tries.set(id, { n: (t?.n || 0) + 1, until: t?.until || now + 900000 });
+  stop(errors); const r = await User.updateOne({ _id: a._id, password: me.password }, { $set: { password: req.body.next } }); if (!r.matchedCount) throw fail('The password was changed somewhere else. Try again.', 409); await LU.passwordChanged(me.colid, me.email, req.body.next); tries.delete(id); return { message: 'Password changed. Use the new password the next time you log in.' };
 }));
 
 /* ---------- Employee entry new ---------- */
@@ -43,44 +43,51 @@ async function entryLists(a) {
   return { roles, departments: uniq([...dep, ...usedDep]), designations: uniq([...des, ...usedDes]), institutions: places };
 }
 const takenOf = async emails => new Set((await User.find({ email: { $in: [...new Set(emails.map(key))] } }).collation({ locale: 'en', strength: 2 }).select('email').lean()).map(u => key(u.email)));
-// Someone who already has a login of the same email family in that institution is not added a second time.
-async function already(email, places) {
-  const [name, domain] = S.baseOf(email).split('@'), rows = await User.find({ colid: { $in: places.map(p => p.colid) }, email: new RegExp(`^${esc(name)}(\\+[^@]*)?@${esc(domain)}$`, 'i') }).select('colid name email').lean();
+// Someone who already has this login, or one linked to it, in that institution is not added a second time.
+async function already(email, places, own) {
+  const [name, domain] = key(email).split('@'), ids = places.map(p => p.colid), mapped = await LU.Map1.find({ colid: own, username: key(email), targetcolid: { $in: ids } }).distinct('targetusername');
+  const rows = await User.find({ colid: { $in: ids }, $or: [{ email: new RegExp(`^${esc(name.split('+')[0])}(\\+[^@]*)?@${esc(domain)}$`, 'i') }, { email: { $in: mapped } }] }).select('colid name email').lean();
   return new Map(rows.map(r => [Number(r.colid), r]));
 }
+const suggest = async (email, places, a) => S.suggest(email, places, await takenOf([email, ...S.numbered(email)]), a.colid);
 router.get('/entry/options', run((req, a) => entryLists(a)));
 router.post('/entry/logins', run(async (req, a) => {
   const email = key(req.body?.email), lists = await entryLists(a), want = new Set((Array.isArray(req.body?.colids) ? req.body.colids : []).map(Number)), places = lists.institutions.filter(p => want.has(p.colid)); if (!S.EMAIL.test(email) || !places.length) return { logins: [] };
-  const [used, there] = await Promise.all([takenOf([email]), already(email, places)]); return { logins: S.suggest(email, places, used).map(p => ({ ...p, exists: there.get(p.colid)?.email || '' })) };
+  const [logins, there] = await Promise.all([suggest(email, places, a), already(email, places, a.colid)]); return { logins: logins.map(p => ({ ...p, exists: there.get(p.colid)?.email || '' })) };
 }));
-async function prepare(input, logins, lists) {
-  const { value, errors } = S.cleanPerson(input, lists), L = S.cleanLogins(logins, lists.institutions); Object.assign(errors, L.errors);
-  if (!errors.email && L.logins.length) { const [used, there] = await Promise.all([takenOf(L.logins.map(l => l.email)), already(value.email, L.logins)]); for (const l of L.logins) { const k = `login.${l.colid}`; if (errors[k]) continue; if (there.has(l.colid)) errors[k] = `${there.get(l.colid).name || 'This person'} already has a login in ${l.name}`; else if (used.has(l.email)) errors[k] = `${l.email} is already used by another account`; } }
-  return { value, errors, logins: L.logins };
+async function prepare(input, logins, lists, a) {
+  const { value, errors } = S.cleanPerson(input, lists), L = S.cleanLogins(logins, lists.institutions, a.colid, value.email); Object.assign(errors, L.errors);
+  if (!errors.email && L.logins.length) { const [used, there] = await Promise.all([takenOf(L.logins.map(l => l.email)), already(value.email, L.logins, a.colid)]); for (const l of L.logins) { const k = `login.${l.colid}`; if (errors[k]) continue; if (there.has(l.colid)) errors[k] = `${there.get(l.colid).name || 'This person'} already has a login in ${l.name}`; else if (used.has(l.email)) errors[k] = `${l.email} is already used by another account`; } }
+  // The typed email is the username of the login page, so it must be free or belong to someone of the present institution.
+  let source = null; if (!errors.email) { const u = await User.findOne({ email: key(value.email) }).collation({ locale: 'en', strength: 2 }).select('colid role name email password').lean(); if (u && Number(u.colid) !== a.colid) errors.email = 'This email is already used by an account in another institution'; else if (u && /^student$/i.test(u.role)) errors.email = 'This email belongs to a student'; else source = u; }
+  return { value, errors, logins: L.logins, source };
 }
 // All logins are added, or none.
-async function create(value, logins, password, a) {
+async function create(value, logins, password, a, source) {
   const docs = logins.map(l => ({ _id: new mongoose.Types.ObjectId(), regno: 'NA', semester: 'NA', section: 'NA', programcode: 'NA', admissionyear: 'NA', status: 1, user: a.email, addedby: a.email, ...R.employeeDoc({ ...value, institution: l.name }), colid: l.colid, email: l.email, password }));
-  try { await User.insertMany(docs); } catch (e) { await User.deleteMany({ _id: { $in: docs.map(d => d._id) }, addedby: a.email }); throw e.code === 11000 ? fail('One of these logins was just taken by someone else. Nothing was saved.', 409) : e; }
+  // Linked username mapping: the typed username opens every one of these logins. An account that was already there keeps its password.
+  const from = { colid: a.colid, username: value.email, password: source?.password || password, role: source?.role || value.role, name: value.name, addedby: a.email }, own = logins.some(l => l.colid === a.colid), links = docs.map((d, i) => ({ ...from, target: d, targetpassword: password, targetinstitution: logins[i].name }));
+  if (source && !own) links.push({ ...from, target: { ...source, colid: a.colid }, targetpassword: source.password, targetinstitution: value.present });
+  try { await User.insertMany(docs); for (const l of links) await LU.put(l); } catch (e) { await LU.Map1.deleteMany({ colid: a.colid, username: key(value.email), targetusername: { $in: docs.map(d => key(d.email)) }, addedby: a.email }).catch(() => {}); await User.deleteMany({ _id: { $in: docs.map(d => d._id) }, addedby: a.email }); throw e.code === 11000 ? fail('One of these logins was just taken by someone else. Nothing was saved.', 409) : e; }
 }
 router.post('/entry/save', run(async (req, a) => {
-  const b = req.body || {}, { value, errors, logins } = await prepare(b, b.logins, await entryLists(a)), bad = R.passwordError(b.password); if (bad) errors.password = bad; stop(errors);
-  await create(value, logins, b.password.trim(), a); return { message: `${value.name} added in ${logins.length} institution${logins.length === 1 ? '' : 's'}`, logins: logins.map(l => ({ institution: l.name, email: l.email })) };
+  const b = req.body || {}, lists = await entryLists(a), { value, errors, logins, source } = await prepare(b, b.logins, lists, a), bad = R.passwordError(b.password); if (bad) errors.password = bad; stop(errors);
+  await create({ ...value, present: lists.institutions.find(p => p.own).name }, logins, b.password.trim(), a, source); return { username: key(value.email), colid: a.colid, existing: !!source, message: `${value.name} added in ${logins.length} institution${logins.length === 1 ? '' : 's'}`, logins: logins.map(l => ({ institution: l.name, email: l.email })) };
 }));
 router.get('/entry/recent', run(async (req, a) => { const { institutions } = await entryLists(a), rows = await User.find({ colid: { $in: institutions.map(p => p.colid) }, addedby: exact(a.email), ...STAFF }).select('name email role department designation institution colid status').sort({ _id: -1 }).limit(100).lean(); return { rows }; }));
 async function entryRows(raw, a) {
   const lists = await entryLists(a), out = [], seen = new Map();
   for (const r of rowsOf(raw)) {
     const names = text(r.institutions), wanted = /^all$/i.test(names) ? lists.institutions : names.split(/[;|\n]+/).map(text).filter(Boolean).map(n => lists.institutions.find(p => key(p.name) === key(n)) || n), wrong = wanted.filter(p => typeof p === 'string'), places = [...new Set(wanted.filter(p => typeof p !== 'string'))], email = key(r.email);
-    const plan = places.length && S.EMAIL.test(email) ? S.suggest(email, places, await takenOf([email])) : places.map(p => ({ ...p, email })), x = await prepare(r, plan, lists);
-    if (wrong.length) x.errors.institutions = `Not a linked institution: ${wrong.join(', ').slice(0, 120)}`; if (!x.errors.email && seen.has(S.baseOf(email))) x.errors.email = `Same email as row ${seen.get(S.baseOf(email))}`; if (S.EMAIL.test(email) && !seen.has(S.baseOf(email))) seen.set(S.baseOf(email), r.rowNumber);
-    out.push({ rowNumber: r.rowNumber, ...x.value, institutions: places.map(p => p.name).join('; ') || names, error: [...new Set(Object.values(x.errors))].join('. '), value: x.value, logins: x.logins });
+    const plan = places.length && S.EMAIL.test(email) ? await suggest(email, places, a) : places.map(p => ({ ...p, email })), x = await prepare(r, plan, lists, a);
+    if (wrong.length) x.errors.institutions = `Not a linked institution: ${wrong.join(', ').slice(0, 120)}`; if (!x.errors.email && seen.has(email)) x.errors.email = `Same email as row ${seen.get(email)}`; if (S.EMAIL.test(email) && !seen.has(email)) seen.set(email, r.rowNumber);
+    out.push({ rowNumber: r.rowNumber, ...x.value, institutions: places.map(p => p.name).join('; ') || names, error: [...new Set(Object.values(x.errors))].join('. '), value: { ...x.value, present: lists.institutions.find(p => p.own).name }, logins: x.logins, source: x.source });
   } return out;
 }
-router.post('/entry/upload/check', run(async (req, a) => ({ rows: (await entryRows(req.body?.rows, a)).map(({ value, logins, ...r }) => r) })));
+router.post('/entry/upload/check', run(async (req, a) => ({ rows: (await entryRows(req.body?.rows, a)).map(({ value, logins, source, ...r }) => r) })));
 router.post('/entry/upload', run(async (req, a) => {
   const results = []; for (const r of await entryRows(req.body?.rows, a)) {
-    let error = r.error; const password = R.newPassword(); if (!error) try { await create(r.value, r.logins, password, a); } catch (e) { error = e.status ? e.message : 'Could not be saved. Try again.'; }
+    let error = r.error; const password = R.newPassword(); if (!error) try { await create(r.value, r.logins, password, a, r.source); } catch (e) { error = e.status ? e.message : 'Could not be saved. Try again.'; }
     if (error) results.push({ rowNumber: r.rowNumber, name: r.name, email: r.email, status: 'Failed', error }); else for (const l of r.logins) results.push({ rowNumber: r.rowNumber, name: r.name, institution: l.name, email: l.email, status: 'Saved', password });
   } return { results };
 }));
@@ -97,7 +104,7 @@ router.get('/users', run(async (req, a) => {
 }));
 router.post('/users/save', run(async (req, a) => {
   const list = req.body?.users; if (!Array.isArray(list) || !list.length || list.length > 200) throw fail('Change 1 to 200 users at a time'); const results = [];
-  for (const b of list) { const u = await User.findOne({ _id: oid(b?.id), colid: a.colid }).select('name role').lean(), { set, errors } = S.userChange(b), error = !u ? 'This user was not found. Refresh the page.' : Object.values(errors)[0] || S.blocked(u, set, a); if (!error) await User.updateOne({ _id: u._id, colid: a.colid }, { $set: set }); results.push({ id: b.id, name: u?.name, error, errors, active: set.status === undefined ? undefined : set.status === 1 }); }
+  for (const b of list) { const u = await User.findOne({ _id: oid(b?.id), colid: a.colid }).select('name role email').lean(), { set, errors } = S.userChange(b), error = !u ? 'This user was not found. Refresh the page.' : Object.values(errors)[0] || S.blocked(u, set, a); if (!error) { await User.updateOne({ _id: u._id, colid: a.colid }, { $set: set }); if (set.password) await LU.passwordChanged(a.colid, u.email, set.password); } results.push({ id: b.id, name: u?.name, error, errors, active: set.status === undefined ? undefined : set.status === 1 }); }
   const bad = results.filter(r => r.error); if (list.length === 1 && bad.length) throw fail(bad[0].error, 400, bad[0].errors); return { message: `${results.length - bad.length} user${results.length - bad.length === 1 ? '' : 's'} saved${bad.length ? `, ${bad.length} not saved` : ''}`, results };
 }));
 async function userRows(raw, a) {
@@ -105,7 +112,7 @@ async function userRows(raw, a) {
   return rows.map(r => { const email = key(r.email), u = found.get(email), { set, errors } = S.userChange({ password: text(r.password), active: text(r.active) }); let error = !email ? 'Email is required' : /@example\.com$/.test(email) ? 'This is the sample row. Replace it with your own data.' : !u ? 'No user with this email in your institution' : seen.has(email) ? `Same email as row ${seen.get(email)}` : Object.values(errors)[0] || S.blocked(u, set, a); seen.set(email, seen.get(email) || r.rowNumber); return { rowNumber: r.rowNumber, name: u?.name || '', email, active: text(r.active), password: r.password ? 'Will change' : '', error, id: u?._id, set }; });
 }
 router.post('/users/upload/check', run(async (req, a) => ({ rows: (await userRows(req.body?.rows, a)).map(({ id, set, ...r }) => r) })));
-router.post('/users/upload', run(async (req, a) => { const results = []; for (const r of await userRows(req.body?.rows, a)) { if (!r.error) await User.updateOne({ _id: r.id, colid: a.colid }, { $set: r.set }); results.push({ rowNumber: r.rowNumber, name: r.name, email: r.email, status: r.error ? 'Failed' : 'Updated', error: r.error }); } return { results }; }));
+router.post('/users/upload', run(async (req, a) => { const results = []; for (const r of await userRows(req.body?.rows, a)) { if (!r.error) { await User.updateOne({ _id: r.id, colid: a.colid }, { $set: r.set }); if (r.set.password) await LU.passwordChanged(a.colid, r.email, r.set.password); } results.push({ rowNumber: r.rowNumber, name: r.name, email: r.email, status: r.error ? 'Failed' : 'Updated', error: r.error }); } return { results }; }));
 
 /* ---------- Role list ---------- */
 router.use('/roles', page('roles'));
@@ -167,4 +174,4 @@ async function quotaRows(raw, a) {
 }
 router.post('/quota/upload/check', run(async (req, a) => ({ rows: (await quotaRows(req.body?.rows, a)).map(({ id, ...r }) => r) })));
 router.post('/quota/upload', run(async (req, a) => { const results = []; for (const { id, ...r } of await quotaRows(req.body?.rows, a)) { let error = r.error; if (!error) try { await change(a, id, r.quota, '', require('crypto').randomUUID()); } catch (e) { error = e.message; } results.push({ rowNumber: r.rowNumber, name: r.name || r.regno || '-', regno: r.regno, status: error ? 'Failed' : 'Updated', error }); } return { results }; }));
-module.exports = router;
+module.exports = Object.assign(router, { guard: login, page, roleNames });

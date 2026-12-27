@@ -2,26 +2,25 @@
 const rules = require('./onboardingRules'), { text, key } = rules;
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]{2,}$/;
 const PERSON = ['role', 'department', 'name', 'designation', 'address', 'city', 'pin', 'state', 'country', 'mobile', 'phone', 'email'];
-// The same person in another institution: asha@x.in, asha+102@x.in. Mail sent to the second address still reaches the first.
-const aliasOf = (email, colid) => { const [name, domain] = key(email).split('@'); return `${name.split('+')[0]}+${colid}@${domain}`; };
-const baseOf = email => { const [name, domain] = key(email).split('@'); return `${name.split('+')[0]}@${domain}`; };
-// Emails are unique in the whole system, so one institution gets the typed email and the others get their own login.
-function suggest(email, places, taken) {
-  let first = !taken.has(key(email));
-  return places.map(p => { if (first) { first = false; return { ...p, email: key(email) }; } return { ...p, email: aliasOf(email, p.colid) }; });
+// The same person in another institution: asha@x.in, asha47@x.in. Emails are unique in the whole system.
+const numbered = email => { const at = key(email).lastIndexOf('@'); return Array.from({ length: 90 }, (_, i) => `${key(email).slice(0, at)}${i + 10}${key(email).slice(at)}`); };
+// The present institution keeps the typed username. Every other one gets it with a random 2 digit number that is still free.
+function suggest(email, places, taken, own, pick = require('node:crypto').randomInt) {
+  const free = numbered(email).filter(e => !taken.has(e));
+  return places.map(p => ({ ...p, email: p.colid === own ? key(email) : free.length ? free.splice(pick(free.length), 1)[0] : '' }));
 }
 function cleanPerson(input = {}, lists) {
   const { value, errors } = rules.cleanEmployee({ ...input, institution: 'x' }, { ...lists, institutions: ['x'] }); delete errors.institution; delete value.institution; return { value, errors };
 }
 // logins: [{ colid, email }] chosen by the user, one for each ticked institution.
-function cleanLogins(raw, places) {
+function cleanLogins(raw, places, own, base) {
   const errors = {}, out = [], seen = new Map(), used = new Set();
   if (!Array.isArray(raw) || !raw.length) return { logins: [], errors: { institutions: 'Tick at least one institution' } };
   if (raw.length > 100) return { logins: [], errors: { institutions: 'Tick at most 100 institutions' } };
   for (const r of raw) {
     const p = places.find(x => x.colid === Number(r?.colid)), email = key(r?.email); if (!p) { errors.institutions = 'An institution is no longer linked. Refresh the page.'; continue; }
     if (used.has(p.colid)) continue; used.add(p.colid);
-    if (!EMAIL.test(email) || email.length > 150) errors[`login.${p.colid}`] = 'Enter a valid email'; else if (seen.has(email)) errors[`login.${p.colid}`] = `Same login as ${seen.get(email)}`; else seen.set(email, p.name);
+    if (!EMAIL.test(email) || email.length > 150) errors[`login.${p.colid}`] = 'Enter a valid email'; else if (p.colid === own && email !== key(base)) errors[`login.${p.colid}`] = 'Your own institution uses the email typed above'; else if (seen.has(email)) errors[`login.${p.colid}`] = `Same login as ${seen.get(email)}`; else seen.set(email, p.name);
     out.push({ ...p, email });
   }
   return { logins: out, errors };
@@ -46,4 +45,4 @@ function ownPassword(b = {}, saved) {
   const bad = typeof next === 'string' && next.length > 0 && next.length < 8 ? 'Use at least 8 characters' : newPasswordError(next); if (bad) errors.next = bad; else if (!/\p{L}/u.test(next) || !/\d/.test(next)) errors.next = 'Use letters and at least one number'; else if (next === b.current) errors.next = 'Choose a password different from the current one';
   if (b.confirm !== next) errors.confirm = 'Both new passwords must be the same'; return errors;
 }
-module.exports = { PERSON, EMAIL, aliasOf, baseOf, suggest, cleanPerson, cleanLogins, newPasswordError, activeOf, userChange, blocked, ownPassword };
+module.exports = { PERSON, EMAIL, numbered, suggest, cleanPerson, cleanLogins, newPasswordError, activeOf, userChange, blocked, ownPassword };
