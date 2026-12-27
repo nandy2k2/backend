@@ -1,0 +1,16 @@
+// Student login > Onboarding > Notices and circulars (/api/v2/student-notices). Only what is meant for this student's class.
+const router = require('express').Router(), jwt = require('jsonwebtoken'), User = require('../Models/user'), { Notice, Circular } = require('../Models/menucampusds'), { text, key } = require('../services/onboardingDesk'), { semKey } = require('../services/examConductRules'), { exact } = require('../services/ledgerFromStructure'), store = require('../services/examFileStore');
+const run = fn => async (req, res) => { try { await fn(req, res, req.student); } catch (e) { if (!e.status) console.error('Student notices', e); if (!res.headersSent) res.status(e.status || 500).json({ message: e.status ? e.message : 'Something went wrong. Try again.' }); } };
+router.use(async (req, res, next) => {
+  res.set('Cache-Control', 'no-store'); try {
+    let id; try { id = jwt.verify(text(req.get('authorization')).replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET); if (id.purpose || !id.user || !Number(id.colid)) throw Error(); } catch { return res.status(401).json({ message: 'Please log in again' }); }
+    const s = await User.findOne({ colid: Number(id.colid), email: exact(id.user), role: /^student$/i }).select('name regno academicyear programcode semester section').lean(); if (!s) return res.status(403).json({ message: 'This page is for students. Log in as a student.' }); req.student = { ...s, colid: Number(id.colid) }; next();
+  } catch (e) { console.error('Student notices', e); res.status(500).json({ message: 'Something went wrong. Try again.' }); }
+});
+const mine = s => ({ colid: s.colid, targets: 'Student', academicyear: exact(text(s.academicyear)), programcode: exact(text(s.programcode)) }), forMe = (n, s) => (!n.semester || semKey(n.semester) === semKey(s.semester)) && (!n.section || key(n.section) === key(s.section));
+router.get('/home', run(async (req, res, s) => {
+  const has = text(s.academicyear) && text(s.programcode), [n, c] = has ? await Promise.all([Notice.find(mine(s)).sort({ date: -1, _id: -1 }).limit(1000).lean(), Circular.find({ ...mine(s), status: 'Active' }).sort({ date: -1, _id: -1 }).limit(1000).lean()]) : [[], []];
+  res.json({ student: { name: text(s.name), regno: text(s.regno) }, notices: n.filter(x => forMe(x, s)).map(x => ({ _id: String(x._id), no: x.no, date: x.date, notice: x.notice, link: x.link, filename: x.filename || '', size: x.size || 0, by: x.username || '' })), circulars: c.map(x => ({ _id: String(x._id), no: x.no, date: x.date, outwardno: x.outwardno, subject: x.subject, circular: x.circular, by: x.username || '' })) });
+}));
+router.get('/file/:id', run(async (req, res, s) => { const n = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Notice.findOne({ _id: req.params.id, ...mine(s) }).lean() : null; if (!n?.filename || !forMe(n, s)) throw Object.assign(Error('This file was not found. Refresh the page.'), { status: 404 }); const data = await store.get(n); res.set('Content-Type', n.mime || 'application/octet-stream'); res.set('X-Content-Type-Options', 'nosniff'); res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(n.filename)}`); res.send(data); }));
+module.exports = router;

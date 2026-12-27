@@ -7552,6 +7552,8 @@ app.use('/api/v2/practical-batch', require('./controllers/practicalBatch'));
 app.use('/api/v2/manage-all-users', require('./controllers/manageAllUsers'));
 app.use('/api/v2/onboarding', require('./controllers/onboarding'));
 app.use('/api/v2/onboarding-desk', require('./controllers/onboardingDesk'));
+app.use('/api/v2/student-homework', require('./controllers/studentHomework'));
+app.use('/api/v2/student-notices', require('./controllers/studentNotices'));
 app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordinator'));
 app.use('/api/v2/payroll-dashboard-2', require('./controllers/payrollDashboard2'));
 app.use('/api/v2/my-salary-tax', require('./controllers/mySalaryTax'));

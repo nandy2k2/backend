@@ -2,10 +2,10 @@
 // Material upload and download. Mounted at /api/v2/onboarding-desk. colid and the user come from the login token.
 const router = require('express').Router(), mongoose = require('mongoose'), jwt = require('jsonwebtoken'), multer = require('multer');
 const User = require('../Models/user'), Program = require('../Models/mprograms'), Fees = require('../Models/fees'), Ledger = require('../Models/ledgerstud'), CourseMap = require('../Models/regulationcoursemapds'), Syllabus = require('../Models/syllabusds'), InsDetails = require('../Models/insdetails');
-const { Duty, Batch, Leave, Remark, Material, Slot, Counter } = require('../Models/onboardingdeskds');
+const { Duty, Batch, Leave, Remark, Material, Slot, Mentor, Social, Health, Meeting, Counter } = require('../Models/onboardingdeskds');
 const { canOpen } = require('../services/crm2PageAccess'), masters = require('../services/studentMasters'), D = require('../services/onboardingDesk'), C = require('../services/feesCollection'), { locked, setupFor } = require('../services/ledgerFromStructure'), store = require('../services/examFileStore');
 const { text, key, uniq } = D, P = '/onboarding/';
-const PAGE = { duty: 'exam-duty', batch: 'practical-batch-new', fees: 'fees-assign', gr: 'student-gr', leave: 'student-leave-request', remark: 'student-remark', report: 'student-remark-report', upload: 'material-upload', download: 'material-download', slot: 'timeslot-master', attend: 'admin-attendance', attendreport: 'admin-attendance-report' };
+const PAGE = { duty: 'exam-duty', batch: 'practical-batch-new', fees: 'fees-assign', gr: 'student-gr', leave: 'student-leave-request', remark: 'student-remark', report: 'student-remark-report', upload: 'material-upload', download: 'material-download', slot: 'timeslot-master', attend: 'admin-attendance', attendreport: 'admin-attendance-report', homework: 'homework-assign', homeworkcheck: 'homework-check', paper: 'question-paper-entry', bank: 'question-bank-entry', paperview: 'question-paper-view', bankview: 'question-bank-view', query: 'query', queryview: 'query-view', teachers: 'teacher-registration', mentor: 'assign-mentorship', social: 'social-detail', health: 'student-health-history', counsel: 'student-counselling', meeting: 'student-meeting', mentorassigned: 'mentor-assignment-report', mentorship: 'mentorship-report', meetingreport: 'student-meeting-report', certtype: 'certificate-type-master', daily: '/menu-reports/daily-collection', studentlist: '/menu-reports/student-list', feelist: '/menu-reports/fee-receive-list', facultyprofile: '/menu-reports/faculty-profile', inwardreport: '/menu-reports/inward', outwardreport: '/menu-reports/outward', inward: '/menu-utility/inward', outward: '/menu-utility/outward', duplicate: '/menu-utility/duplicate-fees-receipt', enrollment: '/menu-utility/enrollment-change', certificate: '/menu-utility/certificate-issue', circular: '/menu-utility/circular-entry', notice: '/menu-utility/notice-entry', noticeview: '/menu-utility/view-notice', circularview: '/menu-utility/view-circular', communicate: '/menu-utility/student-communication', summary: '/menu-utility/attendance-summary', photo: '/menu-utility/student-photo-bulk', roll: '/menu-utility/auto-roll-no', bill: '/menu-utility/assessment-bill', placement: '/menu-utility/campus-placement', scholar: '/menu-utility/scholarship-entry', absentsms: '/menu-utility/attendance-sms', document: '/menu-utility/student-document-upload', syllabusview: '/menu-utility/syllabus-view' }, pathOf = p => (PAGE[p][0] === '/' ? PAGE[p] : P + PAGE[p]);
 const { semKey } = require('../services/examConductRules');
 const exact = v => new RegExp(`^\\s*${text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'), STUDENT = { role: /^student$/i, excluded: { $ne: 'Yes' }, status: { $ne: 0 } };
 const fail = (message, status = 400, errors) => Object.assign(Error(message), { status, errors }), stop = errors => { if (Object.keys(errors).length) throw fail(Object.values(errors)[0], 400, errors); };
@@ -19,7 +19,7 @@ router.use(async (req, res, next) => {
     if (/^student$/i.test(a.role)) return res.status(403).json({ message: 'Staff login required' }); req.actor = { ...a, colid: Number(a.colid) }; res.set('Cache-Control', 'no-store'); next();
   } catch (e) { console.error(e); res.status(500).json({ message: 'Something went wrong. Try again.' }); }
 });
-const may = (...pages) => async (req, res, next) => { try { if (!await canOpen(req.actor, pages.map(p => P + PAGE[p]))) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' }); next(); } catch (e) { console.error(e); res.status(500).json({ message: 'Something went wrong. Try again.' }); } };
+const may = (...pages) => async (req, res, next) => { try { if (!await canOpen(req.actor, pages.map(pathOf))) return res.status(403).json({ message: 'You do not have access to this page. Ask your administrator to allow it in Menu access.' }); next(); } catch (e) { console.error(e); res.status(500).json({ message: 'Something went wrong. Try again.' }); } };
 const by = a => ({ user: a.email, username: a.name || a.email });
 
 /* ---------- lists for the dropdowns ---------- */
@@ -31,7 +31,7 @@ async function yearsOf(colid) {
   return [...seen.values()];
 }
 router.get('/options', may(...Object.keys(PAGE)), run(async (req, { colid }) => {
-  const [m, years, groups, teachers, ins, old] = await Promise.all([masters.load(colid), yearsOf(colid), User.aggregate([{ $match: { colid, ...STUDENT } }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester', x: '$section' }, program: { $first: '$program' }, n: { $sum: 1 } } }]), teachersOf(colid), InsDetails.findOne({ colid }).select('institutionname address logolink').lean(), Remark.aggregate([{ $match: { colid } }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester', x: '$section' }, program: { $first: '$program' } } }])]);
+  const [m, years, groups, teachers, ins, old] = await Promise.all([masters.load(colid), yearsOf(colid), User.aggregate([{ $match: { colid, ...STUDENT } }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester', x: '$section' }, program: { $first: '$program' }, n: { $sum: 1 } } }]), teachersOf(colid), InsDetails.findOne({ colid }).select('institutionname address logolink').lean(), Promise.all([Remark, Mentor, Social, Health, Meeting].map(m => m.aggregate([{ $match: { colid } }, { $group: { _id: { y: '$academicyear', c: '$programcode', s: '$semester', x: '$section' }, program: { $first: '$program' } } }]))).then(x => x.flat())]);
   const row = (g, count) => ({ academicyear: text(g._id.y), programcode: text(g._id.c), program: text(g.program) || text(g._id.c), semester: text(g._id.s), section: text(g._id.x), n: count });
   return { programs: m.programs, semesters: m.semesters, sections: m.sections, years, groups: [...groups.map(g => row(g, g.n)), ...old.map(g => row(g, 0))].filter(g => g.academicyear && g.programcode && g.semester), teachers: [...teachers.values()], types: D.TYPES, institution: ins || null, today: D.todayIndia() };
 }));
@@ -41,7 +41,7 @@ const classOf = (colid, s, fields) => User.find({ colid, ...STUDENT, ...scoped(s
 router.get('/students', may('leave', 'remark', 'report'), run(async (req, a) => ({ rows: (await classOf(a.colid, scopeQ(req.query))).map(s => ({ _id: String(s._id), name: s.name, regno: s.regno, rollno: s.rollno || '', section: s.section || '' })) })));
 
 /* ---------- Exam duty, Practical batch new, Leave request and Remark: list, save, delete, upload ---------- */
-const FIELDS = 'name regno academicyear program programcode semester section';
+const FIELDS = 'name regno rollno academicyear program programcode semester section';
 async function people(colid, rows) {
   const ids = [...new Set(rows.flatMap(r => [...list(r.studentids), r.studentid]).filter(v => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v)))], regnos = [...new Set(rows.flatMap(r => [...regnosOf(r.regnos), text(r.regno)]).filter(Boolean))];
   const found = await User.find({ colid, role: /^student$/i, $or: [{ _id: { $in: ids } }, { regno: { $in: regnos.map(exact) } }] }).select(FIELDS).lean(), byRegno = new Map();
@@ -73,7 +73,7 @@ async function write(kind, a, value, old) {
     const reqdate = D.todayIndia(), year = reqdate.slice(0, 4), c = await Counter.findOneAndUpdate({ colid: a.colid, name: `leave-${year}` }, { $inc: { n: 1 } }, { upsert: true, new: true }).lean();
     return Leave.create({ colid: a.colid, reqno: `LR-${year}-${String(c.n).padStart(4, '0')}`, reqdate, ...value, ...by(a) });
   });
-  try { return old ? await k.Model.updateOne({ _id: old._id, colid: a.colid }, { $set: { ...value, ...by(a) } }) : await k.Model.create({ colid: a.colid, ...value, ...by(a) }); } catch (e) { throw e.code === 11000 ? fail(k.dup, 409, { [k.field]: k.dup }) : e; }
+  try { return old ? await k.Model.updateOne({ _id: old._id, colid: a.colid }, { $set: { ...value, ...by(a) } }) : await k.Model.create({ colid: a.colid, ...(k.extra ? await k.extra(a, value) : {}), ...value, ...by(a) }); } catch (e) { throw e.code === 11000 ? fail(k.dup, 409, { [k.field]: k.dup }) : e; }
 }
 async function checked(kind, a, raw) {
   const k = KIND[kind], rows = rowsOf(raw), x = await k.load(a, rows), out = rows.map(r => ({ r, ...k.clean(r, x) })), seen = new Map();
@@ -88,7 +88,7 @@ async function checked(kind, a, raw) {
 const kindOf = (req, res, next) => { if (!Object.hasOwn(KIND, req.params.kind)) return res.status(404).json({ message: 'Not found' }); return may(...(req.method === 'GET' ? KIND[req.params.kind].see || KIND[req.params.kind].page : KIND[req.params.kind].page))(req, res, next); };
 router.get('/list/:kind', kindOf, run(async (req, a) => {
   const { kind } = req.params, q = { colid: a.colid }; if (kind === 'remark' && req.query.programcode) Object.assign(q, scoped(scopeQ(req.query)));
-  const rows = await KIND[kind].Model.find(q).select('-uniquekey -__v').sort(kind === 'duty' ? { level: 1, particular: 1 } : kind === 'batch' ? { program: 1, semester: 1, batch: 1 } : kind === 'slot' ? { program: 1, semester: 1, from: 1, to: 1 } : kind === 'remark' ? { date: -1, _id: -1 } : { _id: -1 }).limit(5001).lean(); return { rows: rows.slice(0, 5000), more: rows.length > 5000 };
+  const rows = await KIND[kind].Model.find(q).select('-uniquekey -__v').sort(kind === 'duty' ? { level: 1, particular: 1 } : kind === 'batch' ? { program: 1, semester: 1, batch: 1 } : kind === 'slot' ? { program: 1, semester: 1, from: 1, to: 1 } : ['remark', 'social', 'health', 'meeting'].includes(kind) ? { date: -1, _id: -1 } : { _id: -1 }).limit(5001).lean(); return { rows: rows.slice(0, 5000), more: rows.length > 5000 };
 }));
 router.post('/save/:kind', kindOf, run(async (req, a) => {
   const { kind } = req.params, k = KIND[kind], b = req.body || {}, old = b.id ? await k.Model.findOne({ _id: oid(b.id), colid: a.colid }).lean() : null; if (b.id && !old) throw fail('This record was not found. Refresh the page.', 404);
@@ -179,7 +179,7 @@ async function courseLists(colid, s) {
   return { courses: [...courses.values()].sort((a, b) => masters.natural(a.course, b.course)), from: got.from, semesters: [...new Map(all.filter(r => text(r.semester)).map(r => [semKey(r.semester), text(r.semester)])).values()].sort(masters.natural), chapters: chapters.sort((x, y) => masters.natural(`${x.unit} ${x.module} ${x.no}`, `${y.unit} ${y.module} ${y.no}`)), sections: uniq(m.sections.filter(x => key(x.programcode) === key(s.programcode) && semKey(x.semester) === term).map(x => x.section)) };
 }
 // Every course with its class, for the filters above the files.
-router.get('/material/catalogue', may('upload', 'download'), run(async (req, a) => {
+router.get('/material/catalogue', may('upload', 'download', 'homeworkcheck', 'paper', 'bank'), run(async (req, a) => {
   const group = (Model, match) => Model.aggregate([{ $match: { colid: a.colid, ...match } }, { $group: { _id: { academicyear: '$academicyear', programcode: '$programcode', semester: '$semester', coursecode: '$coursecode' }, course: { $first: '$course' } } }]), rows = (await Promise.all([group(CourseMap, ACTIVE), group(Syllabus, AYUR)])).flat();
   return { rows: rows.map(r => ({ academicyear: text(r._id.academicyear), programcode: text(r._id.programcode), semester: text(r._id.semester), coursecode: text(r._id.coursecode), course: text(r.course) || text(r._id.coursecode) })).filter(r => r.coursecode) };
 }));
@@ -190,9 +190,13 @@ const programOf = async (colid, s, all) => { const p = (all || await yearsOf(col
 // The same file cannot be given twice to a section of a course.
 const twice = async (a, v, filename, id) => { const old = await Material.findOne({ colid: a.colid, academicyear: v.academicyear, programcode: v.programcode, semester: v.semester, coursecode: v.coursecode, type: v.type, chapter: v.chapter, filename, sections: { $in: v.sections }, ...(id ? { _id: { $ne: id } } : {}) }).select('sections').lean(); return old ? `${filename} is already uploaded for section ${old.sections.filter(s => v.sections.includes(s)).join(', ')}` : ''; };
 const needAws = async colid => { if (!store.usable(await store.deps.config(colid))) throw fail('File upload needs AWS. Add a default AWS configuration for this institution in Aws configuration.', 409); };
-router.post('/material/save', may('upload'), run(async (req, a, res) => {
+// One file with its details as JSON.
+async function readForm(req, res) {
   await new Promise((ok, no) => receive(req, res, e => (e ? no(fail(e.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 40 MB or smaller' : 'The file could not be read')) : ok())));
-  let b; try { b = JSON.parse(req.body?.details || ''); } catch { throw fail('The details are missing'); } if (!b || typeof b !== 'object') throw fail('The details are missing');
+  let b; try { b = JSON.parse(req.body?.details || ''); } catch { throw fail('The details are missing'); } if (!b || typeof b !== 'object') throw fail('The details are missing'); return b;
+}
+router.post('/material/save', may('upload'), run(async (req, a, res) => {
+  const b = await readForm(req, res);
   const s = await programOf(a.colid, scopeQ(b)), { value, errors } = D.material(b, await courseLists(a.colid, s)), f = D.file(req.file); if (f.error) errors.file = f.error; stop(errors);
   const v = { ...s, ...value }, bad = await twice(a, v, f.name); if (bad) throw fail(bad, 409, { file: bad }); await needAws(a.colid); const place = await store.put(a.colid, f, 'study-material');
   try { await Material.create({ colid: a.colid, ...v, filename: f.name, mime: f.mime, size: f.data.length, ...place, data: undefined, ...by(a) }); } catch (e) { await store.remove({ colid: a.colid, ...place }).catch(() => {}); throw e; } return { message: `${f.name} uploaded` };
@@ -211,4 +215,8 @@ router.post('/material/upload/check', may('upload'), run(async (req, a) => {
 }));
 router.get('/material/file/:id', may('upload', 'download'), run(async (req, a, res) => { const row = await Material.findOne({ _id: oid(req.params.id), colid: a.colid }).lean(); if (!row) throw fail('This file was not found. Refresh the page.', 404); const data = await store.get(row); res.set('Content-Type', row.mime || 'application/octet-stream'); res.set('X-Content-Type-Options', 'nosniff'); res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(row.filename)}`); res.send(data); }));
 require('./adminAttendance')(router, { may, run, fail, stop, oid, list, rowsOf, exact, yearsOf, courseLists, scopeQ, STUDENT, by });
+require('./onboardingHomework')(router, { may, run, fail, stop, oid, list, rowsOf, exact, yearsOf, courseLists, programOf, needAws, readForm, scopeQ, STUDENT, by });
+require('./onboardingMentoring')(router, { may, run, fail, stop, oid, list, rowsOf, exact, people, one, KIND, STUDENT, by });
+require('./menuDesk')(router, { may, run, fail, stop, oid, list, rowsOf, exact, yearsOf, needAws, readForm, KIND, STUDENT, by });
+require('./menuCampus')(router, { may, run, fail, stop, oid, list, rowsOf, exact, yearsOf, needAws, readForm, people, one, KIND, STUDENT, by });
 module.exports = router;

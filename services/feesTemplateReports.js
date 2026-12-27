@@ -78,6 +78,17 @@ function filterRows(rows,body,definition){
  });
 }
 async function context(colid,regnos=[]){return {users:await User.find({colid,$or:[{role:{$not:/^Student$/i}},{role:/^Student$/i,regno:{$in:regnos}}]}).select('role name email regno institution quota gender category admissionyear program programcode').lean(),programs:await Program.find({colid}).select('year program programcode institution level programlevelcode').lean(),institutions:await Institution.find({colid}).select('institution institutioncode shortname').lean(),semesters:await Semester.find({colid}).select('semester description').lean(),books:await Book.find({colid}).select('feebook description').lean()};}
+// Every receipt and successful online payment, with its fee items in _items. dated: { paiddate: { $gte, $lt } } or {}.
+async function loadCollections(colid,dated={}){
+  // Credit adjustments are not new money: it was counted on the day the credit was received.
+  const receipts=await Receipt.find({colid,paymode:{$ne:'Credit ledger'},...dated}).sort({paiddate:-1}).lean();
+  const online=await Online.find({colid,paymentstatus:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
+  const gateway=await Gateway.find({colid,type:'Student',status:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
+  const onlineIds=new Set(online.map(row=>String(row._id))),onlineRefs=new Set(online.flatMap(row=>[row.refno,row.gatewayrefno].filter(Boolean).map(ref=>`${row.regno}|${ref}`)));
+  for(const row of gateway)if(!onlineIds.has(text(row.studentonlinepaymentid||row.sourceid))&&!onlineRefs.has(`${row.regno}|${row.refno}`)&&!onlineRefs.has(`${row.regno}|${row.txnid}`))online.push({...row,paymentstatus:row.status,reportSource:'Gateway payment',paidamount:row.paidamount||row.amount,ledgeritems:[]});
+  const metadata=await Meta.find({colid,transactionid:{$in:receipts.map(row=>row.transactionid)}}).select('transactionid institution admissiontype semestername bookmastername chequedate bankname chequebranch collectedby collectedbyname student').lean();
+  return collections(receipts,online,{...await context(colid,[...receipts,...online].map(row=>row.regno)),metadata});
+}
 async function load(kind,colid,body={}){
  const definition=definitions[kind];if(!definition)throw Error('Unknown report');let rows;
  if(kind==='admission-scholarship')rows=await scholarships.load(colid);
@@ -86,14 +97,7 @@ async function load(kind,colid,body={}){
   const date={};if(body.from)date.$gte=new Date(body.from);if(body.to)date.$lte=new Date(body.to);
   if(Object.values(date).some(d=>!Number.isFinite(d.getTime())))throw Error('Select a valid date range');
   const dated=Object.keys(date).length?{paiddate:date}:{};
-  // Credit adjustments are not new money: it was counted on the day the credit was received.
-  const receipts=await Receipt.find({colid,paymode:{$ne:'Credit ledger'},...dated}).sort({paiddate:-1}).lean();
-  const online=await Online.find({colid,paymentstatus:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
-  const gateway=await Gateway.find({colid,type:'Student',status:/^(success|paid|successful)$/i,...dated}).sort({paiddate:-1}).lean();
-  const onlineIds=new Set(online.map(row=>String(row._id))),onlineRefs=new Set(online.flatMap(row=>[row.refno,row.gatewayrefno].filter(Boolean).map(ref=>`${row.regno}|${ref}`)));
-  for(const row of gateway)if(!onlineIds.has(text(row.studentonlinepaymentid||row.sourceid))&&!onlineRefs.has(`${row.regno}|${row.refno}`)&&!onlineRefs.has(`${row.regno}|${row.txnid}`))online.push({...row,paymentstatus:row.status,reportSource:'Gateway payment',paidamount:row.paidamount||row.amount,ledgeritems:[]});
-  const metadata=await Meta.find({colid,transactionid:{$in:receipts.map(row=>row.transactionid)}}).select('transactionid institution admissiontype semestername bookmastername chequedate bankname chequebranch collectedby collectedbyname student').lean();
-  rows=collections(receipts,online,{...await context(colid,[...receipts,...online].map(row=>row.regno)),metadata});
+  rows=await loadCollections(colid,dated);
  }
  const details=filterRows(rows,body,definition);
  if(kind==='admission-structure'&&body.filters?.some(f=>f.field==='semester'&&f.values.length)||kind==='admission-structure'&&(body.from||body.to)){
@@ -148,4 +152,4 @@ async function fieldOptions(kind,colid,field,search=''){
  }
  const term=text(search).toLowerCase();return [...new Set(values.filter(value=>['string','number'].includes(typeof value)).map(text).filter(value=>value&&(!term||value.toLowerCase().includes(term))))].sort().slice(0,200);
 }
-module.exports={definitions,collections,structures,userSummary,mode,filterRows,load,options,fieldOptions};
+module.exports={definitions,collections,structures,userSummary,mode,filterRows,load,loadCollections,options,fieldOptions};

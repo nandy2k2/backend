@@ -1760,6 +1760,81 @@
     "path": "/onboarding/admin-attendance-report"
   },
   {
+    "group": "Onboarding",
+    "title": "Homework assign",
+    "path": "/onboarding/homework-assign"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Check homework",
+    "path": "/onboarding/homework-check"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Question paper entry",
+    "path": "/onboarding/question-paper-entry"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Question bank entry",
+    "path": "/onboarding/question-bank-entry"
+  },
+  {
+    "group": "Onboarding",
+    "title": "View question paper",
+    "path": "/onboarding/question-paper-view"
+  },
+  {
+    "group": "Onboarding",
+    "title": "View question bank",
+    "path": "/onboarding/question-bank-view"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Query",
+    "path": "/onboarding/query"
+  },
+  {
+    "group": "Onboarding",
+    "title": "View query",
+    "path": "/onboarding/query-view"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Teacher Registration",
+    "path": "/onboarding/teacher-registration"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Assign mentorship",
+    "path": "/onboarding/assign-mentorship"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Social detail",
+    "path": "/onboarding/social-detail"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student Health History",
+    "path": "/onboarding/student-health-history"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student counselling",
+    "path": "/onboarding/student-counselling"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student meeting",
+    "path": "/onboarding/student-meeting"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Certificate type master",
+    "path": "/onboarding/certificate-type-master"
+  },
+  {
     "group": "User management",
     "title": "User management dashboard",
     "path": "/user-management-dashboard"
