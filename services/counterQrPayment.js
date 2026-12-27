@@ -66,7 +66,7 @@ function cleanOrigin(value) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw fail('The site address is not valid');
   return url.origin;
 }
-async function create(actor, body = {}) {
+async function create(actor, body = {}, extra = {}) {
   const colid = Number(actor.colid), items = cleanItems(body.items), origin = cleanOrigin(body.origin), minutes = Number(body.minutes) || 30, remarks = text(body.remarks);
   if (!MINUTES.includes(minutes)) throw fail('Choose how long the QR code stays valid');
   if (remarks.length > 300) throw fail('Remarks can have at most 300 letters');
@@ -92,13 +92,14 @@ async function create(actor, body = {}) {
   // The credit is set aside while the QR code is open, with an hour to spare for a slow payment.
   if (creditP) await credits.hold(colid, credits.ofStudent(student), `${transactionid}-CR`, creditP, new Date(+expiresAt + 3600000));
   try { return (await Qr.create({ colid, token, transactionid, ...(creditP ? { creditamount: creditP / 100 } : {}), studentid: String(student._id), student: student.name, regno: student.regno, email: student.email, phone: student.phone, program: student.program, programcode,
-    items: rows, amount, gateway: gateway.key, origin, remarks, expiresAt, createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject(); }
+    items: rows, amount, gateway: gateway.key, origin, remarks, ...extra, expiresAt, createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject(); }
   catch (e) { if (creditP) await credits.release(colid, `${transactionid}-CR`); throw e; }
 }
-const link = r => `${r.origin}/counter-fee-pay?token=${r.token}`;
+const link = r => (r.channel === 'Student' ? `${r.origin}${r.returnpath}?payment=${r.token}` : `${r.origin}/counter-fee-pay?token=${r.token}`);
+const how = r => (r.channel === 'Student' ? 'online payment' : 'QR payment'), act = r => (r.channel === 'Student' ? 'Student Online Payment' : 'Counter QR Payment');
 const statusOf = r => (r.status === 'Waiting' && new Date(r.expiresAt) <= new Date() ? 'Expired' : r.status);
 // What staff screens get.
-const view = r => ({ _id: String(r._id), student: r.student, regno: r.regno, items: r.items, amount: r.amount, kind: r.kind || 'Fees', creditamount: r.creditamount || 0, gateway: NAMES[r.gateway], status: statusOf(r), url: link(r), local: /^https?:\/\/(localhost|127\.|\[::1\])/i.test(r.origin), opened: r.attempts?.length > 0,
+const view = r => ({ _id: String(r._id), student: r.student, regno: r.regno, items: r.items, amount: r.amount, kind: r.kind || 'Fees', channel: r.channel || 'Counter', creditamount: r.creditamount || 0, gateway: NAMES[r.gateway], status: statusOf(r), url: link(r), local: /^https?:\/\/(localhost|127\.|\[::1\])/i.test(r.origin), opened: r.attempts?.length > 0,
   transactionid: r.status === 'Posted' ? r.transactionid : '', gatewayref: r.gatewayref || '', paidAt: r.paidAt || null, problem: r.problem || '', note: r.note || '', remarks: r.remarks || '', expiresAt: r.expiresAt, createdAt: r.createdAt, createdbyname: r.createdbyname || r.createdby || '' });
 
 /* ---------- payer opens checkout ---------- */
@@ -194,11 +195,11 @@ async function post(row) {
       changed = [];
       if (await Receipt.findOne({ transactionid: row.transactionid }).session(session).lean()) { await Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '' } }, { session }); return; }
       const student = await User.findOne({ _id: row.studentid, colid: row.colid }).select('name email phone address academicyear admissionyear regulation program programcode semester section Major Minor major minor regno admissionapplicationid').session(session).lean() || {};
-      const paiddate = new Date(indiaDay(row.paidAt || new Date())), details = `${NAMES[row.gateway]} QR payment`, items = [], posted = note => Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '', ...(note ? { note } : {}) }, $push: { history: { action: 'Receipt created', at: new Date() } } }, { session });
+      const paiddate = new Date(indiaDay(row.paidAt || new Date())), details = `${NAMES[row.gateway]} ${how(row)}`, items = [], posted = note => Qr.updateOne({ _id: row._id }, { $set: { status: 'Posted', problem: '', ...(note ? { note } : {}) }, $push: { history: { action: 'Receipt created', at: new Date() } } }, { session });
       if (row.kind === 'Credit') { await require('./creditLedger').fromQr(row, NAMES[row.gateway], session); await posted(); return; }
       if (row.creditamount) {
         const out = await require('./creditLedger').settle(session, { colid: row.colid, student: { ...student, _id: row.studentid, regno: row.regno }, items: row.items.map(i => ({ id: i.ledgerid, feeitem: i.feeitem, paise: paise(i.amount) })), creditP: paise(row.creditamount), txid: row.transactionid, short: true,
-          actor: { email: row.createdby, name: row.createdbyname }, pay: { paymode: 'PG', reference: row.gatewayref, paydetails: `${details}: ${row.gatewayref}`, paiddate, remarks: row.remarks || '', action: 'Counter QR Payment' } });
+          actor: { email: row.createdby, name: row.createdbyname }, pay: { paymode: 'PG', reference: row.gatewayref, paydetails: `${details}: ${row.gatewayref}`, paiddate, remarks: row.remarks || '', action: act(row) } });
         changed = out.changed; await posted(out.short ? `₹${out.short} of the credit was no longer available, so that amount is still due in the ledger.` : ''); return;
       }
       for (const i of row.items) {
@@ -206,7 +207,7 @@ async function post(row) {
         if (!l || paise(l.balance) < paise(i.amount)) throw fail(`${i.feeitem}: the ledger balance is now ₹${l ? Number(l.balance) || 0 : 0}, less than the ₹${i.amount} paid by QR.`, 409, { review: true });
         const newpaid = (paise(l.paid) + paise(i.amount)) / 100, newbalance = (paise(l.balance) - paise(i.amount)) / 100, pick = f => l[f] || student[f] || '';
         const r = await Ledger.updateOne({ _id: l._id, colid: row.colid, paid: l.paid ?? null, balance: l.balance }, { $set: { paid: newpaid, balance: newbalance, pg: (paise(l.pg) + paise(i.amount)) / 100, paiddate, paymode: 'PG', paydetails: `${details}: ${row.gatewayref}`, feecounter: row.createdby, ...(newbalance <= 0 ? { status: 'paid' } : {}) },
-          $push: { approvalhistory: { action: 'Counter QR Payment', transactionid: row.transactionid, user: row.createdby, remarks: row.remarks, date: new Date(), paiddate, amountreceived: i.amount, oldpaid: l.paid || 0, newpaid, oldbalance: l.balance, newbalance } } }, { session });
+          $push: { approvalhistory: { action: act(row), transactionid: row.transactionid, user: row.createdby, remarks: row.remarks, date: new Date(), paiddate, amountreceived: i.amount, oldpaid: l.paid || 0, newpaid, oldbalance: l.balance, newbalance } } }, { session });
         if (r.matchedCount !== 1) throw fail('The ledger changed while saving. Try again.', 409);
         changed.push(l._id);
         items.push({ ledgerid: String(l._id), ...Object.fromEntries(['academicyear', 'admissionyear', 'regulation', 'programcode', 'semester'].map(f => [f, pick(f)])), program: student.program || l.program || row.program || '', section: student.section || '', major: l.major || student.Major || student.major || '', minor: l.minor || student.Minor || student.minor || '',

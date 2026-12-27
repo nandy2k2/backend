@@ -5,7 +5,7 @@ const fields = {
   regno: 'Regno', feecategory: 'Fees Category', gender: 'Gender',
   category: 'Category [Open / SEBC/ SC/ ST/ PH/EX.Ser.', dob: 'Birth Date [DD/MM/YYYY]',
   permanentaddress: 'Permanent Address', presentaddress: 'Present Address',
-  contact: 'Contact Number', photo: 'Photo 3x3 cm Size Colour', abcid: 'ABC ID', aadhar: 'Aadhar Crad'
+  contact: 'Contact Number', photo: 'Photo 3x3 cm Size Colour', abcid: 'ABC ID', aadhar: 'Aadhar Crad', quota: 'Quota'
 };
 const text = value => String(value ?? '').trim();
 const key = value => text(value).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -41,6 +41,7 @@ async function parseWorkbook(buffer) {
   const rows = [];
   const warnings = [];
   for (const sheet of book.worksheets) {
+    if (sheet.name === 'Quotas') continue; // list behind the Quota dropdown of the template
     let headerRow, columns;
     for (let index = 1; index <= Math.min(sheet.rowCount, 30); index += 1) {
       const found = {};

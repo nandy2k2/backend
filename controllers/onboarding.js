@@ -7,7 +7,7 @@ const Institution = require('../Models/academicmasterinstitutionds'), Department
 const Regulation = require('../Models/regulationmasterds'), Semester = require('../Models/semestermasterds');
 const Workload = require('../Models/workloadassignmentds'), CourseMap = require('../Models/regulationcoursemapds'), Syllabus = require('../Models/syllabusds'), Hours = require('../Models/designationworkloadhoursds');
 const { canOpen } = require('../services/crm2PageAccess');
-const rules = require('../services/onboardingRules');
+const rules = require('../services/onboardingRules'), quotaMaster = require('../services/quotaMaster');
 const { text, key } = rules;
 const escape = v => text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), exact = v => new RegExp(`^${escape(v)}$`, 'i');
 const STAFF = { role: { $not: /^student$/i } }, ACTIVE = { status: { $not: /^inactive$/i } };
@@ -128,19 +128,27 @@ router.post('/employees/delete', run(async (req, res, a) => {
 /* ---------- students: format 1 with login, institution and extra checks ---------- */
 router.use('/students', guard('students'));
 router.get('/students/setup', run(async (req, res, { colid }) => {
-  const [programs, regulations, semesters, sections, inst, groups] = await Promise.all([
+  const [quotas, programs, regulations, semesters, sections, inst, groups] = await Promise.all([
+    quotaMaster.names(colid),
     Program.find({ colid }).select('year program programcode').lean(), Regulation.find({ colid, isactive: { $ne: 'No' } }).distinct('regulation'), Semester.find({ colid, ...ACTIVE }).distinct('semester'), User.distinct('section', { colid, role: 'Student' }),
     InsDetails.findOne({ colid }).select('institutionname').lean(),
     User.aggregate([{ $match: { colid, role: 'Student' } }, { $group: { _id: { academicyear: '$academicyear', programcode: '$programcode' }, program: { $first: '$program' }, n: { $sum: 1 }, nophoto: { $sum: { $cond: [{ $in: [{ $ifNull: ['$photo', ''] }, ['', 'NA']] }, 1, 0] } } } }])
   ]);
   res.json({
-    programs: programs.filter(p => text(p.programcode)).map(p => ({ year: text(p.year), program: text(p.program) || text(p.programcode), programcode: text(p.programcode) })), regulations: uniq(regulations), semesters: uniq(semesters), sections: uniq([...sections, 'A', 'B', 'C', 'D']), institutionname: text(inst?.institutionname),
+    quotas, programs: programs.filter(p => text(p.programcode)).map(p => ({ year: text(p.year), program: text(p.program) || text(p.programcode), programcode: text(p.programcode) })), regulations: uniq(regulations), semesters: uniq(semesters), sections: uniq([...sections, 'A', 'B', 'C', 'D']), institutionname: text(inst?.institutionname),
     groups: groups.map(g => ({ academicyear: text(g._id.academicyear), programcode: text(g._id.programcode), program: text(g.program), n: g.n, nophoto: g.nophoto })).sort((x, y) => y.academicyear.localeCompare(x.academicyear) || y.n - x.n)
   });
 }));
 router.post('/students/existing', run(async (req, res, { colid }) => {
   const list = Array.isArray(req.body.regnos) ? req.body.regnos.map(text).filter(Boolean).slice(0, 10000) : [];
-  res.json({ regnos: await User.distinct('regno', { colid, role: 'Student', regno: { $in: list } }) });
+  res.json({ regnos: await User.distinct('regno', { colid, role: 'Student', regno: { $in: list } }), quotas: await quotaMaster.names(colid) });
+}));
+router.post('/students/quotas', run(async (req, res, a) => res.json(await quotaMaster.add(a.colid, req.body.name, a.email))));
+// Format 1 template with a Quota dropdown from the quota list of today.
+router.post('/students/template', run(async (req, res, { colid }) => {
+  const headers = (Array.isArray(req.body.headers) ? req.body.headers : []).map(h => (typeof h === 'string' ? h.slice(0, 200) : '')).slice(0, 40);
+  if (!headers.includes('Quota') || !headers.includes('Regno')) throw fail('The template columns are missing. Refresh the page.');
+  res.json({ file: await require('../services/studentTemplate').format1({ headers, samples: (Array.isArray(req.body.samples) ? req.body.samples : []).slice(0, 20), quotas: await quotaMaster.names(colid) }) });
 }));
 router.post('/students/save', run(async (req, res, a) => {
   const b = req.body, errors = rules.studentErrors(b);
@@ -150,6 +158,17 @@ router.post('/students/save', run(async (req, res, a) => {
     if (rules.blank(b[f])) continue; b[f] = text(b[f]).replace(/[\s-]/g, '');
     const other = await User.findOne({ colid: a.colid, role: 'Student', [f]: b[f], regno: { $ne: text(b.regno) }, ...(self._id?.$ne ? { _id: { $ne: oid(self._id.$ne) } } : {}) }).select('name regno').lean();
     if (other) { const m = `This ${label} belongs to ${other.name} (${other.regno})`; throw fail(m, 400, { errors: { [f]: m } }); }
+  }
+  if (b.quota !== undefined) {
+    if (rules.blank(b.quota)) { if (b.rowNumber === undefined) b.quota = ''; else delete b.quota; } // an empty Excel cell keeps the present quota
+    else {
+      const found = quotaMaster.match(b.quota, await quotaMaster.names(a.colid)), id = b.studentId || (b.rowNumber === undefined && b.id);
+      // An old quota that has left the list may stay as it is.
+      const same = !found && await User.exists({ colid: a.colid, role: 'Student', quota: text(b.quota), ...(id ? { _id: oid(id) } : { regno: text(b.regno) }) });
+      if (!found && !same) { const m = `${text(b.quota).slice(0, 60)} is not in the quota list. Choose from the list, or add it first`; throw fail(m, 400, { errors: { quota: m } }); }
+      if (found) b.quota = found;
+    }
+    req.quotaChecked = true;
   }
   req.url = '/save'; forward(req, res, a);
 }));

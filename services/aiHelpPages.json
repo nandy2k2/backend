@@ -30,6 +30,36 @@
     "path": "/enrollment-profile-approvals"
   },
   {
+    "group": "Menu System",
+    "title": "Employee entry new",
+    "path": "/menu-system/employee-entry"
+  },
+  {
+    "group": "Menu System",
+    "title": "Manage users",
+    "path": "/menu-system/manage-users"
+  },
+  {
+    "group": "Menu System",
+    "title": "Role list",
+    "path": "/menu-system/roles"
+  },
+  {
+    "group": "Menu System",
+    "title": "Password",
+    "path": "/menu-system/password"
+  },
+  {
+    "group": "Menu System",
+    "title": "Admission Category Change",
+    "path": "/menu-system/admission-category-change"
+  },
+  {
+    "group": "Menu System",
+    "title": "DB Backup new",
+    "path": "/menu-system/db-backup"
+  },
+  {
     "group": "University setup",
     "title": "Trust details",
     "path": "/university-trust-details"
@@ -123,6 +153,16 @@
     "group": "University setup",
     "title": "Semester master",
     "path": "/semester-master"
+  },
+  {
+    "group": "University setup",
+    "title": "Section master",
+    "path": "/section-master"
+  },
+  {
+    "group": "University setup",
+    "title": "Category master",
+    "path": "/category-master"
   },
   {
     "group": "University setup",
@@ -1658,6 +1698,66 @@
     "group": "Onboarding",
     "title": "Teacher Subject",
     "path": "/onboarding/teacher-subjects"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Exam duty",
+    "path": "/onboarding/exam-duty"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Practical batch new",
+    "path": "/onboarding/practical-batch-new"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Fees Assign",
+    "path": "/onboarding/fees-assign"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student GR",
+    "path": "/onboarding/student-gr"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student Leave request",
+    "path": "/onboarding/student-leave-request"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student remark",
+    "path": "/onboarding/student-remark"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Student remark report",
+    "path": "/onboarding/student-remark-report"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Material upload",
+    "path": "/onboarding/material-upload"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Material download",
+    "path": "/onboarding/material-download"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Timeslot master",
+    "path": "/onboarding/timeslot-master"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Admin attendance",
+    "path": "/onboarding/admin-attendance"
+  },
+  {
+    "group": "Onboarding",
+    "title": "Admin attendance report",
+    "path": "/onboarding/admin-attendance-report"
   },
   {
     "group": "User management",
@@ -4918,6 +5018,11 @@
     "group": "Settings",
     "title": "Ayurveda exam dummy data generator",
     "path": "/settings-ayurveda-exam-dummy-data"
+  },
+  {
+    "group": "Settings",
+    "title": "Finance dummy data generator",
+    "path": "/settings-finance-dummy-data"
   },
   {
     "group": "Settings",

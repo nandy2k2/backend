@@ -113,7 +113,7 @@ async function normalize(req, kind, input, existing) {
     if (existing && existing.data.financialyear !== voucher.financialyear) throw fail('A voucher cannot be moved to another financial year. Delete it and enter a new voucher.');
     const peers = (await Record.find({ colid, kind: 'voucher', void: false, 'data.financialyear': voucher.financialyear, ...(existing ? { _id: { $ne: existing._id } } : {}) }).select('data').lean()).map(r => r.data);
     validation.checkVoucher(voucher, peers, accounts);
-    if (!voucher.voucherno) voucher.voucherno = existing?.data.voucherno || await nextNumber(colid, voucher.financialyear, voucher.vouchertype);
+    if (!voucher.voucherno) voucher.voucherno = existing?.data.voucherno || (req.numbering ? req.numbering(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype)); // req.numbering: dummy data keeps its own numbers
     return voucher;
   }
   if (kind === 'bankline') {

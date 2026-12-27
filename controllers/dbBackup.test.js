@@ -58,7 +58,7 @@ test('staff require this page grant and user-specific exclusions are respected',
   const originals = [jwt.verify, session.actor, Menu.exists, Exclusion.exists, Additional.hasPage]; let next = 0;
   try {
     jwt.verify = () => ({}); session.actor = async () => ({ _id: 'staff', colid: 30, role: 'Faculty' });
-    Additional.hasPage = async () => false; Menu.exists = async query => { assert.equal(query.colid, 30); assert.equal(query.path, '/settings-db-backup'); return false; };
+    Additional.hasPage = async () => false; Menu.exists = async query => { assert.equal(query.colid, 30); assert.ok(['/settings-db-backup', '/menu-system/db-backup'].includes(query.path)); return false; };
     let res = new Response(); res.resume(); await router.stack[0].handle({ get: () => '' }, res, () => next++); assert.equal(res.statusCode, 403);
     Menu.exists = async () => true; Exclusion.exists = async () => true;
     res = new Response(); res.resume(); await router.stack[0].handle({ get: () => '' }, res, () => next++); assert.equal(res.statusCode, 403);

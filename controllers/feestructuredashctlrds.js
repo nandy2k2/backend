@@ -10,6 +10,7 @@ const SemesterMaster = require('../Models/semestermasterds');
 const { Master, Semester } = require('../Models/feeconfigurationnewds');
 const { FeeStructure, FeeStructureAssignment: Assign } = require('../Models/feestructureds');
 const S = require('../services/feesDashboard');
+const Make = require('../services/ledgerFromStructure');
 
 const PAGE = '/fees-dashboard-admin';
 const { fail, text, keyOf } = S;
@@ -50,6 +51,7 @@ const counterQr = require('./counterQrPayment');
 router.use('/qr', counterQr.staff);
 router.use('/credit', require('./creditLedger'));
 router.use('/desk', require('./feesDesk'));
+router.use('/awards', require('./feeAwards'));
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.
@@ -298,43 +300,26 @@ router.post('/collect/prepare', run(async (req, res) => {
   const today = C.todayIndia(), payday = text(b.payday) || today;
   if (!C.isDay(payday)) throw fail('Choose a valid receipt date');
   if (payday > today) throw fail('Future receipt date is not allowed');
-  const who = student.regno ? { regno: student.regno } : student.email ? { user: student.email } : null;
-  if (!who) throw fail('This student has no registration number or email, so a ledger cannot be created');
-  const scope = { academicyear, programcode, semester };
-  const ledgerQ = { colid, ...who, academicyear, programcode: exactRx(programcode), semester };
-  const [setup, existing, program] = await Promise.all([
-    DateSetup.findOne({ colid, academicyear, programcode: exactRx(programcode), semester }).lean(),
-    Ledger.find({ ...ledgerQ, feeid: { $not: /^fine:/ }, programtransferid: { $not: /./ } }).select('_id').lean(),
-    Program.findOne({ colid, year: academicyear, programcode: exactRx(programcode) }).select('program').lean()
-  ]);
-  let created = 0, nofees = false;
-  if (!existing.length) {
-    const fees = (await Fees.find({ colid, academicyear, programcode: exactRx(programcode), semester }).lean()).filter(f => C.feeFits(f, student));
-    if (fees.length) {
-      const rows = fees.map(f => C.ledgerRow(student, f, scope, setup ? setup.enddate : (f.classdate || new Date()), req.actor));
-      created = (await Ledger.insertMany(rows, { ordered: false })).length;
-    } else nofees = true;
+  const scope = { academicyear, programcode, semester }, ledgerQ = Make.scopeQ(colid, student, scope);
+  const [setup, old, program] = await Promise.all([Make.setupFor(colid, scope), Make.existing(colid, student, scope), Program.findOne({ colid, year: academicyear, programcode: exactRx(programcode) }).select('program').lean()]);
+  const person = { _id: student._id, name: student.name, regno: student.regno, email: student.email, phone: student.phone, category: C.studentCategory(student), quota: student.quota || '', gender: student.gender || '', photo: student.photo || '' };
+  const place = { ...scope, program: program?.program || student.program || '' };
+  // No ledger yet: the user first sees the fees and chooses whether gender and quota are matched too.
+  if (!old.length && b.create !== true) {
+    const p = await Make.plan(colid, student, scope, b.match || {});
+    return res.json({ success: true, choose: true, scope: place, student: person, duedate: setup ? C.dayKey(setup.enddate) : '', varies: p.varies, total: p.total, other: p.other, conflicts: p.conflicts, problem: p.conflicts.length ? Make.conflictText(p.conflicts, student) : '',
+      fees: p.fees.map(f => ({ _id: f._id, feegroup: f.feegroup, feeitem: f.feeeitem, feecategory: f.feecategory, quota: f.quota, gender: f.gender, amount: f.amount })) });
   }
-  // Late fine: only while this semester still has an unpaid balance.
-  const dues = await Ledger.find({ ...ledgerQ, feeid: { $not: /^fine:/ }, balance: { $gt: 0 } }).select('balance').lean();
-  const outstanding = C.money(dues.reduce((t, r) => t + (Number(r.balance) || 0), 0));
-  const fine = outstanding > 0 ? C.computeFine(setup, payday) : { ...C.computeFine(setup, payday), amount: 0, message: 'Nothing outstanding, so no fine.' };
-  const key = C.fineKey(scope, student);
-  const fineDoc = await Ledger.findOne({ colid, ...who, feeid: key });
-  if (fine.amount > 0) {
-    if (fineDoc) {
-      const paid = Number(fineDoc.paid) || 0, amount = Math.max(fine.amount, paid);
-      if (amount !== Number(fineDoc.amount) || C.money(amount - paid) !== Number(fineDoc.balance)) { fineDoc.amount = amount; fineDoc.balance = C.money(amount - paid); fineDoc.status = amount - paid > 0 ? 'Active' : 'paid'; await fineDoc.save(); }
-    } else await Ledger.create(C.fineRow(student, scope, fine.amount, req.actor, payday));
-  } else if (fineDoc && !(Number(fineDoc.paid) > 0)) await Ledger.deleteOne({ _id: fineDoc._id });
+  const { created, existing, nofees } = await Make.ensure(colid, student, scope, b.match || {}, req.actor, setup);
+  const fine = await Make.refreshFine(colid, student, scope, setup, payday, req.actor);
   const all = await Ledger.find(ledgerQ).sort({ feegroup: 1, feeitem: 1 }).lean();
   const rows = all.filter(r => Number(r.balance) > 0).sort((a, b) => String(a.feeid || '').startsWith('fine:') - String(b.feeid || '').startsWith('fine:'));
   const sum = k => C.money(all.reduce((t, r) => t + (Number(r[k]) || 0), 0));
   res.json({
-    success: true, created, nofees, existing: existing.length, fine,
+    success: true, created, nofees, existing, fine,
     setup: setup ? dateView(setup, today) : null,
-    scope: { ...scope, program: program?.program || student.program || '' },
-    student: { _id: student._id, name: student.name, regno: student.regno, email: student.email, phone: student.phone, category: C.studentCategory(student), quota: student.quota || '', gender: student.gender || '', photo: student.photo || '' },
+    scope: place,
+    student: person,
     totals: { amount: sum('amount'), paid: sum('paid'), concession: sum('concession'), balance: sum('balance') },
     rows: rows.map(r => ({ ...r, isfine: String(r.feeid || '').startsWith('fine:') }))
   });

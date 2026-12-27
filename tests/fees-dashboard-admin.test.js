@@ -135,23 +135,35 @@ test('date setup validation: window order, fines after the last date, no overlap
   assert.deepEqual(ok.fines.map(f => [C.dayKey(f.from), f.type]), [['2026-08-01', 'Flat'], ['2026-08-16', 'Per day']]);
 });
 
-test('fine: none in the window, flat in range 1, per day late in range 2, gap and after-last rules', () => {
+test('fine: each range charges its own days, ranges add up, gap and after-last rules', () => {
   assert.equal(C.computeFine(null, '2026-09-01').amount, 0);
   assert.equal(C.computeFine(setup, '2026-06-20').status, 'early');
   assert.equal(C.computeFine(setup, '2026-07-31').amount, 0);
   assert.equal(C.computeFine(setup, '2026-08-01').amount, 500);
   assert.equal(C.computeFine(setup, '2026-08-15').amount, 500);
   const perDay = C.computeFine(setup, '2026-08-20');
-  assert.equal(perDay.daysLate, 20); assert.equal(perDay.amount, 1000); assert.match(perDay.message, /50\/day × 20 day/);
+  assert.equal(perDay.daysLate, 20); assert.equal(perDay.amount, 500 + 50 * 5); assert.match(perDay.message, /flat ₹500; 2026-08-16 to 2026-08-20: ₹50\/day × 5 day\(s\) = ₹250\. Total ₹750/);
   const after = C.computeFine(setup, '2026-10-10');
-  assert.equal(after.amount, 50 * 61, 'after the last range ends the fine is capped at its end date (61 days)');
-  assert.equal(after.capped, true); assert.equal(after.daysLate, 71); assert.match(after.message, /Capped at the last fine date 2026-09-30/);
-  assert.equal(C.computeFine(setup, '2027-03-01').amount, 50 * 61, 'stays capped later on');
-  assert.equal(C.computeFine(setup, '2026-09-30').capped, false);
+  assert.equal(after.amount, 500 + 50 * 56, 'the last range continues until the payment date');
+  assert.equal(after.daysLate, 71); assert.match(after.message, /50\/day × 56 day/);
+  assert.equal(C.computeFine(setup, '2027-03-01').amount, 500 + 50 * 198, 'keeps counting later on');
+  assert.equal(C.computeFine(setup, '2026-09-30').amount, 500 + 50 * 46);
   const flatLast = { ...setup, fines: [setup.fines[0]] };
   assert.equal(C.computeFine(flatLast, '2026-12-01').amount, 500, 'a flat last range stays flat');
   const gap = { ...setup, fines: [setup.fines[0], { from: C.toDate('2026-09-01'), to: C.toDate('2026-09-30'), amount: 2000, type: 'Flat' }] };
-  assert.equal(C.computeFine(gap, '2026-08-25').amount, 500, 'a gap uses the range before it');
+  assert.equal(C.computeFine(gap, '2026-08-25').amount, 500, 'a gap continues the range before it');
+  assert.equal(C.computeFine(gap, '2026-09-01').amount, 2500);
+  const day = (from, to, amount) => ({ from: C.toDate(from), to: C.toDate(to), amount, type: 'Per day' });
+  const three = { ...setup, fines: [day('2026-08-21', '2026-08-31', 100), day('2026-08-01', '2026-08-10', 20), day('2026-08-11', '2026-08-20', 50)] };
+  assert.equal(C.computeFine(three, '2026-08-10').amount, 200);
+  assert.equal(C.computeFine(three, '2026-08-11').amount, 250, 'the earlier slab keeps its own rate');
+  assert.equal(C.computeFine(three, '2026-08-25').amount, 200 + 500 + 500);
+  assert.equal(C.computeFine(three, '2026-09-05').amount, 200 + 500 + 1600);
+  assert.equal(C.computeFine(three, '2026-09-05').parts.reduce((t, p) => t + p.days, 0), 36, 'every late day is counted once');
+  const lateStart = { ...setup, fines: [day('2026-08-06', '2026-08-10', 10), day('2026-08-16', '2026-08-20', 20)] };
+  assert.equal(C.computeFine(lateStart, '2026-08-05').amount, 0);
+  assert.equal(C.computeFine(lateStart, '2026-08-06').amount, 60, 'counts from the last date to pay');
+  assert.equal(C.computeFine(lateStart, '2026-08-16').amount, 150 + 20);
 });
 
 test('student fee matching: category, quota, gender, inactive rows', () => {
@@ -193,13 +205,16 @@ test('fees from ledger: no ledger yet -> creates it from matching fees, adds the
     { _id: 'f1', feecategory: 'SC', quota: 'Management', gender: 'All', feegroup: 'Tuition', feeeitem: 'Tuition fee', amount: 12000, status: 'Added' },
     { _id: 'f2', feecategory: 'General', quota: 'Management', feegroup: 'Tuition', feeeitem: 'Tuition fee', amount: 52000 }]));
   const store = ledgerStore();
-  const r = await call('post', '/collect/prepare', { body: prepBody });
+  const ask = await call('post', '/collect/prepare', { body: { ...prepBody, match: { quota: true, gender: true } } });
+  assert.equal(ask.data.choose, true); assert.equal(store.inserted.length, 0, 'nothing is saved before the user confirms'); assert.equal(ask.data.total, 12000); assert.equal(ask.data.duedate, '2026-07-31');
+  const { LedgerLock } = require('../Models/feeawardds'); stub(LedgerLock, 'updateOne', async () => ({})); stub(LedgerLock, 'deleteOne', async () => ({}));
+  const r = await call('post', '/collect/prepare', { body: { ...prepBody, match: { quota: true, gender: true }, create: true } });
   assert.equal(r.code, 200, JSON.stringify(r.data));
   assert.equal(r.data.created, 1, 'only the SC + Management fee');
   const row = store.inserted[0];
   assert.deepEqual([row.regno, row.user, row.academicyear, row.programcode, row.semester, row.feeid, row.amount, row.balance, C.dayKey(row.duedate)], ['R001', 'asha@x', '2026-27', 'BBA', '1', 'f1', 12000, 12000, '2026-07-31']);
-  assert.equal(r.data.fine.amount, 1000);
-  assert.deepEqual(r.data.rows.map(x => [x.feeitem, x.balance, x.isfine]), [['Tuition fee', 12000, false], ['Late payment fine', 1000, true]]);
+  assert.equal(r.data.fine.amount, 750);
+  assert.deepEqual(r.data.rows.map(x => [x.feeitem, x.balance, x.isfine]), [['Tuition fee', 12000, false], ['Late payment fine', 750, true]]);
   assert.equal(store.inserted[1].feeid, 'fine:2026-27|bba|1|R001');
 });
 
@@ -214,7 +229,7 @@ test('fees from ledger: existing ledger -> nothing created, only its balance; fi
   let r = await call('post', '/collect/prepare', { body: { ...prepBody, payday: '2026-08-21' } });
   assert.equal(r.code, 200, JSON.stringify(r.data));
   assert.equal(feesAsked, false); assert.equal(r.data.created, 0); assert.equal(r.data.existing, 2);
-  assert.deepEqual(r.data.rows.map(x => [x.feeitem, x.balance]), [['Exam fee', 2500], ['Late payment fine', 1050]]);
+  assert.deepEqual(r.data.rows.map(x => [x.feeitem, x.balance]), [['Exam fee', 2500], ['Late payment fine', 800]]);
   store.rows[1].balance = 0; store.rows[1].paid = 2500;
   saved.length = 0; fakeToday(); stub(User, 'findOne', () => chain(student)); stub(Program, 'findOne', () => chain(null)); stub(DateSetup, 'findOne', () => chain(setup)); stub(Fees, 'find', () => chain([]));
   ledgerStore(store.rows);

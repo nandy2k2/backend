@@ -178,6 +178,7 @@ async function cancel(actor, id, reason) {
     if (c.holds.some(h => new Date(h.until) > new Date())) throw fail('This credit is set aside for an online payment that is still open. Cancel that payment or wait until it expires.', 409);
     const at = new Date(), done = await Credit.findOneAndUpdate({ _id: c._id, rev: c.rev }, { $set: { status: 'Cancelled', balance: 0, cancelreason: reason, cancelledby: actor.email, cancelledat: at }, $inc: { rev: 1 }, $push: { history: { action: 'Cancelled', by: actor.email, reason, at } } }, { new: true, session }).lean();
     if (!done) throw fail('The credit changed while cancelling. Try again.', 409);
+    if (/^award:/.test(c.sourceref || '')) await require('./feeAwards').closed(colid, { _id: c.sourceref.slice(6) }, actor, reason, session);
     if (c.transactionid) await Receipt.updateOne({ colid, transactionid: c.transactionid }, { $set: { cancelled: true, cancelreason: 'Credit cancelled', cancelnote: reason, cancelledby: actor.email, cancelledat: at } }, { session });
     return done;
   });

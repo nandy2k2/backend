@@ -1,0 +1,22 @@
+// Fees dashboard admin: scholarships and concessions (/api/v2/fee-structure-dashboard/awards), behind the dashboard's own guard.
+const router = require('express').Router(), { run } = require('./counterQrPayment'), A = require('../services/feeAwards');
+const kind = req => A.kindOf(req.params.kind);
+router.get('/summary', run(async (req, res) => res.json(await A.summary(req.colid))));
+router.get('/options', run(async (req, res) => res.json(await A.options(req.colid))));
+router.get('/rules/:kind', run(async (req, res) => res.json({ rows: await A.rules(req.colid, kind(req)) })));
+router.post('/rules/save', run(async (req, res) => res.json({ data: await A.saveRule(req.actor, req.body) })));
+router.post('/rules/delete', run(async (req, res) => { await A.deleteRule(req.actor, req.body?.id); res.json({ success: true }); }));
+router.post('/rules/count', run(async (req, res) => res.json(await A.count(req.colid, req.body))));
+router.get('/rule/:id/students', run(async (req, res) => res.json(await A.preview(req.colid, req.params.id))));
+router.get('/student/:id', run(async (req, res) => res.json(await A.forStudent(req.colid, req.params.id))));
+router.post('/give', run(async (req, res) => res.json(await A.giveMany(req.actor, req.body))));
+router.post('/cancel/:id', run(async (req, res) => res.json({ data: await A.cancel(req.actor, req.params.id, req.body?.reason) })));
+router.get('/letter/:kind', run(async (req, res) => res.json({ data: await A.letterFor(req.colid, kind(req)), fields: A.FIELDS })));
+router.post('/letter', run(async (req, res) => res.json({ data: await A.saveLetter(req.actor, req.body) })));
+router.post('/letters', run(async (req, res) => res.json(await A.letters(req.colid, req.body?.ids))));
+const bare = l => l.map(({ data, ...r }) => r);
+router.post('/rules-:kind/upload-check', run(async (req, res) => res.json({ rows: bare(await A.checkRules(req.colid, kind(req), req.body?.rows)) })));
+router.post('/rules-:kind/upload', run(async (req, res) => res.json({ results: await A.uploadRules(req.actor, kind(req), req.body?.rows) })));
+router.post('/give-:kind/upload-check', run(async (req, res) => res.json({ rows: bare(await A.checkAwards(req.colid, kind(req), req.body?.rows)) })));
+router.post('/give-:kind/upload', run(async (req, res) => res.json({ results: await A.uploadAwards(req.actor, kind(req), req.body?.rows) })));
+module.exports = router;

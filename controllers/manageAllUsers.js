@@ -1,7 +1,7 @@
 const router=require('express').Router(),mongoose=require('mongoose'),jwt=require('jsonwebtoken');
 const User=require('../Models/user'),Menu=require('../Models/menuaccessds');
 const Exclusion=require('../Models/userPageExclusion');
-const umd=require('../services/userManagementDashboard'),StudentMenu=require('../Models/studentcustommenuds'),MProgram=require('../Models/mprograms'),Institution=require('../Models/institutions');
+const umd=require('../services/userManagementDashboard'),masters=require('../services/studentMasters'),StudentMenu=require('../Models/studentcustommenuds'),MProgram=require('../Models/mprograms'),Institution=require('../Models/institutions');
 const Role=mongoose.models.usermanagementrole||mongoose.model('usermanagementrole',new mongoose.Schema({colid:{type:Number,required:true},name:{type:String,required:true},description:String},{timestamps:true}));
 Role.schema.index({colid:1,name:1},{unique:true});
 const text=v=>typeof v==='string'?v.trim():'';
@@ -181,12 +181,42 @@ router.get('/umd/user-options',auth('umd',async(req,res,a)=>{
   User.distinct('academicyear',student),User.distinct('regulation',student),User.distinct('semester',student),User.distinct('section',student)
  ]);
  const clean=list=>[...new Set(list.map(v=>text(String(v??''))).filter(v=>v&&v!=='NA'))].sort();
- res.json({institutions:clean(institutions),departments:clean(departments),designations:clean(designations),programs:programs.map(r=>r._id).filter(r=>text(r.programcode)&&r.programcode!=='NA').map(r=>({program:text(r.program)||r.programcode,programcode:r.programcode})).sort((x,y)=>x.program.localeCompare(y.program)),academicyears:clean(academicyears).reverse(),regulations:clean(regulations),semesters:clean(semesters),sections:clean(sections)});
+ const [quotas,masterlists]=await Promise.all([quotaNames(colid),masters.load(colid)]);
+ res.json({masters:masterlists,quotas,institutions:clean(institutions),departments:clean(departments),designations:clean(designations),programs:programs.map(r=>r._id).filter(r=>text(r.programcode)&&r.programcode!=='NA').map(r=>({program:text(r.program)||r.programcode,programcode:r.programcode})).sort((x,y)=>x.program.localeCompare(y.program)),academicyears:clean(academicyears).reverse(),regulations:clean(regulations),semesters:clean(semesters),sections:clean(sections)});
+}));
+// Quotas come from the Fee configuration new master, so fee structures and students use the same names.
+const quotaMaster=require('../services/quotaMaster'),quotaNames=quotaMaster.names;
+router.get('/umd/quotas',auth('umd',async(req,res,a)=>res.json(await quotaNames(a.colid))));
+router.post('/umd/quotas',auth('umd',async(req,res,a)=>{
+ try{res.json(await quotaMaster.add(a.colid,req.body.name,a.email));}catch(e){if(e.status!==409)throw e;res.status(409).json({message:e.message});}
+}));
+async function checkedStudents(rows,a){
+ const word=v=>['string','number'].includes(typeof v)?text(String(v)):'',list=Array.isArray(rows)?rows.slice(0,500):[],emails=list.map(r=>word(r?.email).toLowerCase()).filter(Boolean),regnos=list.map(r=>word(r?.regno)).filter(Boolean);
+ const [m,quotas,byEmail,byRegno]=await Promise.all([masters.load(a.colid),quotaNames(a.colid),User.find({email:{$in:emails.map(exact)}}).select('email').lean(),User.find({colid:a.colid,regno:{$in:regnos.map(exact)}}).select('regno').lean()]);
+ return umd.checkStudents(rows,quotas,{email:new Set(byEmail.map(r=>r.email.toLowerCase())),regno:new Set(byRegno.map(r=>String(r.regno).toLowerCase()))},a,m);
+}
+// Student template: dropdowns from the masters of today.
+router.post('/umd/students/template',auth('umd',async(req,res,a)=>{
+ const b=req.body||{},headers=(Array.isArray(b.headers)?b.headers:[]).map(h=>typeof h==='string'?h.slice(0,200):'').slice(0,40);
+ if(!headers.includes('Quota')||!headers.includes('Section'))throw Error('The template columns are missing. Refresh the page.');
+ const [quotas,m]=await Promise.all([quotaNames(a.colid),masters.load(a.colid)]);
+ res.json({file:await require('../services/studentTemplate').build({headers,samples:(Array.isArray(b.samples)?b.samples:[]).slice(0,20),guide:(Array.isArray(b.guide)?b.guide:[]).slice(0,40),masters:m,quotas})});
+}));
+router.post('/umd/students/check',auth('umd',async(req,res,a)=>res.json({rows:(await checkedStudents(req.body.rows,a)).map(({data,...r})=>r),quotas:await quotaNames(a.colid)})));
+router.post('/umd/students/upload',auth('umd',async(req,res,a)=>{
+ const results=[];
+ for(const {data,...r} of await checkedStudents(req.body.rows,a)){
+  if(r.error){results.push({...r,status:'Not saved'});continue;}
+  try{await User.create(data);results.push({...r,status:'Saved'});}catch(e){results.push({...r,status:'Not saved',error:e.code===11000?'A user with this email already exists':'This student could not be saved'});}
+ }
+ res.json({results});
 }));
 router.post('/umd/users',auth('umd',async(req,res,a)=>{
  const role=umdRole(req.body.role),known=(await roles(a.colid)).some(r=>r.name.toLowerCase()===role.toLowerCase())||/^Student$/i.test(role)||await User.exists({colid:a.colid,role:exact(role)});
  if(!known)throw Error('Select a role from the role list');
  const payload=umd.newUser(role,req.body.draft,a);
+ if(payload.quota&&!(await quotaNames(a.colid)).includes(payload.quota))throw Error('Choose a quota from the list, or add it first');
+ if(umd.isStudent(role)){const c=masters.check(payload,await masters.load(a.colid));if(Object.keys(c.errors).length)return res.status(400).json({message:Object.values(c.errors).join('. '),errors:c.errors});Object.assign(payload,c.value,{department:payload.department===payload.program?c.value.program:payload.department});}
  if(await User.exists({email:exact(payload.email)}))return res.status(409).json({message:'A user with this email already exists'});
  try{const row=await User.create(payload);res.json({message:'User added',user:await User.findById(row._id).select(umd.listFields).lean()});}
  catch(e){if(e.code===11000)return res.status(409).json({message:'A user with this email already exists'});throw e;}
@@ -212,6 +242,9 @@ router.post('/umd/user/:id',auth('umd',async(req,res,a)=>{
  const knownRole=!role||(await roles(a.colid)).some(r=>r.name.toLowerCase()===role.toLowerCase())||!!await User.exists({colid:a.colid,role:exact(role)});
  const {set,extra}=umd.userChanges(current,req.body.changes,userTypes(),a,knownRole);
  if(set.email&&set.email!==String(current.email||'').toLowerCase()&&await User.exists({email:exact(set.email),_id:{$ne:_id}}))return res.status(409).json({message:'Another user already has this email'});
+ // A student's program, year, regulation, semester and section come from their masters. Only changed fields are checked.
+ const touched=umd.isStudent(current.role)?masters.FIELDS.filter(f=>f in set):[];
+ if(touched.length){const c=masters.check({...current,...set},await masters.load(a.colid),touched);if(Object.keys(c.errors).length)return res.status(400).json({message:Object.values(c.errors).join('. '),errors:c.errors});for(const f of new Set([...touched,...(touched.includes('program')||touched.includes('programcode')?['program','programcode']:[])]))set[f]=c.value[f];}
  if(Object.keys(set).length)await User.updateOne({_id,colid:a.colid},{$set:set},{runValidators:true});
  if(Object.keys(extra).length)await User.collection.updateOne({_id,colid:a.colid},{$set:extra});
  const doc=await User.collection.findOne({_id,colid:a.colid});

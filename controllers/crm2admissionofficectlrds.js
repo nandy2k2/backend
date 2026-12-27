@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../Models/user');
 const { Lead } = require('../Models/crm2ds');
 const office = require('../services/crm2AdmissionOffice');
+const awards = require('../services/feeAwards');
 const { canOpen } = require('../services/crm2PageAccess');
 
 const PAGES = ['/crm2-admission-office-dashboard'];
@@ -46,8 +47,14 @@ router.get('/regno/next', wrap(async (req, res) => {
   const prefix = text(req.query.prefix) || office.defaultPrefix(req.query.programcode, req.query.academicyear);
   res.json({ success: true, prefix, regno: await office.nextRegno(req.colid, prefix) });
 }));
+// Scholarships and concessions this lead would get as a new student.
+router.get('/lead/:id/awards', wrap(async (req, res) => {
+  const lead = await Lead.findOne({ _id: oid(req.params.id), colid: req.colid }).select('category feecategory gender').lean(); if (!lead) throw fail('Lead not found', 404);
+  res.json({ success: true, data: await awards.forNew(req.colid, lead, { academicyear: req.query.academicyear, programcode: req.query.programcode, semester: text(req.query.semester) || '1' }) });
+}));
 router.post('/lead/:id/admit', wrap(async (req, res) => {
   const result = await office.admit(req.colid, oid(req.params.id), req.body || {}, req.actor);
+  result.awards = await awards.giveNew(req.actor, req.colid, result, req.body?.awards);
   res.json({ success: true, data: result, message: `${result.name} admitted as ${result.regno}` });
 }));
 // Admits several ready leads with automatic registration numbers. Leads that cannot be admitted (email already used,
@@ -59,6 +66,7 @@ router.post('/admit-bulk', wrap(async (req, res) => {
   for (const id of ids) {
     try {
       const data = await office.admit(req.colid, oid(id), { regnomode: 'auto', prefix: req.body.prefix, semester: req.body.semester, section: req.body.section }, req.actor);
+      data.awards = await awards.giveNew(req.actor, req.colid, data, req.body.awards === 'all' ? 'all' : []);
       results.push({ id, ok: true, data });
     } catch (e) {
       const lead = mongoose.isValidObjectId(id) ? await Lead.findOne({ _id: id, colid: req.colid }).select('name email').lean() : null;

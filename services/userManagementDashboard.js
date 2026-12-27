@@ -42,7 +42,7 @@ function summarise(master, users, access, scopes = []) {
 }
 
 const staffFields = ['institution', 'department', 'designation', 'gender'];
-const studentFields = ['institution', 'regno', 'program', 'programcode', 'admissionyear', 'academicyear', 'regulation', 'semester', 'section', 'gender', 'rollno', 'abcid'];
+const studentFields = ['institution', 'regno', 'program', 'programcode', 'admissionyear', 'academicyear', 'regulation', 'semester', 'section', 'gender', 'category', 'quota', 'rollno', 'abcid'];
 
 // Build a safe user document; role and colid come from the server, never from the draft.
 function newUser(role, draft = {}, actor) {
@@ -56,14 +56,33 @@ function newUser(role, draft = {}, actor) {
   const student = isStudent(role);
   for (const field of student ? studentFields : staffFields) { const v = value(field); if (v) doc[field] = v; }
   if (student) {
-    for (const [field, label] of [['regno', 'enrollment number'], ['programcode', 'program'], ['admissionyear', 'admission year'], ['semester', 'semester']]) if (!doc[field]) throw Error(`Enter the ${label}`);
-    doc.section = doc.section || 'A';
+    for (const [field, label] of [['regno', 'enrollment number'], ['programcode', 'program'], ['admissionyear', 'admission year'], ['semester', 'semester'], ['section', 'section']]) if (!doc[field]) throw Error(`Enter the ${label}`);
     doc.department = doc.department || doc.program || 'NA';
   } else {
     if (!doc.department) throw Error('Enter the department');
     Object.assign(doc, { regno: 'NA', semester: 'NA', section: 'NA', programcode: 'NA', admissionyear: 'NA' });
   }
   return { ...doc, role: student ? 'Student' : role, colid: actor.colid, status: 1, user: actor.email };
+}
+
+const { check: checkMasters, FIELDS: MASTER_FIELDS } = require('./studentMasters');
+// Student Excel upload: every row is checked the same way as Add user. quotas = names from the quota master.
+const uploadFields = ['name', 'email', 'phone', 'password', ...studentFields], lower = v => String(v ?? '').trim().toLowerCase();
+function checkStudents(input, quotas, taken, actor, masters) {
+  if (!Array.isArray(input) || !input.length || input.some(r => !r || typeof r !== 'object' || Array.isArray(r))) throw Error('There are no rows to upload');
+  if (input.length > 500) throw Error('Upload at most 500 rows at a time');
+  const known = new Map(quotas.map(q => [lower(q), q])), seen = { email: new Set(), regno: new Set() };
+  return input.map((r, i) => {
+    const row = { rowNumber: Number(r.rowNumber) || i + 2, ...Object.fromEntries(uploadFields.map(f => [f, ['string', 'number'].includes(typeof r[f]) ? String(r[f]).trim() : ''])) };
+    try {
+      if (/^sample\d+@example\.com$/i.test(row.email)) throw Error('This is the sample row. Replace it with your own data.');
+      if (masters) { const c = checkMasters(row, masters); Object.assign(row, Object.fromEntries(MASTER_FIELDS.map(f => [f, c.value[f]]))); const wrong = Object.values(c.errors); if (wrong.length) throw Error(wrong.join('. ')); }
+      row.data = newUser('Student', Object.fromEntries(uploadFields.map(f => [f, row[f]])), actor);
+      if (row.quota) { const q = known.get(lower(row.quota)); if (!q) { row.newquota = row.quota; throw Error(`Quota "${row.quota}" is not in the list. Add it or choose another.`); } row.quota = row.data.quota = q; }
+      for (const [f, label] of [['email', 'email'], ['regno', 'enrollment number']]) { const k = lower(row[f]); if (seen[f].has(k)) throw Error(`This ${label} is repeated in the file`); seen[f].add(k); if (taken[f].has(k)) throw Error(`A user with this ${label} already exists`); }
+    } catch (e) { row.error = e.message; delete row.data; }
+    delete row.password; return row;
+  });
 }
 
 // Distinct academic year + program pairs for the Student menu, newest year first.
@@ -171,4 +190,4 @@ function userChanges(current, changes, schemaPaths, actor, knownRole) {
   return { set, extra };
 }
 
-module.exports = { searchFields, searchFilter, publicUser, userChanges, HIDDEN, READONLY, listFields, groupOf, summarise, newUser, isStudent, appControlled, reserved, studentScopes, studentMenuChanges };
+module.exports = { checkStudents, searchFields, searchFilter, publicUser, userChanges, HIDDEN, READONLY, listFields, groupOf, summarise, newUser, isStudent, appControlled, reserved, studentScopes, studentMenuChanges };

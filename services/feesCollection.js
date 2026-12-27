@@ -35,8 +35,20 @@ function cleanDates(body = {}) {
   return { startdate: toDate(start), enddate: toDate(end), fines: fines.map(f => ({ ...f, from: toDate(f.from), to: toDate(f.to) })) };
 }
 
-// Fine for paying on `payday` (YYYY-MM-DD). The range the day falls in sets the fine (a gap uses the range before it,
-// after the last range the last range applies). Flat = its amount; Per day = its amount x days late after the last date to pay.
+// Splits the late days over the fine ranges (sorted, day keys as text). Each range charges its own days and the ranges add up:
+// Flat = its amount once; Per day = its amount x its days. The first range counts from the day after the last date to pay.
+// A gap continues the range before it, and the last range continues until the payment date.
+function fineParts(end, ranges, payday) {
+  const reached = ranges.filter(r => r.from <= payday);
+  return reached.map((r, i) => {
+    const before = i ? dayKey(new Date(toDate(r.from).getTime() - DAY)) : end;
+    const upto = reached[i + 1] ? dayKey(new Date(toDate(reached[i + 1].from).getTime() - DAY)) : payday;
+    const days = daysBetween(before, upto);
+    return { from: dayKey(new Date(toDate(before).getTime() + DAY)), to: upto, type: r.type, rate: r.amount, days, amount: money(r.type === 'Per day' ? r.amount * days : r.amount) };
+  });
+}
+
+// Fine for paying on `payday` (YYYY-MM-DD).
 function computeFine(setup, payday) {
   if (!setup) return { amount: 0, status: 'none', message: 'No fees date setup for this program and semester, so no fine applies.' };
   const end = dayKey(setup.enddate), start = dayKey(setup.startdate);
@@ -44,15 +56,11 @@ function computeFine(setup, payday) {
   if (payday < start) return { ...base, amount: 0, status: 'early', message: `Payment window opens on ${start}.` };
   if (payday <= end) return { ...base, amount: 0, status: 'ontime', message: `Within the payment window (last date ${end}). No fine.` };
   const ranges = (setup.fines || []).map(f => ({ from: dayKey(f.from), to: dayKey(f.to), amount: Number(f.amount), type: f.type })).sort((a, b) => a.from.localeCompare(b.from));
-  const range = [...ranges].reverse().find(r => r.from <= payday);
-  if (!range) return { ...base, amount: 0, status: 'late', message: `Paid ${base.daysLate} day(s) after ${end}; no fine range applies yet.` };
-  // The fine stops growing once the last fine range ends: later dates are charged as on that end date.
-  const last = ranges[ranges.length - 1], capped = payday > last.to;
-  const fineDays = capped ? Math.max(0, daysBetween(end, last.to)) : base.daysLate;
-  const amount = money(range.type === 'Per day' ? range.amount * fineDays : range.amount);
-  const how = range.type === 'Per day' ? `₹${range.amount}/day × ${fineDays} day(s) late` : `flat ₹${range.amount}`;
-  const cap = capped ? ` Capped at the last fine date ${last.to}.` : '';
-  return { ...base, amount, status: 'fine', range, capped, fineDays, message: `Paid ${base.daysLate} day(s) after ${end}. Fine range ${range.from} to ${range.to}: ${how}.${cap}` };
+  const parts = fineParts(end, ranges, payday);
+  if (!parts.length) return { ...base, amount: 0, status: 'late', message: `Paid ${base.daysLate} day(s) after ${end}; no fine range applies yet.` };
+  const amount = money(parts.reduce((t, p) => t + p.amount, 0));
+  const how = parts.map(p => `${p.from} to ${p.to}: ${p.type === 'Per day' ? `₹${p.rate}/day × ${p.days} day(s) = ₹${p.amount}` : `flat ₹${p.amount}`}`).join('; ');
+  return { ...base, amount, status: 'fine', parts, message: `Paid ${base.daysLate} day(s) after ${end}. ${how}.${parts.length > 1 ? ` Total ₹${amount}.` : ''}` };
 }
 
 // Same matching rule as lead fees: an empty / All / Any fee value matches everyone; otherwise it must equal the student's value.
@@ -82,4 +90,4 @@ function fineRow(student, scope, amount, actor, payday) {
   return { ...row, feeid: fineKey(scope, student), comments: 'Late payment fine (Fees date setup)', feetype: 'Fine' };
 }
 
-module.exports = { FINE_GROUP, FINE_ITEM, money, isDay, toDate, dayKey, todayIndia, daysBetween, cleanDates, computeFine, matches, studentCategory, feeFits, ledgerRow, fineKey, fineRow };
+module.exports = { FINE_GROUP, FINE_ITEM, money, isDay, toDate, dayKey, todayIndia, daysBetween, cleanDates, fineParts, computeFine, matches, studentCategory, feeFits, ledgerRow, fineKey, fineRow };

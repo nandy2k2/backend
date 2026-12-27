@@ -1,5 +1,6 @@
 // One search engine for the miscellaneous, receipt, refund and PDC reports: any field, dates, amount, status, totals and charts.
 const Receipt = require('../Models/counterfee2transactionds'), { Refund, Pdc, ProgramTransfer } = require('../Models/feesdeskds'), { range } = require('./feesReports');
+const { Award } = require('../Models/feeawardds');
 const text = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const PERSON = { student: ['student'], regno: ['regno'], phone: ['phone'], email: ['email'], academicyear: ['academicyear'], programcode: ['programcode'], program: ['program'], semester: ['semester'], regulation: ['regulation'] };
@@ -12,6 +13,10 @@ const CONF = {
     statuses: { Waiting: { state: { $in: ['Submitted', 'In Review'] } }, Approved: { state: 'Approved' }, Paid: { state: 'Paid' }, Rejected: { state: 'Rejected' }, Withdrawn: { state: 'Withdrawn' } }, count: { state: { $nin: ['Rejected', 'Withdrawn'] } }, groups: ['items.feeitem', 'programcode', 'state', 'paymode'], itemamount: 'items.amount' },
   transfers: { Model: ProgramTransfer, base: {}, fields: { ...PERSON, transferno: ['transferno'], creditno: ['creditno'], toprogram: ['toprogram'], toprogramcode: ['toprogramcode'], tosemester: ['tosemester'], toacademicyear: ['toacademicyear'], feeitem: ['items.feeitem'], createdbyname: ['createdbyname'], reason: ['reason'] }, amount: 'carried', dates: { transferdate: 'transferdate' },
     statuses: { 'Carried forward': { carried: { $gt: 0 } }, 'Nothing carried': { carried: { $lte: 0 } } }, count: {}, groups: ['toprogramcode', 'programcode', 'toacademicyear', 'createdbyname'], itemamount: 'items.carried', sums: ['available', 'administrative', 'waived', 'newtotal'] },
+  scholarships: { Model: Award, base: { kind: 'Scholarship' }, fields: { ...PERSON, awardno: ['awardno'], rulename: ['rulename'], category: ['category'], gender: ['gender'], quota: ['quota'], source: ['source'], createdbyname: ['createdbyname'], remarks: ['remarks'], creditno: ['creditno'] }, amount: 'amount', dates: { awarddate: 'awarddate', cancelledat: 'cancelledat' },
+    statuses: { Active: { status: 'Active' }, Cancelled: { status: 'Cancelled' } }, count: { status: 'Active' }, groups: ['rulename', 'programcode', 'category', 'gender', 'academicyear'] },
+  concessions: { Model: Award, base: { kind: 'Concession' }, fields: { ...PERSON, awardno: ['awardno'], rulename: ['rulename'], category: ['category'], gender: ['gender'], quota: ['quota'], source: ['source'], createdbyname: ['createdbyname'], remarks: ['remarks'], feeitem: ['feeitem'] }, amount: 'amount', dates: { awarddate: 'awarddate', cancelledat: 'cancelledat' },
+    statuses: { Active: { status: 'Active' }, Cancelled: { status: 'Cancelled' } }, count: { status: 'Active' }, groups: ['feeitem', 'rulename', 'programcode', 'category', 'gender', 'academicyear'] },
   pdc: { Model: Pdc, base: {}, fields: { ...PERSON, receipt: ['receiptno', 'feereceiptno', 'transactionid'], chequenumber: ['chequenumber'], bankname: ['bankname'], accountholder: ['accountholder'], feeitem: ['items.feeitem'], feecategory: ['items.feecategory'], receivedbyname: ['receivedbyname'], remarks: ['remarks'] }, amount: 'amount', dates: { chequedate: 'chequedate', submitteddate: 'submitteddate', realiseddate: 'realiseddate' },
     statuses: { Pending: { status: 'Pending' }, Realised: { status: 'Realised' }, Bounced: { status: 'Bounced' }, Returned: { status: 'Returned' } }, count: {}, groups: ['status', 'bankname', 'items.feeitem', 'programcode'], itemamount: 'items.amount' }
 };
@@ -22,7 +27,7 @@ function match(colid, kind, b = {}) {
   if (['search', 'from', 'to'].some(k => typeof (b[k] ?? '') !== 'string')) throw fail('The search is not valid');
   const list = b.filters ?? [], num = (v, l) => { if (v === '' || v === undefined || v === null) return null; const n = Number(v); if (typeof v === 'object' || !Number.isFinite(n) || n < 0) throw fail(`${l} must be 0 or more`); return n; };
   if (!Array.isArray(list) || list.length > 15) throw fail('Use at most 15 filters');
-  const quick = ['student', 'regno', 'phone', 'email', 'receipt', 'refundno', 'transferno', 'creditno', 'chequenumber', 'reference'].flatMap(f => c.fields[f] || []);
+  const quick = ['student', 'regno', 'phone', 'email', 'receipt', 'refundno', 'transferno', 'awardno', 'creditno', 'chequenumber', 'reference'].flatMap(f => c.fields[f] || []);
   for (const w of text(b.search).slice(0, 100).split(/\s+/).filter(Boolean).slice(0, 8)) and.push({ $or: quick.map(p => ({ [p]: rx(w) })) });
   for (const f of list) {
     if (!f || !Object.hasOwn(c.fields, f.field)) throw fail('Choose a valid search field');
@@ -49,7 +54,7 @@ async function report(colid, kind, b = {}) {
     ...c.groups.map(group)]);
   return { limit: LIMIT, truncated: (t?.count || 0) > LIMIT, totals: { count: t?.count || 0, students: t?.students || 0, ...Object.fromEntries((c.sums || []).map(k => [k, r2(t?.[k])])) }, states: Object.fromEntries(states), daily: daily.map(d => ({ day: d._id, count: d.count, amount: r2(d.amount) })),
     groups: Object.fromEntries(c.groups.map((g, i) => [g.replace('items.', ''), groups[i].map(x => ({ key: text(x._id) || 'Not specified', label: text(x._id) || 'Not specified', count: x.count, amount: r2(x.amount) }))])),
-    rows: rows.map(r => ({ ...r, _id: String(r._id), feeitems: [...new Set((r.items || []).map(i => i.feeitem).filter(Boolean))].join(', '), number: r.receiptno || r.transactionid || r.transferno || '' })) };
+    rows: rows.map(r => ({ ...r, _id: String(r._id), feeitems: [...new Set((r.items || []).map(i => i.feeitem).filter(Boolean))].join(', '), number: r.receiptno || r.transactionid || r.transferno || r.awardno || '' })) };
 }
 async function values(colid, kind, field, term) {
   const c = conf(kind); if (!Object.hasOwn(c.fields, field)) throw fail('Choose a valid search field');

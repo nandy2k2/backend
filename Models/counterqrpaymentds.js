@@ -13,6 +13,8 @@ const schema = new mongoose.Schema({
   status: { type: String, enum: ['Waiting', 'Paid', 'Posted', 'Review', 'Expired', 'Cancelled', 'Closed'], default: 'Waiting' },
   attempts: { type: [attempt], default: [] }, starting: Date, checkedAt: Date, expiresAt: { type: Date, required: true },
   gatewayref: String, paidref: String, paidAt: Date, problem: String, note: String, history: { type: Array, default: [] },
+  // Student = paid from the student's own login; they return to returnpath instead of the counter page.
+  channel: { type: String, enum: ['Counter', 'Student'], default: 'Counter' }, returnpath: String,
   createdby: String, createdbyname: String
 }, { timestamps: true });
 schema.index({ colid: 1, createdAt: -1 });

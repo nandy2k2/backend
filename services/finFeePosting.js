@@ -50,8 +50,9 @@ function rangeOf(b = {}) {
   if (p.from < y.from || p.to > y.to) throw fail(`Choose dates inside financial year ${p.financialyear}`); if (p.from > today) throw fail('The From date cannot be after today');
   const to = p.to > today ? today : p.to; return { financialyear: p.financialyear, from: p.from, to, correct: to };
 }
-async function compute(colid, range) {
-  const [maps, modeRows, accountRows, states] = await Promise.all([flat(colid, 'feemap'), flat(colid, 'feemode'), flat(colid, 'account'), State.find({ colid }).lean()]);
+// scope { only: ledger ids, number: type => voucher number } is used by the dummy data generator, which must not touch other fees.
+async function compute(colid, range, scope = {}) {
+  const [maps, modeRows, accountRows, states] = await Promise.all([flat(colid, 'feemap'), flat(colid, 'feemode'), flat(colid, 'account'), State.find({ colid, ...(scope.only ? { ledgerid: { $in: scope.only } } : {}) }).lean()]);
   const accounts = new Map(accountRows.map(a => [a.code, a])), modes = new Map(modeRows.map(m => [low(m.paymode), m.account])), left = new Map(states.map(s => [s.ledgerid, s]));
   const moves = [], groups = new Map(), problems = []; let outside = 0, unmapped = 0, broken = 0, fees = 0;
   const visit = (id, row, state) => {
@@ -63,7 +64,7 @@ async function compute(colid, range) {
     if (problem) { broken++; g.problems++; if (problems.length < 500) problems.push({ _id: id, regno: text(row?.regno), student: text(row?.student), feecategory: g.feecategory, feeitem: g.feeitem, academicyear: text(row?.academicyear), problem }); }
     if (!bad) for (const m of r.moves) { g[`new${m.field}`] += m.amount; moves.push({ ledgerid: id, ...m, feecategory: g.feecategory, feeitem: g.feeitem }); }
   };
-  const cursor = Ledger.find({ colid }).select('regno student feecategory feeitem academicyear amount paid concession balance refundedamount refunddate refundmode classdate paiddate paymode comments status type feetransferid feetransferretired program').lean().cursor();
+  const cursor = Ledger.find({ colid, ...(scope.only ? { _id: { $in: scope.only } } : {}) }).select('regno student feecategory feeitem academicyear amount paid concession balance refundedamount refunddate refundmode classdate paiddate paymode comments status type feetransferid feetransferretired program').lean().cursor();
   for await (const row of cursor) { const id = String(row._id); visit(id, row, left.get(id)); left.delete(id); }
   for (const [id, s] of left) if (FIELDS.some(f => s[f])) visit(id, null, s);
   moves.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : FIELDS.indexOf(a.field) - FIELDS.indexOf(b.field) || a.ledgerid.localeCompare(b.ledgerid)));
@@ -72,8 +73,8 @@ async function compute(colid, range) {
   const token = crypto.createHash('sha256').update(JSON.stringify(moves.map(m => [m.ledgerid, m.field, m.prev, m.next, m.date, m.debit, m.credit]))).digest('hex');
   return { moves, vouchers, groups: [...groups.values()], problems, broken, outside, unmapped, fees, token, accounts: accountRows, maps: maps.length };
 }
-async function preview(colid, b) {
-  const range = rangeOf(b), c = await compute(colid, range), total = f => rs(c.moves.filter(m => m.field === f).reduce((t, m) => t + m.amount, 0));
+async function preview(colid, b, scope) {
+  const range = rangeOf(b), c = await compute(colid, range, scope), total = f => rs(c.moves.filter(m => m.field === f).reduce((t, m) => t + m.amount, 0));
   return { ...range, token: c.token, fees: c.fees, maps: c.maps, outside: c.outside, unmapped: c.unmapped, broken: c.broken, problems: c.problems, count: c.moves.length, totals: Object.fromEntries(FIELDS.map(f => [f, total(f)])),
     vouchers: c.vouchers.map(v => { const t = v.moves.reduce((n, m) => n + m.amount, 0); return { date: v.date, field: v.field, label: LABEL[v.field], vouchertype: typeOf(v.field, t), fees: v.moves.length, amount: rs(t) }; }),
     groups: c.groups.map(g => ({ ...g, ...Object.fromEntries(FIELDS.flatMap(f => [f, `posted${f}`, `new${f}`]).map(k => [k, rs(g[k])])) })).sort((x, y) => Number(x.mapped) - Number(y.mapped) || x.feecategory.localeCompare(y.feecategory) || x.feeitem.localeCompare(y.feeitem)) };
@@ -87,16 +88,16 @@ async function locked(actor, fn) {
   const hold = async session => { const r = await Record.updateOne({ colid, ...LOCK, 'data.token': token }, { $set: { 'data.until': until() } }, { session }); if (!r.matchedCount) throw fail('The posting was taken over by someone else. Check the figures again.', 409); };
   try { return await fn(hold); } finally { await Record.updateOne({ colid, ...LOCK, 'data.token': token }, { $set: { 'data.until': '' } }); }
 }
-async function post(actor, b = {}) {
+async function post(actor, b = {}, scope = {}) {
   const colid = Number(actor.colid), range = rangeOf(b);
   return locked(actor, async hold => {
-    const c = await compute(colid, range); if (c.token !== text(b.token)) throw fail('The fees changed after you checked them. Check again before posting.', 409);
+    const c = await compute(colid, range, scope); if (c.token !== text(b.token)) throw fail('The fees changed after you checked them. Check again before posting.', 409);
     if (!c.moves.length) throw fail('There is nothing new to post for these dates');
     const run = crypto.randomUUID(); let made = 0;
     try {
       for (const v of c.vouchers) {
         const total = v.moves.reduce((t, m) => t + m.amount, 0), lines = linesOf(v.moves); let voucher = null;
-        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: typeOf(v.field, total), date: v.date, reference: '', narration: `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
+        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: typeOf(v.field, total), date: v.date, reference: '', narration: `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = scope.number ? scope.number(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
         await tx(async session => {
           await hold(session); const row = voucher && await addVoucher(actor, voucher, session, 'Fee posting');
           const r = await State.bulkWrite(v.moves.map(m => ({ updateOne: { filter: { colid, ledgerid: m.ledgerid, ...(m.prev ? { [m.field]: m.prev } : { [m.field]: { $in: [0, null] } }) }, update: { $set: { [m.field]: m.next, acc: m.acc, feecategory: m.feecategory, feeitem: m.feeitem, program: m.program, ...(m.bank ? { bank: m.bank } : {}) } }, upsert: !m.prev } })), { session });

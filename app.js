@@ -142,6 +142,9 @@ app.use('/api/v2/fee-structure-dashboard', require('./controllers/feestructureda
 app.use('/api/v2/offer-letter-2', require('./controllers/offerletter2ctlrds'));
 app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds'));
 app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBatchAssignment'));
+app.use('/api/v2/section-master', require('./controllers/sectionMaster'));
+app.use('/api/v2/category-master', require('./controllers/categoryMaster'));
+app.use('/api/v2/menu-system', require('./controllers/menuSystem'));
 app.use('/api/v2/internal-marks-dates-2', require('./controllers/internalMarksDates2'));
 app.use("/api/v2/university-records", require("./controllers/universityRecords"));
 app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"));
@@ -785,6 +788,7 @@ app.use('/api/v2/exam-ayurveda', require('./controllers/ayurvedaExam'));
 app.use('/api/v2/pre-exam-ayurveda', require('./controllers/preExamAyurveda'));
 app.use('/api/v2/post-exam-ayurveda', require('./controllers/postExamAyurveda'));
 app.use('/api/v2/ayurveda-exam-dummy-data', require('./controllers/ayurvedaDummyData'));
+app.use('/api/v2/finance-dummy-data', require('./controllers/financeDummyData'));
 app.use('/api/v2/journal-management', require('./controllers/journalManagement'));
 app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'));
 app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));
@@ -7530,6 +7534,7 @@ app.use('/api/v2/crm2-form-setup', require('./controllers/crm2formsetupctlrds'))
 app.use('/api/v2/crm2-admission-office', require('./controllers/crm2admissionofficectlrds'));
 require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
+app.use('/api/v2/student-fee-credit', require('./controllers/studentFeeCredit'));
 app.use('/api/v2/public/counter-fee-pay', require('./controllers/counterQrPayment').publicRouter);
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));
 app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds').staff);
@@ -7546,6 +7551,7 @@ app.use('/api/v2/practical-scheduling', require('./controllers/practicalScheduli
 app.use('/api/v2/practical-batch', require('./controllers/practicalBatch'));
 app.use('/api/v2/manage-all-users', require('./controllers/manageAllUsers'));
 app.use('/api/v2/onboarding', require('./controllers/onboarding'));
+app.use('/api/v2/onboarding-desk', require('./controllers/onboardingDesk'));
 app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordinator'));
 app.use('/api/v2/payroll-dashboard-2', require('./controllers/payrollDashboard2'));
 app.use('/api/v2/my-salary-tax', require('./controllers/mySalaryTax'));

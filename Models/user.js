@@ -207,6 +207,9 @@ const userschema = new mongoose.Schema({
     joiningdate: {
         type: Date
     },
+    // Onboarding > Student GR: general register number, unique in the institution (checked when saving), and its add date.
+    grno: { type: String, trim: true },
+    gradddate: { type: Date },
     eligibilityname: {
         type: String
     },

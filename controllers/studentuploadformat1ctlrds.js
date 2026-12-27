@@ -85,6 +85,8 @@ router.post('/save', run(async (req, res) => {
   const studentId = body.studentId || (body.rowNumber === undefined ? body.id : undefined);
   const values = {};
   Object.keys(fields).filter(field => body[field] !== undefined).forEach(field => { values[field] = text(body[field]); });
+  // Quota decides the fees, so it is saved only after Onboarding > Student upload has checked it with the quota list.
+  if (!req.quotaChecked) delete values.quota;
   if (!values.name || !values.regno) throw fail('Name and Regno are required');
   if (body.dob !== undefined) values.dob = dateValue(values.dob);
   if (values.photo && !/^https?:\/\//i.test(values.photo)) throw fail('Photo link must be an http(s) URL');

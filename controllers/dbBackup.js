@@ -8,15 +8,21 @@ const { pipeline } = require('node:stream/promises');
 const JSZip = require('jszip');
 const backup = require('../services/dbBackup');
 const active = new Set();
-const page = '/settings-db-backup';
+const pages = ['/settings-db-backup', '/menu-system/db-backup'];
 router.use(async (req, res, next) => {
   try {
     const token = jwt.verify((req.get('authorization') || '').replace(/^Bearer\s+/i, ''), process.env.JWT_SECRET);
     if (token.purpose) return res.sendStatus(401);
     const actor = await require('../services/linkedInstitutionSession').actor(token);
     if (!actor || /^Student$/i.test(actor.role)) return res.sendStatus(403);
-    if (!/^(All|Sysadmin)$/i.test(actor.role) && !await require('../Models/menuaccessds').exists({ colid: actor.colid, role: actor.role, path: page, access: 'Allow' }) && !await require('../services/additionalAccess').hasPage(actor, page)) return res.sendStatus(403);
-    if (!/^Sysadmin$/i.test(actor.role) && await require('../Models/userPageExclusion').exists({ colid: actor.colid, userid: actor._id, role: actor.role, denied: page })) return res.sendStatus(403);
+    // DB backup (Settings) and DB Backup new (Menu System) use this API. One allowed page is enough.
+    let open = false;
+    for (const page of pages) {
+      if (!/^(All|Sysadmin)$/i.test(actor.role) && !await require('../Models/menuaccessds').exists({ colid: actor.colid, role: actor.role, path: page, access: 'Allow' }) && !await require('../services/additionalAccess').hasPage(actor, page)) continue;
+      if (!/^Sysadmin$/i.test(actor.role) && await require('../Models/userPageExclusion').exists({ colid: actor.colid, userid: actor._id, role: actor.role, denied: page })) continue;
+      open = true; break;
+    }
+    if (!open) return res.sendStatus(403);
     req.actor = actor; next();
   } catch { res.status(401).json({ message: 'Please log in again' }); }
 });
