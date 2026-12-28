@@ -46,6 +46,16 @@
   },
   {
     "group": "Menu Master",
+    "title": "Subject Entry",
+    "path": "/onboarding/course-assessment"
+  },
+  {
+    "group": "Menu Master",
+    "title": "Teacher Subject",
+    "path": "/onboarding/teacher-subjects"
+  },
+  {
+    "group": "Menu Master",
     "title": "Practical batch new",
     "path": "/onboarding/practical-batch-new"
   },
@@ -63,6 +73,86 @@
     "group": "Menu Students",
     "title": "Fees collection",
     "path": "/menu-students/fees-collection"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Student upload",
+    "path": "/onboarding/students"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Fees Assign",
+    "path": "/onboarding/fees-assign"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Student GR",
+    "path": "/onboarding/student-gr"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Student Leave request",
+    "path": "/onboarding/student-leave-request"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Student remark",
+    "path": "/onboarding/student-remark"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Material download",
+    "path": "/onboarding/material-download"
+  },
+  {
+    "group": "Menu Students",
+    "title": "View question paper",
+    "path": "/onboarding/question-paper-view"
+  },
+  {
+    "group": "Menu Students",
+    "title": "View question bank",
+    "path": "/onboarding/question-bank-view"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Homework assign",
+    "path": "/onboarding/homework-assign"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Check homework",
+    "path": "/onboarding/homework-check"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Admin attendance",
+    "path": "/onboarding/admin-attendance"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Question paper entry",
+    "path": "/onboarding/question-paper-entry"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Social detail",
+    "path": "/onboarding/social-detail"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Student Health History",
+    "path": "/onboarding/student-health-history"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Student meeting",
+    "path": "/onboarding/student-meeting"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Student counselling",
+    "path": "/onboarding/student-counselling"
   },
   {
     "group": "Menu System",
@@ -88,16 +178,6 @@
     "group": "Menu System",
     "title": "User Allocation",
     "path": "/menu-system/user-allocation"
-  },
-  {
-    "group": "Menu System",
-    "title": "Subject Entry",
-    "path": "/onboarding/course-assessment"
-  },
-  {
-    "group": "Menu System",
-    "title": "Teacher Subject",
-    "path": "/onboarding/teacher-subjects"
   },
   {
     "group": "Menu System",
@@ -1831,31 +1911,6 @@
   },
   {
     "group": "Onboarding",
-    "title": "Student upload",
-    "path": "/onboarding/students"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Fees Assign",
-    "path": "/onboarding/fees-assign"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student GR",
-    "path": "/onboarding/student-gr"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student Leave request",
-    "path": "/onboarding/student-leave-request"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student remark",
-    "path": "/onboarding/student-remark"
-  },
-  {
-    "group": "Onboarding",
     "title": "Student remark report",
     "path": "/onboarding/student-remark-report"
   },
@@ -1866,18 +1921,8 @@
   },
   {
     "group": "Onboarding",
-    "title": "Material download",
-    "path": "/onboarding/material-download"
-  },
-  {
-    "group": "Onboarding",
     "title": "Timeslot master",
     "path": "/onboarding/timeslot-master"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Admin attendance",
-    "path": "/onboarding/admin-attendance"
   },
   {
     "group": "Onboarding",
@@ -1886,33 +1931,8 @@
   },
   {
     "group": "Onboarding",
-    "title": "Homework assign",
-    "path": "/onboarding/homework-assign"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Check homework",
-    "path": "/onboarding/homework-check"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Question paper entry",
-    "path": "/onboarding/question-paper-entry"
-  },
-  {
-    "group": "Onboarding",
     "title": "Question bank entry",
     "path": "/onboarding/question-bank-entry"
-  },
-  {
-    "group": "Onboarding",
-    "title": "View question paper",
-    "path": "/onboarding/question-paper-view"
-  },
-  {
-    "group": "Onboarding",
-    "title": "View question bank",
-    "path": "/onboarding/question-bank-view"
   },
   {
     "group": "Onboarding",
@@ -1933,26 +1953,6 @@
     "group": "Onboarding",
     "title": "Assign mentorship",
     "path": "/onboarding/assign-mentorship"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Social detail",
-    "path": "/onboarding/social-detail"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student Health History",
-    "path": "/onboarding/student-health-history"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student counselling",
-    "path": "/onboarding/student-counselling"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Student meeting",
-    "path": "/onboarding/student-meeting"
   },
   {
     "group": "Onboarding",

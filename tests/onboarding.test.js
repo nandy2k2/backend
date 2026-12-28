@@ -25,6 +25,7 @@ test('the API needs a login, and the menu, routes and AI help list the pages', a
   const express = require('express'), app = express(); app.use('/o', require('../controllers/onboarding')); const srv = app.listen(0); t.after(() => srv.close());
   for (const p of ['/employees', '/students/setup', '/teacher-subjects', '/courses', '/courses/options']) assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/o${p}`)).status, 401);
   const fe = f => fs.readFileSync(path.resolve(__dirname, '../../ep3-main/src', f), 'utf8'), pages = JSON.stringify(require('../services/aiHelpPages.json'));
+  const teacher = JSON.parse(fs.readFileSync(path.join(__dirname, '../services/aiHelpPages.json'), 'utf8')).filter(p => p.group === 'Menu Teacher').map(p => p.path); for (const p of ['homework-assign', 'homework-check', 'admin-attendance', 'question-paper-entry', 'social-detail', 'student-health-history', 'student-meeting', 'student-counselling']) assert(teacher.includes(`/onboarding/${p}`), p);
   for (const p of ['/onboarding/employees', '/onboarding/students', '/onboarding/teacher-subjects', '/onboarding/course-assessment', '/help-onboarding']) { assert(fe('App.js').includes(`path="${p}"`), p); assert(fe('pages/menuall.js').includes(p), p); if (!p.startsWith('/help')) assert(pages.includes(p), p); }
 });
 
