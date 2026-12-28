@@ -15,7 +15,7 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, peop
   const forUser = ({ same, student, value, ...r }) => r, whoIs = (x, regno) => { const l = x.byRegno.get(key(regno)) || []; return !text(regno) ? 'Enter the Reg no' : l.length > 1 ? 'More than one student has this Reg no' : l.length ? '' : `${text(regno)} is not a student`; };
 
   router.get('/staff', may('query', 'mentor', 'mentorassigned', 'health', 'inward', 'outward', 'facultyprofile'), run(async (req, a) => ({ rows: await staffOf(a.colid), me: mailOf(a) })));
-  router.get('/pupils', may('mentor', 'social', 'health', 'meeting', 'counsel', 'mentorship', 'meetingreport', 'mentorassigned', 'certificate', 'duplicate', 'feelist'), run(async (req, a) => {
+  router.get('/pupils', may('mentor', 'social', 'health', 'meeting', 'counsel', 'session', 'extra', 'mentorship', 'meetingreport', 'mentorassigned', 'certificate', 'duplicate', 'feelist'), run(async (req, a) => {
     const s = classQ(req.query), rows = await pupils(a.colid, s), held = new Map((await Mentor.find({ colid: a.colid, ...inYear(s) }).lean()).filter(m => semKey(m.semester) === semKey(s.semester)).map(m => [m.studentid, m]));
     return { rows: rows.map(r => { const m = held.get(String(r._id)); return { ...pupil(r), mentor: m?.mentor || '', mentoremail: m?.mentoremail || '', assignmentid: m ? String(m._id) : '' }; }) };
   }));

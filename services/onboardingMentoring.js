@@ -61,10 +61,10 @@ const birth = u => { const raw = text(u.dob); return raw ? D.day(raw) || raw : D
 const valueOf = (u, f) => (f.key === 'dob' ? birth(u) : text(u[f.key]));
 const profile = (u, categories) => PROFILE.map(([title, fields]) => ({ title, fields: fields.map(f => { const value = valueOf(u, f), options = f.key === 'category' ? categories : f.options; return { ...f, ...(f.type === 'date' && value && !D.day(value) ? { type: undefined } : {}), value, ...(options ? { options: value && !options.some(o => key(o) === key(value)) ? [value, ...options] : options } : {}) }; }) }));
 // Only the fields that were sent are checked and saved. An unchanged old value is never refused.
-function profileChanges(b = {}, u, categories, keep) {
+function profileChanges(b = {}, u, categories, keep, fields = FIELDS) {
   const e = {}, set = {};
   for (const [k, raw] of Object.entries(b && typeof b === 'object' ? b : {})) {
-    const f = FIELDS.get(k); if (!f || f.readonly) { if (!keep) e[k] = 'This cannot be changed here'; continue; } let v = text(['string', 'number'].includes(typeof raw) ? raw : ''); if ((keep && !v) || v === valueOf(u, f)) continue;
+    const f = fields.get(k); if (!f || f.readonly) { if (!keep) e[k] = 'This cannot be changed here'; continue; } let v = text(['string', 'number'].includes(typeof raw) ? raw : ''); if ((keep && !v) || v === valueOf(u, f)) continue;
     if (!v) { if (f.need) e[k] = `Enter the ${f.label.toLowerCase()}`; else set[k] = ''; continue; }
     if (v.length > (f.wide ? 500 : 150)) e[k] = `Use at most ${f.wide ? 500 : 150} letters`; else if (sample(v)) e[k] = 'Replace the sample value';
     else if (f.type === 'phone') { v = phone(v); if (!/^\+?\d{10,15}$/.test(v)) e[k] = 'Enter 10 to 15 digits'; }
@@ -79,4 +79,4 @@ function profileChanges(b = {}, u, categories, keep) {
   }
   return { set, errors: e };
 }
-module.exports = { ...D, LEVEL, PERSONALITY, TEMPER, STRESSORS, TEST, YESNO, STATE, TYPE, FIELDS, semKey, sameClass, words, social, health, meeting, entry, profile, profileChanges, valueOf };
+module.exports = { ...D, who, LEVEL, PERSONALITY, TEMPER, STRESSORS, TEST, YESNO, STATE, TYPE, FIELDS, semKey, sameClass, words, social, health, meeting, entry, profile, profileChanges, valueOf };

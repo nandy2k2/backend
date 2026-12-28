@@ -76,8 +76,23 @@
   },
   {
     "group": "Menu Students",
+    "title": "Student profile",
+    "path": "/menu-students/student-profile"
+  },
+  {
+    "group": "Menu Students",
     "title": "Fees collection",
     "path": "/menu-students/fees-collection"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Extra fees payment",
+    "path": "/menu-students/extra-fees"
+  },
+  {
+    "group": "Menu Students",
+    "title": "Daily Sessions",
+    "path": "/menu-students/daily-sessions"
   },
   {
     "group": "Menu Students",
@@ -141,6 +156,16 @@
   },
   {
     "group": "Menu Teacher",
+    "title": "Question bank entry",
+    "path": "/onboarding/question-bank-entry"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Material upload",
+    "path": "/onboarding/material-upload"
+  },
+  {
+    "group": "Menu Teacher",
     "title": "Social detail",
     "path": "/onboarding/social-detail"
   },
@@ -158,6 +183,21 @@
     "group": "Menu Teacher",
     "title": "Student counselling",
     "path": "/onboarding/student-counselling"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Assign mentorship",
+    "path": "/onboarding/assign-mentorship"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Teacher Registration",
+    "path": "/onboarding/teacher-registration"
+  },
+  {
+    "group": "Menu Teacher",
+    "title": "Leave apply",
+    "path": "/menu-teacher/leave-apply"
   },
   {
     "group": "Menu System",
@@ -1921,23 +1961,8 @@
   },
   {
     "group": "Onboarding",
-    "title": "Material upload",
-    "path": "/onboarding/material-upload"
-  },
-  {
-    "group": "Onboarding",
     "title": "Timeslot master",
     "path": "/onboarding/timeslot-master"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Admin attendance report",
-    "path": "/onboarding/admin-attendance-report"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Question bank entry",
-    "path": "/onboarding/question-bank-entry"
   },
   {
     "group": "Onboarding",
@@ -1948,16 +1973,6 @@
     "group": "Onboarding",
     "title": "View query",
     "path": "/onboarding/query-view"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Teacher Registration",
-    "path": "/onboarding/teacher-registration"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Assign mentorship",
-    "path": "/onboarding/assign-mentorship"
   },
   {
     "group": "Onboarding",

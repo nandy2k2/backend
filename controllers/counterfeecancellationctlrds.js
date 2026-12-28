@@ -64,6 +64,7 @@ router.post('/cancel',async(req,res) => {
       for(const entry of reversalItems(receipt)) {
         const ledger=await Ledger.findOne({_id:entry.id,colid:req.actor.colid}).session(session).lean();
         if(!ledger || !Number.isFinite(ledger.paid) || !Number.isFinite(ledger.balance) || ledger.paid + 0.000001 < entry.amount) throw Error('Ledger payment cannot be reversed. No changes were made.');
+        if(ledger.examformarchiveid) throw Error('The exam form of this fee was deleted and its money is in the credit ledger. No changes were made.');
         if(ledger.programtransferid) throw Error('The student moved to another program and a fee of this receipt was closed. No changes were made.');
         const mode=String(receipt.paymode || '').toLowerCase();
         const inc={paid:-entry.amount,balance:entry.amount};

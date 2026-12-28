@@ -218,6 +218,8 @@ const ledgerstudschema = new mongoose.Schema({
     // Set when the student moved to another program: this fee is closed and its money cannot be refunded or reversed again.
     programtransferid: String,
     programtransfercarried: Number,
+    // Set when the exam form of this fee was deleted and its money went to the credit ledger. programtransferid is set too, because it marks a closed fee everywhere.
+    examformarchiveid: String,
     admissionyear: {
        type: String,
     },

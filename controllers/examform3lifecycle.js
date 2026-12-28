@@ -1,8 +1,6 @@
-const router=require('express').Router(),mongoose=require('mongoose');
+const router=require('express').Router();
 const User=require('../Models/user');
-const schema=new mongoose.Schema({colid:Number,regno:String,academicyear:String,examcode:String,status:{type:String,default:'Draft'},snapshot:mongoose.Schema.Types.Mixed,result:mongoose.Schema.Types.Mixed,error:String},{timestamps:true});
-schema.index({colid:1,regno:1,academicyear:1,examcode:1},{unique:true});
-const State=mongoose.models.examform3state || mongoose.model('examform3state',schema);
+const State=require('../Models/examform3stateds');
 const wrap=fn=>async(req,res)=>{try{const input={...req.query,...req.body};const token=String(req.get('authorization')||input.token||'').replace(/^Bearer\s+/i,'');const identity=require('jsonwebtoken').verify(token,process.env.JWT_SECRET);const student=await User.findOne({colid:Number(identity.colid),email:String(identity.user||identity.email).toLowerCase(),role:/^Student$/i}).select('regno').lean();if(!student?.regno)throw Error('Student login required');if(!input.academicyear||!input.examcode)throw Error('Select academic year and exam');req.key={colid:Number(identity.colid),regno:student.regno,academicyear:String(input.academicyear),examcode:String(input.examcode)};await fn(req,res);}catch(e){res.status(e.code===11000?409:400).json({message:e.code===11000?'This exam form is already submitted or being processed':e.message});}};
 router.get('/',wrap(async(req,res)=>{
  let state=await State.findOne(req.key).lean();

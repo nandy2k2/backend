@@ -1,7 +1,7 @@
 // Exam forms of one exam, for the Exam forms popup of both exam coordinator dashboards.
 // Mounted on the dashboard router, so login, page access and program assignment are already checked.
 const Form = require('../Models/conductexamformds'), Submission = require('../Models/conductexamformsubmissionds');
-const { text, same, exact, design, matchExam } = require('../services/examFormDesign');
+const { text, same, exact, design, matchExam } = require('../services/examFormDesign'), Archive = require('../services/examFormArchive');
 const fail = (message, status = 400, errors) => { throw Object.assign(Error(message), { status, errors }); };
 
 module.exports = (router, { examScope, oid }) => {
@@ -15,14 +15,15 @@ module.exports = (router, { examScope, oid }) => {
 
   router.get('/forms', wrap(async (req, res) => {
     const { a, exam, program, own } = await scopeOf(req);
-    const [forms, others, counts] = await Promise.all([
+    const [forms, others, counts, submissions, archived] = await Promise.all([
       Form.find(own).sort({ status: 1, formname: 1 }).lean(),
       Form.find({ ...program, $or: [{ examcode: { $ne: exam.examcode } }, { academicyear: { $ne: own.academicyear } }] }).sort({ academicyear: -1, formname: 1 }).limit(200).lean(),
-      Submission.aggregate([{ $match: { colid: own.colid, programcode: own.programcode } }, { $group: { _id: { formid: '$formid', status: '$status' }, n: { $sum: 1 } } }])
+      Submission.aggregate([{ $match: { colid: own.colid, programcode: own.programcode } }, { $group: { _id: { formid: '$formid', status: '$status' }, n: { $sum: 1 } } }]),
+      Submission.countDocuments(own), Archive.count(own)
     ]);
     const total = (formid, status) => counts.filter(c => c._id.formid === formid && (!status || c._id.status === status)).reduce((n, c) => n + c.n, 0);
     res.json({
-      assignment: a, exam,
+      assignment: a, exam, totals: { submissions, archived },
       forms: forms.map(f => ({ ...f, submissions: total(f.formid), submitted: total(f.formid, 'Submitted'), outdated: !same(f.exam, exam.exam) })),
       others: others.map(f => ({ ...f, linkable: !text(f.examcode) && f.academicyear === own.academicyear && (f.examtype || 'Regular') === exam.type, submissions: total(f.formid) }))
     });
@@ -72,5 +73,9 @@ module.exports = (router, { examScope, oid }) => {
     const labels = Object.fromEntries(forms.map(f => [f.formid, Object.fromEntries((f.tabs || []).flatMap(t => (t.fields || []).map(x => [x.fieldname, x.label])))]));
     res.json({ exam, rows, labels });
   }));
+  // Deleting takes back the exam fee and the exam roll entries too, and keeps a copy in the archive. check shows what would happen.
+  router.post('/forms/submissions/check', wrap(async (req, res) => { const { own } = await scopeOf(req); res.json(await Archive.check(own, req.body.ids)); }));
+  router.post('/forms/submissions/delete', wrap(async (req, res) => { const { own } = await scopeOf(req); res.json(await Archive.remove(own, req.body.ids, { reason: req.body.reason, actor: req.actor })); }));
+  router.get('/forms/submissions/archived', wrap(async (req, res) => { const { exam, own } = await scopeOf(req); res.json({ exam, rows: await Archive.list(own) }); }));
 };
 module.exports.matchExam = matchExam;

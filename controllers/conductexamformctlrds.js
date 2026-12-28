@@ -399,6 +399,7 @@ const examLedgerFilter = ({ colid, academicyear, regno, regnos, programcode, sem
   const filter = {
     colid,
     academicyear,
+    examformarchiveid: { $in: [null, ""] }, // a deleted form: its money is in the credit ledger
     $or: [
       { feegroup: { $regex: "exam", $options: "i" } },
       { feeitem: { $regex: "exam", $options: "i" } }

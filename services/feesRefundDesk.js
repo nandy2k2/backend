@@ -170,7 +170,7 @@ async function cancelOne(actor, receiptid, reason, note) {
     const parts = reversalItems(r), snapshots = []; await lock(colid, parts.map(p => p.id), session);
     for (const p of parts) {
       const l = await Ledger.findOne({ _id: p.id, colid }).session(session).lean(), amount = paise(p.amount), name = l?.feeitem || 'A fee';
-      if (!l) throw fail('A fee of this receipt is no longer in the student ledger', 409); if (l.programtransferid) throw fail(`${name}: the student moved to another program and this fee was closed`, 409);
+      if (!l) throw fail('A fee of this receipt is no longer in the student ledger', 409); if (l.examformarchiveid) throw fail(`${name}: the exam form was deleted and this money is in the credit ledger`, 409); if (l.programtransferid) throw fail(`${name}: the student moved to another program and this fee was closed`, 409);
       if (paise(l.paid) < amount) throw fail(`${name}: the ledger shows less paid than this receipt`, 409);
       if (await capacity(l, session) < amount) throw fail(`${name}: it was refunded, or a refund is in progress. Reject or withdraw that refund first.`, 409);
       const mode = text(r.paymode).toLowerCase(), set = { paid: (paise(l.paid) - amount) / 100, balance: (paise(l.balance) + amount) / 100, status: 'pending' };
