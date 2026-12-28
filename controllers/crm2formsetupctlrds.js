@@ -14,6 +14,7 @@ const Application = require('../Models/admissionapplicationdynamic');
 const { FormMapping } = require('../Models/crm2configurationds');
 const FormDocument = require('../Models/admissionformdocument');
 const documentRules = require('../utils/admissionDocuments');
+const admissionYears = require('../utils/admissionYears');
 const setup = require('../services/crm2FormSetup');
 const formAi = require('../services/admissionFormAi');
 const { canOpen } = require('../services/crm2PageAccess');
@@ -76,6 +77,8 @@ router.post('/forms/save', guard(async (req, res) => {
   if (title.length > 200) throw fail('Form title is too long');
   const fields = setup.normaliseFields(body.fields), criteria = setup.normaliseCriteria(body.criteria), documents = documentRules.normaliseDocuments(body.documents), choice = await formAi.cleanChoice(body.criteria?.ai, colid);
   const meta = { title, level: text(input.level), description: text(input.description).slice(0, 2000), isactive: input.isactive === 'No' ? 'No' : 'Yes', user: req.actor.email };
+  // Left out by an older screen: the saved years stay as they are.
+  if (input.academicyears !== undefined) Object.assign(meta, admissionYears.cleanYears(input.academicyears, input.defaultacademicyear, (await Program.distinct('year', { colid })).map(text)));
   let form;
   if (text(input.formid)) {
     form = await Form.findOneAndUpdate({ colid, formid: text(input.formid) }, { $set: meta }, { new: true }).lean();
@@ -113,7 +116,7 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
   const [fields, documents, criteria] = await Promise.all([Field.find({ colid, ...formFilter(source.formid) }).sort({ order: 1, createdAt: 1, label: 1 }).lean(), FormDocument.find({ colid, formid: source.formid }).lean(), Criteria.findOne({ colid, formid: source.formid }).lean()]);
   if (!fields.length) throw fail('This form has no fields to copy');
   const user = req.actor.email, fresh = ({ _id, __v, createdAt, updatedAt, ...row }) => ({ ...row, colid, formid });
-  const form = await Form.create({ colid, formid, title, level: body.level === undefined ? source.level : text(body.level), description: source.description, isactive: body.active === true ? 'Yes' : 'No', user });
+  const form = await Form.create({ colid, formid, title, level: body.level === undefined ? source.level : text(body.level), description: source.description, academicyears: source.academicyears, defaultacademicyear: source.defaultacademicyear, isactive: body.active === true ? 'Yes' : 'No', user });
   try {
     await Field.insertMany(fields.map((f, i) => ({ ...fresh(f), order: (i + 1) * 10 })));
     if (documents.length) await FormDocument.insertMany(documents.map(d => ({ ...fresh(d), formname: title, user })));

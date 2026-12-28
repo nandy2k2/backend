@@ -1,5 +1,6 @@
 const AdmissionFormField = require('./../Models/admissionformfield');
 const { admissionProblem } = require('../services/programAdmission');
+const admissionYears = require('../utils/admissionYears');
 const { syncApplication } = require('../services/crm2ApplicationLead');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
 const addressBlock = require('../utils/admissionAddressBlock');
@@ -311,7 +312,8 @@ exports.getForm = async (req, res) => {
     if (formid === 'default') await ensureDefaultForm(colid);
     const data = await AdmissionDynamicForm.findOne({ colid, formid, isactive: 'Yes' });
     if (!data) return res.status(404).json({ msg: 'Admission form not found' });
-    res.json(data);
+    const { years, defaultyear } = admissionYears.yearsOf(data);
+    res.json({ ...data.toObject(), academicyears: years, defaultacademicyear: defaultyear });
   } catch (err) {
     res.status(500).json({ msg: err.message });
   }
@@ -971,6 +973,8 @@ exports.saveDraftApplication = async (req, res) => {
         return res.status(400).json({ msg: 'Submitted application cannot be edited' });
       }
       // An earlier draft can still be saved; choosing another program needs one that is open.
+      const yearClosed = req.body.smartform && current.academicyear !== payload.academicyear && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
+      if (yearClosed) return res.status(400).json({ msg: yearClosed });
       const closed = (current.programcode !== payload.programcode || current.academicyear !== payload.academicyear) && await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
       if (closed) return res.status(400).json({ msg: closed });
       const data = await AdmissionApplication.findOneAndUpdate(
@@ -983,6 +987,8 @@ exports.saveDraftApplication = async (req, res) => {
       return res.json(normalizeApplicationResponse(repaired));
     }
 
+    const yearClosed = req.body.smartform && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
+    if (yearClosed) return res.status(400).json({ msg: yearClosed });
     const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
     if (closed) return res.status(400).json({ msg: closed });
     const generatedId = new mongoose.Types.ObjectId();
@@ -1030,6 +1036,8 @@ exports.submitDraftApplication = async (req, res) => {
     if (current.applicationstatus !== 'Draft') {
       return res.status(400).json({ msg: 'Only draft applications can be submitted from this page' });
     }
+    const yearClosed = req.body.smartform && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
+    if (yearClosed) return res.status(400).json({ msg: yearClosed });
 
     const data = await AdmissionApplication.findOneAndUpdate(
       { _id: req.body.id, colid: payload.colid },

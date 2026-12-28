@@ -6,6 +6,9 @@ const AdmissionDynamicFormSchema = new mongoose.Schema({
   title: String,
   level: String,
   description: String,
+  // Years offered on the first step (utils/admissionYears.js); empty means only its fallback year.
+  academicyears: { type: [String], default: undefined },
+  defaultacademicyear: String,
   isactive: {
     type: String,
     default: 'Yes'
