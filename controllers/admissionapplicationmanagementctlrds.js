@@ -395,7 +395,7 @@ exports.generalAdmissionBulkAdmit = async (req, res) => {
         section,
         gender: clean(application.gender) || 'NA',
         state: clean(application.state || application.extraFields?.state || application.permanent_state) || 'NA',
-        city: clean(application.city || application.extraFields?.city) || 'NA',
+        city: clean(application.city || application.extraFields?.city || application.permanent_city) || 'NA',
         district: clean(application.district || application.extraFields?.district || application.permanent_district) || 'NA',
         pincode: clean(application.pincode || application.pin || application.extraFields?.pincode || application.permanent_pin) || 'NA',
         department: program,

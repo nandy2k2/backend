@@ -52,6 +52,7 @@ router.use('/qr', counterQr.staff);
 router.use('/credit', require('./creditLedger'));
 router.use('/desk', require('./feesDesk'));
 router.use('/awards', require('./feeAwards'));
+router.use('/admission-fees', require('./admissionFees').staff);
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.

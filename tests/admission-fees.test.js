@@ -1,0 +1,43 @@
+// Runs only with a throwaway replica set: DESK_DB=mongodb://127.0.0.1:27998/desk?replicaSet=r0
+const test = require('node:test'), assert = require('node:assert/strict'), mongoose = require('mongoose');
+const F = require('../services/admissionFees'), P = require('../services/applicantFeePay'), G = require('../services/counterQrPayment');
+test('amounts and return address', () => {
+  for (const v of ['', 'x', 0, -5, 0.5, 1.234, 1e9]) assert.ok(F.amountOf(v).error, String(v)); assert.equal(F.amountOf('1,500').amount, 1500);
+  assert.equal(P.backTo('https://a.in/admission-apply-smart?applicationid=1&status=FAILED&refno=x', 'https://a.in'), 'https://a.in/admission-apply-smart?applicationid=1');
+  for (const u of ['javascript:alert(1)', 'https://evil.in/x', 'https://u:p@a.in']) assert.throws(() => P.backTo(u, 'https://a.in'));
+  assert.throws(() => F.kindOf('constructor'));
+});
+test('database', { skip: !process.env.DESK_DB }, async t => {
+  await mongoose.connect(process.env.DESK_DB, { dbName: 'admission_fees_test' }); await mongoose.connection.dropDatabase();
+  const col = n => mongoose.connection.collection(n), M = m => require(`../Models/${m}`), App = M('admissionapplicationdynamic'), Pay = M('applicantfeepaymentds'), Credit = M('creditledgerds'), Ebz = M('easebuzzpaymentds'), actor = { colid: 7, email: 'staff@example.com' };
+  t.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); }); await Pay.init();
+  await M('mprograms').collection.insertMany([['BBA', 7], ['BCA', 7], ['BSC', 7], ['LAW', 8]].map(([c, colid]) => ({ colid, year: '2026-27', program: `Program ${c}`, programcode: c })));
+  await F.save(actor, 'application', { academicyear: '2026-27', programcodes: ['BBA', 'bca'], amount: 500 });
+  await assert.rejects(F.save(actor, 'application', { academicyear: '2026-27', programcodes: ['BCA'], amount: 9 }), /already has/); await assert.rejects(F.save(actor, 'application', { academicyear: '2026-27', programcodes: ['LAW'], amount: 9 }), /not in Program master/);
+  const checked = await F.checkRows(7, 'provisional', [{ academicyear: '2026-27', programcode: 'BCA', amount: '5000' }, { academicyear: '2026-27', programcode: 'bca', amount: 1 }, { academicyear: '2026-27', programcode: 'BSC', amount: '' }]); assert.deepEqual(checked.map(r => !!r.error), [false, true, true]);
+  assert.equal((await F.upload(actor, 'provisional', [{ academicyear: '2026-27', programcode: 'BCA', amount: '5000' }]))[0].status, 'Saved');
+  const list = await F.list(7, 'application'); assert.equal(list.rows.length, 2); assert.equal(list.rows.find(r => r.programcode === 'BCA').amount, 500);
+  const bba = list.rows.find(r => r.programcode === 'BBA'); await F.save(actor, 'application', { id: bba._id, academicyear: '2026-27', programcode: 'BBA', amount: 600, active: 'No' }); await assert.rejects(F.save({ ...actor, colid: 8 }, 'application', { id: bba._id }), /deleted/); await assert.rejects(F.remove(8, 'application', bba._id));
+  assert.deepEqual((await F.summary(7, '2026-27')).application, { programs: 1, missing: 2, min: 500, max: 500 });
+  // three gateways are set up; each start and each confirmation is faked
+  await M('cashfreeconfigds').collection.insertOne({ colid: 7, isactive: true, configscope: 'Client', environment: 'sandbox', updatedAt: new Date() }); await M('easebuzzgatewayds').collection.insertOne({ colid: 7, isactive: true, environment: 'test', merchantid: 'k', salt: 's' }); await M('icicigatewayds').collection.insertOne({ colid: 7, isactive: true, environment: 'test', programcode: '' });
+  const make = async (n, more = {}) => { const _id = new mongoose.Types.ObjectId(); await App.collection.insertOne({ _id, colid: 7, formid: 'ug', applicationid: String(_id), name: `Student ${n}`, email: `s${n}@example.com`, phone: `900000000${n}`, academicyear: '2026-27', programapplied: 'Program BCA', programcode: 'BCA', applicationstatus: 'Applied', paymentstatus: 'Not Required', provisionalpaymentstatus: 'Not Required', ...more }); return { colid: 7, applicationid: String(_id) }; };
+  const real = { fetch: global.fetch, confirmed: G.confirmed }; let calls = 0; t.after(() => { global.fetch = real.fetch; });
+  global.fetch = async (url, o) => { calls += 1; const b = String(o?.body || ''); if (/cashfree/.test(url)) { if (o.method === 'POST') { assert.equal(JSON.parse(b).order_amount, 500); return { ok: true, json: async () => ({ payment_session_id: 'sess', cf_order_id: 1, order_status: 'ACTIVE' }) }; } const id = decodeURIComponent(url.split('/orders/')[1]); return { ok: true, json: async () => ({ order_id: id, order_status: paidCash ? 'PAID' : 'ACTIVE', order_amount: cashAmount, order_currency: 'INR', cf_order_id: 1 }) }; } if (/easebuzz/.test(url)) return { ok: true, json: async () => ({ status: 1, data: 'abc' }) }; throw Error(`unexpected ${url}`); };
+  let paidCash = false, cashAmount = 500; const req = { headers: { origin: 'https://a.in', host: 'api.a.in' }, protocol: 'https' }, go = (who, kind, gateway) => P.start({ ...who, kind, gateway, amount: 1, returnurl: 'https://a.in/admission-apply-smart?colid=7' }, req);
+  const age = () => Pay.updateMany({}, { $set: { checkedAt: new Date(0) } });
+  const a = await make(1), o = await P.options(a); assert.deepEqual(o.gateways.map(g => g.key).sort(), ['cashfree', 'easebuzz', 'icici']); assert.deepEqual(o.fees.map(f => [f.kind, f.amount, f.status]), [['Application', 500, 'Pending'], ['Provisional', 5000, 'Pending']]); assert.ok(!JSON.stringify(o).includes('example.com'));
+  assert.equal((await go(a, 'Application', 'cashfree')).sessionid, 'sess'); assert.equal((await go(a, 'Application', 'cashfree')).sessionid, 'sess'); assert.equal((await Pay.findOne({ applicationid: a.applicationid })).attempts.length, 1);
+  assert.equal((await P.options(a, true)).fees[0].status, 'Pending'); paidCash = true; await age(); assert.equal((await P.options(a)).fees[0].status, 'Paid'); let app = await App.findById(a.applicationid).lean(); assert.equal(app.paymentstatus, 'SUCCESS'); assert.equal(app.paidamount, 500); assert.deepEqual(await go(a, 'Application', 'easebuzz'), { settled: true });
+  // Easebuzz provisional: only its verified callback counts, and the credit ledger gets it once
+  assert.match((await go(a, 'Provisional', 'easebuzz')).paymenturl, /pay\/abc$/); const e = await Ebz.findOne({ source: 'ApplicantFee' }).lean(); assert.equal(e.amount, 5000); assert.equal(e.type, 'Admission'); assert.equal(e.applicationid, '');
+  await Ebz.updateOne({ _id: e._id }, { $set: { status: 'SUCCESS', paidamount: 5000 } }); await P.notified(e); await P.notified(e); app = await App.findById(a.applicationid).lean(); assert.equal(app.provisionalpaymentstatus, 'SUCCESS'); assert.equal(app.provisionalpaidamount, 5000);
+  const credit = await Credit.find({ colid: 7 }).lean(); assert.equal(credit.length, 1); assert.equal(credit[0].amount, 5000); assert.match(credit[0].paydetails, /Easebuzz/);
+  // wrong amount, second payment, drafts, other institution
+  const b = await make(2); await go(b, 'Application', 'cashfree'); cashAmount = 1; await age(); assert.equal((await P.options(b)).fees[0].status, 'Checking'); assert.equal((await App.findById(b.applicationid).lean()).paymentstatus, 'Not Required'); assert.deepEqual(await go(b, 'Application', 'cashfree'), { settled: true }); cashAmount = 500;
+  const c = await make(3); await go(c, 'Application', 'cashfree'); await App.updateOne({ _id: c.applicationid }, { $set: { paymentstatus: 'Paid', paymentrefno: 'CASH-1' } }); await age(); await P.options(c); app = await App.findById(c.applicationid).lean(); assert.equal(app.paymentrefno, 'CASH-1');
+  const pays = (await P.payments(7, 'application')).rows; assert.equal(pays.filter(r => r.status === 'Review').length, 2); const bad = pays.find(r => /second payment/.test(r.problem)); await assert.rejects(P.close(actor, bad._id, 'x')); assert.equal((await P.close(actor, bad._id, 'Refunded in the gateway')).status, 'Closed'); await assert.rejects(P.recheck(8, bad._id), /not found/); assert.equal((await P.payments(8, 'application')).rows.length, 0);
+  const d = await make(4, { applicationstatus: 'Draft' }); await assert.rejects(P.options(d), /Submit/); await assert.rejects(P.options({ ...a, colid: 8 }), /not found/); await assert.rejects(P.options({ colid: 7, applicationid: { $ne: 1 } }), /not found/); await assert.rejects(go(await make(5), 'Application', 'x'), /payment option/);
+  await M('mastergatewayds').collection.insertOne({ colid: 7, gatewayname: 'ICICI Bank', status: 'Not active' }); assert.ok(!(await P.gateways(7, 'BCA')).some(g => g.key === 'icici'));
+  assert.equal((await F.list(7, 'application')).rows.find(r => r.programcode === 'BCA').paidcount, 2); assert.ok(calls > 0);
+});

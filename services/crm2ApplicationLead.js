@@ -24,7 +24,7 @@ function detailsOf(a) {
   const out = {}, put = (f, v) => { const d = allowed.get(f), s = typeof v === 'number' ? v : text(v).slice(0, 500); if (!d || out[f] !== undefined || s === '' || s === 0) return; if (d.type === 'Number') { if (Number.isFinite(Number(s))) out[f] = Number(s); } else if (d.options.length) { const o = d.options.find(x => low(x) === low(s)); if (o) out[f] = o; } else out[f] = String(s); };
   put('academicyear', a.academicyear); put('gender', a.gender); put('category', a.category);
   put('address', a.address || a.permanent_address); put('pincode', a.pin || a.permanent_pin);
-  put('country', a.country_form || a.permanent_country); put('state', a.state_form || a.permanent_state); put('city', a.district_form || a.permanent_district);
+  put('country', a.country_form || a.permanent_country); put('state', a.state_form || a.permanent_state); put('city', a.permanent_city || a.district_form || a.permanent_district);
   put('permanentaddress', a.permanent_address); put('presentaddress', a.correspondence_address);
   put('10thboard', a.board_10th); put('10thmarks', Number(a.marks_10) || 0); put('12thboard', a.board_12th); put('12thmarks', Number(a.marks_12) || 0);
   for (const [k, v] of Object.entries(a.extraFields && typeof a.extraFields === 'object' ? a.extraFields : {})) { const f = EXTRA[low(k).replace(/[^a-z]/g, '')]; if (f && ['string', 'number'].includes(typeof v)) put(f, v); }

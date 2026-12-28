@@ -10,6 +10,7 @@ const Program = require('../Models/mprograms');
 const Form = require('../Models/admissiondynamicform');
 const Field = require('../Models/admissionformfield');
 const Criteria = require('../Models/admissionvalidationcriteria');
+const Application = require('../Models/admissionapplicationdynamic');
 const { FormMapping } = require('../Models/crm2configurationds');
 const FormDocument = require('../Models/admissionformdocument');
 const documentRules = require('../utils/admissionDocuments');
@@ -37,6 +38,8 @@ const guard = fn => async (req, res) => {
     res.status(status).json({ success: false, message: e.code === 11000 ? 'A form with this ID already exists' : e.message });
   }
 };
+// Fields taken out of a form go to the end, so they never disturb the order of its pages and sections.
+const REMOVED_ORDER = 1000000;
 // The default form also owns old fields saved without a form id.
 const formFilter = formid => (formid === 'default' ? { $or: [{ formid }, { formid: { $exists: false } }] } : { formid });
 const formOf = async (colid, formid) => { const f = await Form.findOne({ colid, formid }).lean(); if (!f) throw fail('Form not found', 404); return f; };
@@ -88,11 +91,39 @@ router.post('/forms/save', guard(async (req, res) => {
   await Field.bulkWrite(fields.map(f => ({ updateOne: { filter: { colid, fieldname: f.fieldname, ...filter }, update: { $set: { ...f, formid: form.formid, colid } }, upsert: true } })), { ordered: false });
   // Fields taken out of the builder are switched off, not deleted: submitted applications still refer to them.
   const removed = existing.filter(f => !keep.has(f.fieldname)).map(f => f.fieldname);
-  if (removed.length) await Field.updateMany({ colid, ...filter, fieldname: { $in: removed } }, { $set: { isactive: 'No' } });
+  if (removed.length) await Field.updateMany({ colid, ...filter, fieldname: { $in: removed } }, { $set: { isactive: 'No', order: REMOVED_ORDER } });
   await Criteria.findOneAndUpdate({ colid, formid: form.formid }, { $set: { formname: form.title, ...criteria, user: req.actor.email, ...(choice ? { ai: choice } : {}) }, ...(choice === null ? { $unset: { ai: 1 } } : {}) }, { upsert: true });
   if (documents) await documentRules.saveDocuments(FormDocument, { colid, form, user: req.actor.email }, documents, body.removeddocuments);
   await FormMapping.updateMany({ colid, formid: form.formid }, { $set: { formtitle: form.title } });
   res.json({ success: true, message: `${form.title} saved · ${fields.filter(f => f.isactive === 'Yes').length} active fields`, formid: form.formid, removed });
+}));
+
+// A separate form with the same fields, documents, criteria and AI choice. Program assignments and applications stay
+// with the original. An ID left over from an older form is refused, so the copy never picks up its records.
+const taken = async (colid, formid) => (await Promise.all([Form, Field, Criteria, FormDocument, FormMapping, Application].map(M => M.exists({ colid, formid })))).some(Boolean);
+router.post('/forms/:formid/duplicate', guard(async (req, res) => {
+  const colid = req.colid, source = await formOf(colid, text(req.params.formid)), body = req.body || {}, title = text(body.title);
+  if (!title) throw fail('Enter a title for the new form');
+  if (title.length > 200) throw fail('Form title is too long');
+  if ((await Form.find({ colid }).select('title').lean()).some(f => text(f.title).toLowerCase() === title.toLowerCase())) throw fail(`Another form is already named "${title}"`, 409);
+  const asked = text(body.newformid), base = setup.cleanFormId(asked || title).slice(0, 100);
+  let formid = base;
+  if (asked && await taken(colid, formid)) throw fail(`The form ID "${formid}" is already used. Type a different one.`, 409);
+  for (let n = 2; !asked && await taken(colid, formid); n += 1) { if (n > 200) throw fail('Type a form ID for the new form'); formid = `${base}_${n}`; }
+  const [fields, documents, criteria] = await Promise.all([Field.find({ colid, ...formFilter(source.formid) }).sort({ order: 1, createdAt: 1, label: 1 }).lean(), FormDocument.find({ colid, formid: source.formid }).lean(), Criteria.findOne({ colid, formid: source.formid }).lean()]);
+  if (!fields.length) throw fail('This form has no fields to copy');
+  const user = req.actor.email, fresh = ({ _id, __v, createdAt, updatedAt, ...row }) => ({ ...row, colid, formid });
+  const form = await Form.create({ colid, formid, title, level: body.level === undefined ? source.level : text(body.level), description: source.description, isactive: body.active === true ? 'Yes' : 'No', user });
+  try {
+    await Field.insertMany(fields.map((f, i) => ({ ...fresh(f), order: (i + 1) * 10 })));
+    if (documents.length) await FormDocument.insertMany(documents.map(d => ({ ...fresh(d), formname: title, user })));
+    const { provider, keyid, model } = criteria?.ai || {};
+    if (criteria) await Criteria.create({ colid, formid, formname: title, mandatorycriteria: criteria.mandatorycriteria, validationcriteria: criteria.validationcriteria, user, ...(provider ? { ai: { provider, keyid, model } } : {}) });
+  } catch (e) { // never leave half a copy
+    await Promise.all([Field, FormDocument, Criteria].map(M => M.deleteMany({ colid, formid }))); await Form.deleteOne({ _id: form._id });
+    throw e;
+  }
+  res.json({ success: true, message: `${title} created from ${source.title}`, formid });
 }));
 
 router.post('/forms/:formid/status', guard(async (req, res) => {

@@ -22,6 +22,7 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, year
     return { errors: e, value: { academicyear: text(p?.academicyear), program: text(p?.program), programcode: text(p?.programcode), quota, uniquekey: [p?.academicyear, p?.programcode, quota].map(key).join('|') } };
   }
   const names = n => Array.from({ length: n }, (_, i) => String(i + 1)), entryOf = (colid, t) => FeeEntry.findOne({ colid, uniquekey: t.uniquekey }).lean();
+  require('./menuRegistration')(router, { may, run, fail, stop, oid, list, rowsOf, exact, yearsOf, by, termsOf });
   router.get('/feeentry/one', may('feeentry'), run(async (req, a) => {
     const t = await target(a.colid, req.query); stop(t.errors); const [heads, terms, old] = await Promise.all([headsOf(a.colid), termsOf(a.colid, t.value.academicyear, t.value.programcode), entryOf(a.colid, t.value)]), n = Math.max(terms.n, old?.semesters.length || 0);
     return { semesters: names(n), from: terms.from, heads: heads.map(h => ({ _id: String(h._id), feeshead: h.feeshead, feetype: h.feetype, applies: h.applies })), amounts: Object.fromEntries((old?.rows || []).map(r => [r.headid, r.amounts])), rev: old?.rev || 0 };

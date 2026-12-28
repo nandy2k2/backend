@@ -19,18 +19,23 @@ test('required, half-filled and wrong PIN addresses are refused', () => {
   assert.equal(A.addressProblem({ ...both, permanent_country: 'Nepal', permanent_pin: '44600' }, true), '');
 });
 test('draft save stores both addresses and submit checks the form that has the block', async t => {
-  let created; t.mock.method(Application, 'exists', async () => null); t.mock.method(Application, 'create', async d => { created = d; return d; }); t.mock.method(Application, 'findOne', async () => null);
-  t.mock.method(Field, 'findOne', q => { assert.equal(q.colid, 30); assert.equal(q.type, 'addresspanel2'); return { select: () => ({ lean: async () => ({ isrequired: 'Yes' }) }) }; });
+  let created, blockType = 'addresspanel2'; t.mock.method(Application, 'exists', async () => null); t.mock.method(Application, 'create', async d => { created = d; return d; }); t.mock.method(Application, 'findOne', async () => null);
+  t.mock.method(Field, 'findOne', q => { assert.equal(q.colid, 30); assert.deepEqual(q.type.$in, A.TYPES); return { select: () => ({ lean: async () => ({ isrequired: 'Yes', type: blockType }) }) }; });
   t.mock.method(require('../Models/admissionformdocument'), 'find', () => ({ sort: () => ({ lean: async () => [] }) }));
   const base = { colid: 30, formid: 'ug', email: 'n@x.in', phone: '9111111111', dateofbirth: '2000-01-01' };
   await call(C.saveDraftApplication, { ...base, ...perm, correspondence_same: 'Yes' }); assert.equal(created.permanent_state, 'Maharashtra'); assert.equal(created.correspondence_state, 'Maharashtra'); assert.equal(created.correspondence_same, 'Yes');
   const bad = await call(C.submitDraftApplication, { ...base, id: 'b1', smartform: true, ...perm }); assert.equal(bad.code, 400); assert.match(bad.data.msg, /Correspondence address/);
   assert.equal((await call(C.submitDraftApplication, { ...base, id: 'b1', smartform: true, ...perm, correspondence_same: 'Yes' })).code, 404); // passed the address check
+  blockType = 'addresspanel3'; const send = more => call(C.submitDraftApplication, { ...base, id: 'b1', smartform: true, ...perm, correspondence_same: 'Yes', ...more });
+  assert.match((await send()).data.msg, /Permanent address: city is missing/); assert.equal((await send({ permanent_city: 'Baramati' })).code, 404);
+  await call(C.saveDraftApplication, { ...base, ...perm, permanent_city: 'Baramati', correspondence_same: 'Yes' }); assert.deepEqual([created.permanent_city, created.correspondence_city], ['Baramati', 'Baramati']);
 });
 test('a form can have the block once, and it can be required', async t => {
-  t.mock.method(Field, 'exists', async q => (q.type === 'addresspanel2' && q.colid === 30 ? { _id: 'f1' } : null)); t.mock.method(Field, 'create', async d => d);
+  t.mock.method(Field, 'exists', async q => (q.$or?.[1].type.$in.includes('addresspanel2') && q.$or[1].isactive.$ne === 'No' && q.colid === 30 ? { _id: 'f1' } : null)); t.mock.method(Field, 'create', async d => d);
   const add = (type, colid = 30) => call(C.createField, { colid, formid: 'ug', label: 'Address block 2', fieldname: 'again', type });
-  assert.match((await add('addresspanel2')).data.msg, /already on this form/); assert.equal((await add('addresspanel2', 31)).data.type, 'addresspanel2'); assert.equal((await add('text')).code, 200);
+  assert.match((await add('addresspanel2')).data.msg, /already has Address block/); assert.equal((await add('addresspanel3')).code, 400); assert.equal((await add('addresspanel2', 31)).data.type, 'addresspanel2'); assert.equal((await add('text')).code, 200);
   const [f] = setup.normaliseFields([{ label: 'Address 2', type: 'addresspanel2', isrequired: true }]); assert.equal(f.fieldname, 'address_panel_2'); assert.equal(f.isrequired, 'Yes');
   assert.throws(() => setup.normaliseFields([{ label: 'A', type: 'addresspanel2' }, { label: 'B', type: 'addresspanel2', fieldname: 'b' }]), /only once/);
+  const pair = hidden => setup.normaliseFields([{ label: 'Old', type: 'addresspanel2', isactive: hidden }, { label: 'New', type: 'addresspanel3', isrequired: true }]);
+  assert.throws(() => pair('Yes'), /not both/); assert.deepEqual(pair('No').map(x => [x.fieldname, x.isrequired]), [['address_panel_2', 'No'], ['address_panel_3', 'Yes']]);
 });

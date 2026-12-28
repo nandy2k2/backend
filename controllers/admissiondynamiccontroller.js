@@ -448,7 +448,7 @@ exports.createField = async (req, res) => {
       return res.status(400).json({ msg: 'Field label is required' });
     }
 
-    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid: cleanFormId(req.body.formid) }, req.body.type)) return res.status(400).json({ msg: 'Address block 2 is already on this form' });
+    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid: cleanFormId(req.body.formid) }, req.body.type)) return res.status(400).json({ msg: addressBlock.TAKEN });
 
     const data = await AdmissionFormField.create({
       colid: Number(req.body.colid),
@@ -495,7 +495,7 @@ exports.bulkCreateFields = async (req, res) => {
       }
 
       try {
-        if (await addressBlock.blockTaken(AdmissionFormField, { colid, formid }, item.type || item.Type, { fieldname: { $ne: fieldname } })) throw new Error('Address block 2 is already on this form');
+        if (await addressBlock.blockTaken(AdmissionFormField, { colid, formid }, item.type || item.Type, { fieldname: { $ne: fieldname } })) throw new Error(addressBlock.TAKEN);
         await AdmissionFormField.findOneAndUpdate(
           { colid, formid, fieldname },
           {
@@ -531,7 +531,7 @@ exports.updateField = async (req, res) => {
     const formFilter = formid === 'default'
       ? { $or: [{ formid }, { formid: { $exists: false } }] }
       : { formid };
-    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid }, req.body.type, { _id: { $ne: req.body.id } })) return res.status(400).json({ msg: 'Address block 2 is already on this form' });
+    if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid }, req.body.type, { _id: { $ne: req.body.id } })) return res.status(400).json({ msg: addressBlock.TAKEN });
     const data = await AdmissionFormField.findOneAndUpdate(
       { _id: req.body.id, colid: Number(req.body.colid), ...formFilter },
       {

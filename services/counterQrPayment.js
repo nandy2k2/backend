@@ -252,4 +252,4 @@ async function close(row, actor, note) {
   if (done.creditamount) await require('./creditLedger').release(done.colid, `${done.transactionid}-CR`);
   return done;
 }
-module.exports = { NAMES, MINUTES, fail, gateways, confirmed, create, start, refresh, sweep, post, cancel, retry, close, view, statusOf, link, cleanItems, cleanOrigin, iciciPaid, indiaDay };
+module.exports = { cashfree, cashfreeConfig, run, emailOf, phoneOf, NAMES, MINUTES, fail, gateways, confirmed, create, start, refresh, sweep, post, cancel, retry, close, view, statusOf, link, cleanItems, cleanOrigin, iciciPaid, indiaDay };

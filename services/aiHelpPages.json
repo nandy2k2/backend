@@ -71,6 +71,11 @@
   },
   {
     "group": "Menu Students",
+    "title": "Registration",
+    "path": "/menu-students/registration"
+  },
+  {
+    "group": "Menu Students",
     "title": "Fees collection",
     "path": "/menu-students/fees-collection"
   },
@@ -5233,6 +5238,11 @@
     "group": "Settings",
     "title": "Finance dummy data generator",
     "path": "/settings-finance-dummy-data"
+  },
+  {
+    "group": "Settings",
+    "title": "GST data generator",
+    "path": "/settings-gst-data-generator"
   },
   {
     "group": "Settings",

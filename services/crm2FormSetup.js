@@ -1,6 +1,7 @@
 // CRM 2 form setup: admission forms built in the drag-and-drop builder. Uses the same records as Dynamic admission
 // form (admissiondynamicform + admissionformfield), its validation criteria (admissionvalidationcriteria, used by AI
 // application validation) and CRM 2 Program form mapping (crm2programformmappingds).
+const address = require('../utils/admissionAddressBlock');
 const text = v => String(v ?? '').trim();
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -9,9 +10,9 @@ const cleanName = v => text(v).replace(/[^a-zA-Z0-9_]/g, '_').replace(/_+/g, '_'
 const cleanFormId = v => cleanName(v) || 'default';
 
 // Types the applicant pages render. Panels are whole blocks (address, education) and may appear once per form.
-const TYPES = ['text', 'number', 'date', 'dropdown', 'textarea', 'addresspanel', 'addresspanel2', 'educationpanel10th', 'educationpanel12th', 'educationpanelug', 'educationpanelpg'];
+const TYPES = ['text', 'number', 'date', 'dropdown', 'textarea', 'addresspanel', 'addresspanel2', 'addresspanel3', 'educationpanel10th', 'educationpanel12th', 'educationpanelug', 'educationpanelpg'];
 const PANELS = new Set(TYPES.filter(t => t.includes('panel')));
-const PANEL_NAMES = { addresspanel: 'address_panel', addresspanel2: 'address_panel_2', educationpanel10th: 'education_10th', educationpanel12th: 'education_12th', educationpanelug: 'education_ug', educationpanelpg: 'education_pg' };
+const PANEL_NAMES = { addresspanel: 'address_panel', addresspanel2: 'address_panel_2', addresspanel3: 'address_panel_3', educationpanel10th: 'education_10th', educationpanel12th: 'education_12th', educationpanelug: 'education_ug', educationpanelpg: 'education_pg' };
 const yesNo = v => (v === true || /^(yes|true|1)$/i.test(text(v)) ? 'Yes' : 'No');
 
 // Validate the builder's fields and give each its page, section and global order (applicant pages sort by order).
@@ -37,10 +38,11 @@ function normaliseFields(input) {
     out.push({
       fieldname, label, type, options,
       page: text(f.page) || 'Page 1', section: text(f.section) || 'Additional Details',
-      isrequired: PANELS.has(type) && type !== 'addresspanel2' ? 'No' : yesNo(f.isrequired), isactive: f.isactive === undefined ? 'Yes' : yesNo(f.isactive),
+      isrequired: PANELS.has(type) && !address.TYPES.includes(type) ? 'No' : yesNo(f.isrequired), isactive: f.isactive === undefined ? 'Yes' : yesNo(f.isactive),
       order: (i + 1) * 10
     });
   });
+  if (out.filter(f => address.TYPES.includes(f.type) && f.isactive === 'Yes').length > 1) throw fail('Use Address block 2 or Address block 3, not both');
   if (!out.some(f => f.isactive === 'Yes')) throw fail('Add at least one active field');
   return out;
 }

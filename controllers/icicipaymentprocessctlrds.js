@@ -339,6 +339,7 @@ exports.handleIciciPaymentCallback = async (req, res) => {
     payment.gatewayresponse = { ...(payment.gatewayresponse || {}), callbackResponse: params };
     await payment.save();
     await updateAdmissionPayment(payment, params);
+    if (payment.source === "ApplicantFee") await require("../services/applicantFeePay").notified(payment);
     if (payment.source === "StudentFeesOnline" || payment.studentonlinepaymentid) {
       if (payment.status === "SUCCESS") {
         await studentOnlinePaymentController.settleSuccessfulStudentOnlinePayment(payment, params);

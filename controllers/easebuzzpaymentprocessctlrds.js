@@ -267,6 +267,7 @@ exports.handleEasebuzzPaymentCallback = async (req, res) => {
       if (provisionalPayment && isSuccess) await require("../services/creditLedger").fromProvisional(payment, "easebuzz");
     }
 
+    if (payment.source === "ApplicantFee") await require("../services/applicantFeePay").notified(payment);
     if (payment.source === "StudentFeesOnline" || payment.studentonlinepaymentid) {
       if (isSuccess) {
         await studentOnlinePaymentController.settleSuccessfulStudentOnlinePayment(payment, params);
