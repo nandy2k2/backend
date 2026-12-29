@@ -42,7 +42,9 @@ exports.getMenuAccessRules = async (req, res) => {
         for(const path of denied)if(!data.some(row=>row.path===path))data.push({colid:access.colid,role:access.actor.role,path,access:'Deny',userDenied:true});
       }
     }
-    res.json({ status: 'Success', data });
+    // The arranged menu order of the role. The menu must still open when it cannot be read.
+    const order=access?await require('../services/roleMenuOrder').forMenu(access.colid,access.actor.role).catch(()=>undefined):undefined;
+    res.json({ status: 'Success', data, ...(order?{order}:{}) });
   } catch (err) {
     res.status(500).json({ status: 'Failed', message: err.message });
   }

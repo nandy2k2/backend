@@ -163,7 +163,8 @@ router.get('/umd/roles',auth('umd',async(req,res,a)=>{
   Menu.aggregate([{$match:{colid,access:'Allow'}},{$group:{_id:{role:'$role',group:{$ifNull:['$groupname','$menugroup']}},pages:{$sum:1}}}])
  ]);
  const scopes=await StudentMenu.aggregate([{$match:{colid}},{$group:{_id:{academicyear:'$academicyear',programcode:'$programcode'},pages:{$sum:1}}}]);
- res.json(umd.summarise(master,users,access,scopes));
+ const arranged=new Set(await require('../Models/rolemenuorderds').distinct('rolekey',{colid}));
+ res.json(umd.summarise(master,users,access,scopes).map(r=>({...r,menuorder:arranged.has(r.name.toLowerCase())})));
 }));
 router.get('/umd/users',auth('umd',async(req,res,a)=>{
  const role=umdRole(req.query.role),search=text(req.query.search),skip=Math.max(0,Math.min(100000,Number(req.query.skip)||0));
@@ -267,5 +268,28 @@ router.post('/umd/student-menu',auth('umd',async(req,res,a)=>{
  if(remove.length)await StudentMenu.deleteMany({...scope,path:{$in:remove}});
  if(add.length)await StudentMenu.bulkWrite(add.map((item,index)=>({updateOne:{filter:{...scope,path:item.path},update:{$setOnInsert:{...scope,program:text(req.body.program).slice(0,300),menugroup:item.menugroup,groupname:item.menugroup,title:item.title,path:item.path,order:item.order??index,user:a.email,status1:'Active',comments:'NA'}},upsert:true}})),{ordered:false});
  res.json({message:`Student menu saved: ${add.length} added, ${remove.length} removed`});
+}));
+/* ---------- menu order of a role (services/roleMenuOrder.js) ---------- */
+const menuOrder=require('../services/roleMenuOrder');
+const orderRole=async(value,colid)=>{
+ const role=umdRole(value);
+ if(/^Sysadmin$/i.test(role))throw Error('Sysadmin always sees the standard menu order');
+ const known=/^(Student|All)$/i.test(role)||(await roles(colid)).some(r=>r.name.toLowerCase()===role.toLowerCase())||await User.exists({colid,role:exact(role)})||await Menu.exists({colid,role:exact(role)});
+ if(!known)throw Error('This role does not exist for your institution');
+ return role;
+};
+router.get('/umd/menu-order',auth('umd',async(req,res,a)=>{
+ const role=await orderRole(req.query.role,a.colid),saved=await menuOrder.get(a.colid,role);
+ // Student menus are made for each program, so every heading and page in use there can be arranged.
+ const extra=umd.isStudent(role)?(await StudentMenu.aggregate([{$match:{colid:a.colid,status1:{$ne:'Inactive'}}},{$sort:{order:1}},{$group:{_id:{group:{$ifNull:['$groupname','$menugroup']},path:'$path'},title:{$first:'$title'},order:{$min:'$order'}}},{$sort:{order:1}},{$limit:6000}])).map(r=>({group:text(r._id.group)||'Student',path:r._id.path,title:r.title})):[];
+ res.json({...saved,extra});
+}));
+router.post('/umd/menu-order',auth('umd',async(req,res,a)=>{
+ const role=await orderRole(req.body.role,a.colid);
+ try{res.json({message:`Menu order of ${role} saved`,...await menuOrder.save(a.colid,role,req.body.groups,req.body.revision,a.email)});}
+ catch(e){if(e.status===409)return res.status(409).json({message:e.message});throw e;}
+}));
+router.post('/umd/menu-order/reset',auth('umd',async(req,res,a)=>{
+ const role=await orderRole(req.body.role,a.colid);await menuOrder.reset(a.colid,role);res.json({message:`${role} has the standard menu order again`,groups:[],revision:0});
 }));
 module.exports=router;
