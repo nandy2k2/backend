@@ -2,6 +2,7 @@ const AdmissionFormField = require('./../Models/admissionformfield');
 const { admissionProblem } = require('../services/programAdmission');
 const admissionYears = require('../utils/admissionYears');
 const { syncApplication } = require('../services/crm2ApplicationLead');
+const applicationFormMail = require('../services/applicationFormMail');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
 const addressBlock = require('../utils/admissionAddressBlock');
 const AdmissionFormDocument = require('../Models/admissionformdocument');
@@ -226,6 +227,9 @@ const createAdmissionMailTransport = (config) => {
 
 const sendAdmissionConfirmationMail = async (application) => {
   try {
+    // The form's own email setup comes first; without one, the standard email below is sent.
+    const own = await applicationFormMail.submitted(application);
+    if (own) return own === 'custom' ? { sent: true, queued: true } : { sent: false, reason: 'Switched off in the email setup of this form' };
     if (!application?.email) return { sent: false, reason: 'Applicant email missing' };
 
     const mailConfig = await EmailConfiguration.findOne({
@@ -997,6 +1001,7 @@ exports.saveDraftApplication = async (req, res) => {
     payload.applicationnumber = payload.applicationnumber || String(generatedId);
     const data = await AdmissionApplication.create(payload);
     await syncApplication(data);
+    applicationFormMail.queue('welcome', data);
     res.json(normalizeApplicationResponse(data));
   } catch (err) {
     if (err.code === 11000) return res.status(400).json(duplicateReply(duplicateKeyFields(err)));

@@ -252,7 +252,7 @@ async function payFees(actor, b = {}) {
   if (!creditP) throw fail('There is no credit in this payment. Use the usual counter fee screen, or choose the credit to use.');
   const pay = total > creditP ? { ...cleanMode(b), paiddate, remarks } : { paymode: MODE, paiddate, remarks };
   const txid = `CFC-${colid}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, out = await tx(session => settle(session, { colid, student, items, creditP, pay, actor, txid }));
-  await afterLedger(out.changed); return out;
+  await afterLedger(out.changed); return { ...out, ...(out.cheque ? { transactionid: txid } : {}) };
 }
 
 /* ---------- provisional admission fee ---------- */

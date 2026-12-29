@@ -42,6 +42,7 @@ async function plan(colid, student, scope, match) {
   return { ...out, total: C.money(out.fees.reduce((t, f) => t + Number(f.amount), 0)), varies: { gender: all.some(f => plain(f.gender)), quota: all.some(f => plain(f.quota)) } };
 }
 async function locked(key, fn) {
+  if (LedgerLock.db.readyState === 1) await LedgerLock.init().catch(() => {}); // the lock works through its unique index, so that must be ready
   for (let n = 0; ; n++) {
     const now = new Date();
     try { await LedgerLock.updateOne({ key, until: { $lt: now } }, { $set: { until: new Date(+now + 60000) } }, { upsert: true }); break; }

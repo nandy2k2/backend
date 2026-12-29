@@ -107,7 +107,7 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, year
   }));
   router.get('/feepay/receipt/:id', may('feepay'), run(async (req, a) => {
     if (!text(req.params.id).startsWith(PREFIX(a.colid))) throw fail(GONE, 404); const [receipt, institution, note, settings] = await Promise.all([Receipt.findOne({ colid: a.colid, transactionid: text(req.params.id) }).lean(), Ins.findOne({ colid: a.colid }).select('institutionname logolink address').lean(), require('../Models/feesreceiptnoteds').findOne({ colid: a.colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(a.colid)]);
-    if (!receipt) throw fail(GONE, 404); return { data: { receipt, institution: institution || {}, note: note?.note || '', settings } };
+    if (!receipt) throw fail(GONE, 404); return { data: { receipt: await require('../services/feeReceiptSettings').withYear(a.colid, settings, receipt), institution: institution || {}, note: note?.note || '', settings } };
   }));
   // Excel: one row for each payment. The check changes nothing; dues are followed from row to row.
   async function payUpload(a, raw) {

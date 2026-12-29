@@ -4,6 +4,7 @@ const column = { _id: false, key: String, label: String, show: Boolean };
 const setting = new mongoose.Schema({
   colid: { type: Number, required: true, unique: true },
   counter: [column], ledger: [column],
+  student: { admissionyear: { type: Boolean, default: false }, label: { type: String, default: 'Admission year' } },
   terms: { on: { type: Boolean, default: false }, title: { type: String, default: 'Terms and conditions' }, text: { type: String, default: '' } },
   number: { on: { type: Boolean, default: false }, format: { type: String, default: '' }, digits: { type: Number, default: 5 }, reset: { type: String, default: 'fy' } },
   updatedby: String, updatedbyname: String

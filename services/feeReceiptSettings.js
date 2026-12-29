@@ -78,9 +78,20 @@ async function nextNumber(row) {
   return '';
 }
 
-const view = s => ({ counter: s?.counter?.length ? s.counter : [], ledger: s?.ledger?.length ? s.ledger : [], terms: { on: false, title: 'Terms and conditions', text: '', ...s?.terms }, number: { on: false, format: '', digits: 5, reset: 'fy', ...s?.number } });
+// Admission year of the student, printed beside the student details.
+function cleanStudent(v) {
+  const out = { admissionyear: v?.admissionyear === true, label: line(v?.label) || 'Admission year' };
+  if (out.label.length > 40) throw fail('Use at most 40 letters', { label: 'Use at most 40 letters' }); return out;
+}
+// The student's own admission year comes first; an old receipt may have none, or only the year of the fee.
+async function withYear(colid, settings, receipt) {
+  if (!settings?.admissionyear || !receipt?.regno) return receipt;
+  const u = await require('../Models/user').findOne({ colid, regno: text(receipt.regno), role: /^\s*student\s*$/i }).select('admissionyear').lean(), y = text(u?.admissionyear);
+  return y ? { ...receipt, admissionyear: y } : receipt;
+}
+const view = s => ({ student: { admissionyear: false, label: 'Admission year', ...s?.student }, counter: s?.counter?.length ? s.counter : [], ledger: s?.ledger?.length ? s.ledger : [], terms: { on: false, title: 'Terms and conditions', text: '', ...s?.terms }, number: { on: false, format: '', digits: 5, reset: 'fy', ...s?.number } });
 // What a printed receipt needs. It holds nothing private, so students and the public payment page may read it.
-async function forReceipt(colid) { const s = view(await Setting.findOne({ colid }).lean()); return { counter: s.counter, ledger: s.ledger, terms: s.terms.on ? { title: s.terms.title, text: s.terms.text } : null }; }
+async function forReceipt(colid) { const s = view(await Setting.findOne({ colid }).lean()); return { counter: s.counter, ledger: s.ledger, terms: s.terms.on ? { title: s.terms.title, text: s.terms.text } : null, admissionyear: s.student.admissionyear ? s.student.label : '' }; }
 async function forAdmin(colid) {
   const row = await Setting.findOne({ colid }).lean(), s = view(row), now = new Date(), counters = new Map((await Counter.find({ colid, key: { $in: RESETS.map(r => period(r, now)) } }).lean()).map(c => [c.key, c.n]));
   const next = Object.fromEntries(RESETS.map(r => [r, (counters.get(period(r, now)) || 0) + 1]));
@@ -91,6 +102,7 @@ async function save(actor, part, value) {
   const colid = actor.colid; let set;
   if (part === 'counter' || part === 'ledger') set = { [part]: value === null ? [] : cleanColumns(part, value) };
   else if (part === 'terms') set = { terms: cleanTerms(value) };
+  else if (part === 'student') set = { student: cleanStudent(value) };
   else if (part === 'number') {
     if (value?.on === false && !text(value.format)) set = { 'number.on': false };
     else {
@@ -105,4 +117,4 @@ async function save(actor, part, value) {
   await Setting.updateOne({ colid }, { $set: { ...set, updatedby: actor.email, updatedbyname: actor.name || '' } }, { upsert: true, runValidators: true });
   return forAdmin(colid);
 }
-module.exports = { COLUMNS, RESETS, TOKENS, cleanColumns, cleanTerms, cleanNumber, parts, render, values, period, highest, nextNumber, forReceipt, forAdmin, save };
+module.exports = { COLUMNS, RESETS, TOKENS, cleanColumns, cleanTerms, cleanNumber, parts, render, values, period, highest, nextNumber, forReceipt, withYear, cleanStudent, forAdmin, save };

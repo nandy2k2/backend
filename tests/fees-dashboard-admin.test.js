@@ -95,13 +95,16 @@ test('assign writes fee rows per program x semester x category, and needs Replac
   assert.equal(r.code, 200); assert.equal(r.data.counts.replace, 1); assert.equal(r.data.keptfees, 1, 'old fee row used by a ledger is kept');
 });
 
-test('assign refuses a quota that is not in Quota master and categories outside General/SC/ST/OBC', async () => {
+test('assign refuses a quota that is not in Quota master and categories that are not in Category master', async () => {
   stub(FeeStructure, 'findOne', () => chain(structure)); stub(Master, 'exists', async () => null);
   const body = { structureid: SID, academicyear: '2026-27', programids: [P1], semesters: ['1'], categories: ['SC'], quota: 'Made up' };
+  stub(require('../Models/studentcategoryds'), 'find', () => chain([{ category: 'SEBC' }]));
   let r = await call('post', '/assign/preview', { body });
   assert.equal(r.code, 400); assert.match(r.data.message, /Quota master/);
   r = await call('post', '/assign/preview', { body: { ...body, categories: ['EWS'] } });
-  assert.match(r.data.message, /General, SC, ST or OBC/);
+  assert.match(r.data.message, /EWS is not in Category master/);
+  r = await call('post', '/assign/preview', { body: { ...body, categories: ['SEBC'] } });
+  assert.match(r.data.message, /Quota master/); // SEBC is a known category, so only the quota is wrong
 });
 
 test('unassign deletes generated fee rows except those used in student ledgers; delete needs no assignments', async () => {

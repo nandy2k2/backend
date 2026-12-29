@@ -49,7 +49,9 @@ async function post(row) {
   }
   await Application.updateOne({ ...who, applicationstatus: 'Payment Failed' }, { $set: { applicationstatus: 'Applied' } });
   if (row.kind === 'Provisional') await require('./creditLedger').fromProvisional({ confirmed: true, status: 'SUCCESS', colid: row.colid, refno: row.paidref, applicationid: row.applicationid, regno: row.applicationno, student: row.student, email: row.email, phone: row.phone, program: row.program, programcode: row.programcode, feeitem: f.item, amount: row.amount, paidamount: row.paidamount, paiddate: row.paidAt, txnid: row.gatewayref, gatewayconfigid: a.configid, merchantTxnNo: a.merchanttxnno }, row.gateway);
-  return Pay.findOneAndUpdate({ _id: row._id }, { $set: { posted: true, problem: '' } }, { new: true }).lean();
+  const first = await Pay.findOneAndUpdate({ _id: row._id, posted: { $ne: true } }, { $set: { posted: true, problem: '' } }, { new: true }).lean();
+  if (first) require('./applicationFormMail').paid(row.kind, row.colid, row.applicationid);
+  return first || Pay.findById(row._id).lean();
 }
 async function refresh(row, force = false) {
   if (row.status === 'Paid') return post(row);
@@ -83,6 +85,19 @@ async function options(body, force = false) {
     else if (fee) fees.push({ kind, name: f.item, amount: fee.amount, description: text(fee.description), status: stuck ? 'Checking' : 'Pending', tried: !!tried && Date.now() - new Date(tried.attempts[tried.attempts.length - 1].at) < 30 * 60000 });
   }
   return { fees, gateways: fees.some(x => x.status === 'Pending') ? (await gateways(app.colid, app.programcode)).map(({ key: k, name, test }) => ({ key: k, name, test })) : [] };
+}
+// The receipt of a paid fee, for the application page and the lead login. Without a login, so no phone, email or address.
+async function receipt(body = {}) {
+  const app = await applicationOf(body), f = Object.hasOwn(FIELDS, text(body.kind)) && FIELDS[body.kind]; if (!f) throw fail('Choose the fee');
+  if (!isPaid(app, f)) throw fail(`The ${f.item.toLowerCase()} is not paid yet`, 409);
+  const colid = app.colid, id = String(app._id), no = text(app.applicationnumber) || id, ref = text(app[f.ref]), paid = Number(app[f.paid] || app[f.amount]) || 0, amount = Math.max(Number(app[f.amount]) || 0, paid);
+  const [institution, note, base, made] = await Promise.all([
+    require('../Models/institutions').findOne({ colid }).select('institutionname logolink address').lean(),
+    require('../Models/feesreceiptnoteds').findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('./feeReceiptSettings').forReceipt(colid),
+    // A provisional fee is also kept in the credit ledger: use the same receipt number.
+    body.kind === 'Provisional' && ref ? require('../Models/counterfee2transactionds').findOne({ colid, transactionid: /^CRL-/, referenceNumber: ref }).select('receiptno transactionid').lean() : null]);
+  const item = { feegroup: 'Admission', feeitem: f.item, feecategory: 'Admission', academicyear: text(app.academicyear), noofitems: 1, unitamount: amount, amount, previouspaid: 0, previousbalance: amount, paidamount: paid, newpaid: paid, newbalance: Math.max(0, paise(amount) - paise(paid)) / 100 };
+  return { receipt: { receiptno: made?.receiptno || made?.transactionid || `${body.kind === 'Provisional' ? 'PAF' : 'APF'}-${(no.length > 20 ? no.slice(-10) : no).toUpperCase()}`, heading: `${f.item} receipt`, applicationno: no, student: text(app.name), program: text(app.programapplied), programcode: text(app.programcode), academicyear: text(app.academicyear), admissionyear: text(app.academicyear), paiddate: app[f.date] || app.updatedAt, paymode: text(app[f.details]?.gateway) || 'Online', referenceNumber: ref, totalpaid: paid, items: [item] }, institution: institution || {}, note: note?.note || '', settings: base };
 }
 function backTo(value, origin) {
   let url; try { url = new URL(text(value)); } catch { throw fail('The page address is not valid'); }
@@ -139,4 +154,4 @@ async function close(actor, id, note) {
   const row = await own(Number(actor.colid), id), done = await Pay.findOneAndUpdate({ _id: row._id, status: 'Review' }, { $set: { status: 'Closed', note, closedby: actor.email } }, { new: true }).lean();
   if (!done) throw fail('Only a payment that needs checking can be closed', 409); return view(done);
 }
-module.exports = { FIELDS, gateways, options, start, refresh, post, notified, payments, recheck, close, backTo, feeOf, view };
+module.exports = { FIELDS, gateways, options, receipt, start, refresh, post, notified, payments, recheck, close, backTo, feeOf, view };

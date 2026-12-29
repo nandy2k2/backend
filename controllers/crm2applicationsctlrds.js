@@ -93,6 +93,7 @@ router.post('/save', wrap(async (req, res, context) => {
   const row = await Application.findOneAndUpdate({ _id: current._id, colid: context.colid, applicationstatus: current.applicationstatus }, { $set: { ...data, user: context.user } }, { new: true, runValidators: true });
   if (!row) throw new Error('Application was already submitted; reload it');
   await require('../utils/admissionPhoto').linkPhoto(row);
+  if (req.body.submit && current.applicationstatus === 'Draft') require('../services/applicationFormMail').queue('submitted', row);
   res.json(row);
 }));
 module.exports = { router };

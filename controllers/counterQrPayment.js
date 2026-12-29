@@ -16,10 +16,12 @@ const run = fn => async (req, res) => {
     res.status(status).json({ success: false, message: status === 500 ? 'Something went wrong. Please try again.' : e.message, ...(e.extra || {}) });
   }
 };
+// A cheque that is not realised yet has no posted receipt: its receipt is read from the cheque records.
 async function receiptOf(colid, transactionid) {
-  const [data, institution, note, settings] = await Promise.all([Receipt.findOne({ colid, transactionid: text(transactionid) }).lean(), Institution.findOne({ colid }).select('institutionname logolink address').lean(), Note.findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(colid)]);
+  const [posted, institution, note, settings] = await Promise.all([Receipt.findOne({ colid, transactionid: text(transactionid) }).lean(), Institution.findOne({ colid }).select('institutionname logolink address').lean(), Note.findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(colid)]);
+  const data = posted || await require('../services/feeStructureAdvanced').chequeReceipt(colid, transactionid);
   if (!data) throw P.fail('Receipt not found', 404);
-  return { receipt: data, institution: institution || {}, note: note?.note || '', settings };
+  return { receipt: await require('../services/feeReceiptSettings').withYear(colid, settings, data), institution: institution || {}, note: note?.note || '', settings };
 }
 
 const staff = express.Router();

@@ -107,7 +107,7 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, year
   async function receiptData(a, kind, rawId) {
     const id = oid(rawId); if (!['counter', 'online'].includes(kind)) throw fail('Choose a receipt'); const row = kind === 'counter' ? await Receipt.findOne({ _id: id, colid: a.colid }).lean() : await Online.findOne({ _id: id, colid: a.colid, ...PAID }).lean(); if (!row) throw fail('This receipt was not found. Refresh the page.', 404);
     const [institution, note, settings] = await Promise.all([Ins.findOne({ colid: a.colid }).select('institutionname logolink address').lean(), M('feesreceiptnoteds').findOne({ colid: a.colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(a.colid)]);
-    return { receipt: kind === 'counter' ? row : asReceipt(row), institution: institution || {}, note: note?.note || '', settings };
+    return { receipt: await require('../services/feeReceiptSettings').withYear(a.colid, settings, kind === 'counter' ? row : asReceipt(row)), institution: institution || {}, note: note?.note || '', settings };
   }
   router.get('/duplicate/view/:kind/:id', may('duplicate'), run(async (req, a) => ({ data: await receiptData(a, req.params.kind, req.params.id) })));
   router.post('/duplicate/issue', may('duplicate'), run(async (req, a) => {

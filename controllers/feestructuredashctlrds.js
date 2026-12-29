@@ -11,6 +11,8 @@ const { Master, Semester } = require('../Models/feeconfigurationnewds');
 const { FeeStructure, FeeStructureAssignment: Assign } = require('../Models/feestructureds');
 const S = require('../services/feesDashboard');
 const Make = require('../services/ledgerFromStructure');
+const Advanced = require('../services/feeStructureAdvanced');
+const Dropdowns = require('../services/feeDropdowns');
 
 const PAGE = '/fees-dashboard-admin';
 const { fail, text, keyOf } = S;
@@ -53,22 +55,24 @@ router.use('/credit', require('./creditLedger'));
 router.use('/desk', require('./feesDesk'));
 router.use('/awards', require('./feeAwards'));
 router.use('/admission-fees', require('./admissionFees').staff);
+router.use('/advanced', require('./feeStructureAdvanced'));
+router.use('/dropdowns', require('./feeDropdowns'));
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.
 router.get('/options', run(async (req, res) => {
   const colid = req.colid;
-  const [programs, masters, semesters, semesterOptions] = await Promise.all([
+  const [programs, masters, semesters, semesterOptions, categories] = await Promise.all([
     Program.find({ colid }).select('year institution program programcode').sort({ program: 1 }).lean(),
     Master.find({ colid, active: 'Yes' }).select('kind name').sort({ name: 1 }).lean(),
     Semester.find({ colid }).select('academicyear programid programcode semester').lean(),
-    SemesterMaster.find({ colid, status: { $ne: 'Inactive' } }).select('semester').lean()
+    SemesterMaster.find({ colid, status: { $ne: 'Inactive' } }).select('semester').lean(), Dropdowns.categoryNames(colid)
   ]);
   const names = kind => masters.filter(m => m.kind === kind).map(m => m.name);
   res.json({
     years: [...new Set(programs.map(p => p.year).filter(Boolean))].sort().reverse(),
     programs, feecategories: names('categories'), feeitems: names('items'), quotas: names('quotas'),
-    categories: S.CATEGORIES, semesters, semesterOptions: S.sortSemesters(semesterOptions.map(r => r.semester))
+    categories, semesters, semesterOptions: S.sortSemesters(semesterOptions.map(r => r.semester))
   });
 }));
 
@@ -148,6 +152,8 @@ router.post('/structures/delete', run(async (req, res) => {
   const id = oid(req.body.id);
   const used = await Assign.countDocuments({ colid: req.colid, structureid: id });
   if (used) throw fail(`This structure is assigned to ${used} program-semester${used === 1 ? '' : 's'}. Remove the assignments first.`, 409);
+  const advanced = await require('../Models/feestructureadvancedds').countDocuments({ colid: req.colid, structureid: id });
+  if (advanced) throw fail(`This structure is used in ${advanced} row${advanced === 1 ? '' : 's'} of Assign structure advanced. Remove them first.`, 409);
   const r = await FeeStructure.deleteOne({ colid: req.colid, _id: id });
   if (!r.deletedCount) throw fail('Fee structure not found', 404);
   res.json({ success: true });
@@ -184,7 +190,8 @@ async function plan(req) {
   const semesters = Array.isArray(b.semesters) ? S.sortSemesters(b.semesters.map(text)) : [];
   if (!semesters.length) throw fail('Select semesters');
   const categories = Array.isArray(b.categories) ? [...new Set(b.categories.map(text))] : [];
-  if (!categories.length || categories.some(c => !S.CATEGORIES.includes(c))) throw fail('Select category (General, SC, ST or OBC)');
+  if (!categories.length) throw fail('Select category');
+  if (categories.some(c => !S.CATEGORIES.includes(c))) { const known = await Dropdowns.categoryNames(colid), wrong = categories.find(c => !known.includes(c)); if (wrong !== undefined) throw fail(`${wrong || 'The category'} is not in Category master. Add it in Fees setup > Quotas and categories.`); }
   if (!quota) throw fail('Select quota');
   if (!(await Master.exists({ colid, kind: 'quotas', active: 'Yes', name: exactRx(quota) }))) throw fail('Choose a quota from Quota master');
   const programs = await Program.find({ colid, year, _id: { $in: programIds } }).select('program programcode institution').lean();
@@ -303,21 +310,23 @@ router.post('/collect/prepare', run(async (req, res) => {
   if (payday > today) throw fail('Future receipt date is not allowed');
   const scope = { academicyear, programcode, semester }, ledgerQ = Make.scopeQ(colid, student, scope);
   const [setup, old, program] = await Promise.all([Make.setupFor(colid, scope), Make.existing(colid, student, scope), Program.findOne({ colid, year: academicyear, programcode: exactRx(programcode) }).select('program').lean()]);
-  const person = { _id: student._id, name: student.name, regno: student.regno, email: student.email, phone: student.phone, category: C.studentCategory(student), quota: student.quota || '', gender: student.gender || '', photo: student.photo || '' };
+  const person = { _id: student._id, name: student.name, regno: student.regno, email: student.email, phone: student.phone, category: C.studentCategory(student), quota: student.quota || '', gender: student.gender || '', admissionyear: student.admissionyear || '', photo: student.photo || '' };
   const place = { ...scope, program: program?.program || student.program || '' };
   // No ledger yet: the user first sees the fees and chooses whether gender and quota are matched too.
   if (!old.length && b.create !== true) {
+    // Advanced fee collection takes the structure from Assign structure advanced, on the fields that are ticked.
+    if (b.advanced === true) return res.json({ success: true, choose: true, scope: place, student: person, duedate: setup ? C.dayKey(setup.enddate) : '', ...(await Advanced.find(colid, student, scope, b.match || {}, b.structureid)) });
     const p = await Make.plan(colid, student, scope, b.match || {});
     return res.json({ success: true, choose: true, scope: place, student: person, duedate: setup ? C.dayKey(setup.enddate) : '', varies: p.varies, total: p.total, other: p.other, conflicts: p.conflicts, problem: p.conflicts.length ? Make.conflictText(p.conflicts, student) : '',
       fees: p.fees.map(f => ({ _id: f._id, feegroup: f.feegroup, feeitem: f.feeeitem, feecategory: f.feecategory, quota: f.quota, gender: f.gender, amount: f.amount })) });
   }
-  const { created, existing, nofees } = await Make.ensure(colid, student, scope, b.match || {}, req.actor, setup);
+  const { created, existing, nofees } = b.advanced === true ? await Advanced.ensure(colid, student, scope, b.match || {}, b.structureid, req.actor, setup) : await Make.ensure(colid, student, scope, b.match || {}, req.actor, setup);
   const fine = await Make.refreshFine(colid, student, scope, setup, payday, req.actor);
   const all = await Ledger.find(ledgerQ).sort({ feegroup: 1, feeitem: 1 }).lean();
   const rows = all.filter(r => Number(r.balance) > 0).sort((a, b) => String(a.feeid || '').startsWith('fine:') - String(b.feeid || '').startsWith('fine:'));
   const sum = k => C.money(all.reduce((t, r) => t + (Number(r[k]) || 0), 0));
   res.json({
-    success: true, created, nofees, existing, fine,
+    success: true, created, nofees, existing, fine, ...(b.advanced === true ? { cheques: await Advanced.pendingCheques(colid, student) } : {}),
     setup: setup ? dateView(setup, today) : null,
     scope: place,
     student: person,

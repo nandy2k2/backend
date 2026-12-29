@@ -17,6 +17,7 @@ const documentRules = require('../utils/admissionDocuments');
 const admissionYears = require('../utils/admissionYears');
 const setup = require('../services/crm2FormSetup');
 const formAi = require('../services/admissionFormAi');
+const formMail = require('../services/applicationFormMail');
 const { canOpen } = require('../services/crm2PageAccess');
 
 const PAGES = ['/crm2-admin-dashboard-2', '/dynamic-admission-form', '/crm2-program-form-mapping'];
@@ -36,7 +37,7 @@ const guard = fn => async (req, res) => {
     await fn(req, res);
   } catch (e) {
     const status = e.name === 'JsonWebTokenError' || e.name === 'TokenExpiredError' ? 401 : e.status || (e.code === 11000 ? 409 : 400);
-    res.status(status).json({ success: false, message: e.code === 11000 ? 'A form with this ID already exists' : e.message });
+    res.status(status).json({ success: false, message: e.code === 11000 ? 'A form with this ID already exists' : e.message, ...(e.errors && !e._message ? { errors: e.errors } : {}) });
   }
 };
 // Fields taken out of a form go to the end, so they never disturb the order of its pages and sections.
@@ -54,8 +55,9 @@ router.get('/forms', guard(async (req, res) => {
     FormMapping.find({ colid }).select('formid academicyear programcode').lean(),
     FormDocument.aggregate([{ $match: { colid, status: 'Active' } }, { $group: { _id: '$formid', documents: { $sum: 1 } } }])
   ]);
+  const emails = await formMail.states(colid);
   const documents = new Map(documentStats.map(d => [d._id, d.documents])), { rows, summary } = setup.summarise(forms, fieldStats, criteria, mappings);
-  res.json({ success: true, rows: rows.map(r => ({ ...r, documents: documents.get(r.formid) || 0 })), summary, types: setup.TYPES });
+  res.json({ success: true, rows: rows.map(r => ({ ...r, documents: documents.get(r.formid) || 0, emails: emails.has(r.formid) ? emails.get(r.formid) : null })), summary, types: setup.TYPES });
 }));
 
 router.get('/forms/:formid', guard(async (req, res) => {
@@ -122,12 +124,21 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
     if (documents.length) await FormDocument.insertMany(documents.map(d => ({ ...fresh(d), formname: title, user })));
     const { provider, keyid, model } = criteria?.ai || {};
     if (criteria) await Criteria.create({ colid, formid, formname: title, mandatorycriteria: criteria.mandatorycriteria, validationcriteria: criteria.validationcriteria, user, ...(provider ? { ai: { provider, keyid, model } } : {}) });
+    await formMail.copy(colid, source.formid, formid, user);
   } catch (e) { // never leave half a copy
     await Promise.all([Field, FormDocument, Criteria].map(M => M.deleteMany({ colid, formid }))); await Form.deleteOne({ _id: form._id });
     throw e;
   }
   res.json({ success: true, message: `${title} created from ${source.title}`, formid });
 }));
+
+// Automatic emails of a form: registration, submission, application fee and provisional admission fee.
+router.get('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, data: await formMail.read(req.colid, text(req.params.formid)) })));
+router.post('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, message: 'Email setup saved', data: await formMail.save(req.actor, text(req.params.formid), req.body) })));
+router.post('/forms/:formid/emails/:event/preview', guard(async (req, res) => res.json({ success: true, data: await formMail.sample(req.colid, text(req.params.formid), req.params.event, req.body) })));
+router.post('/forms/:formid/emails/:event/test', guard(async (req, res) => res.json({ success: true, data: await formMail.test(req.actor, text(req.params.formid), req.params.event, req.body) })));
+router.get('/forms/:formid/email-log', guard(async (req, res) => { const form = await formOf(req.colid, text(req.params.formid)); res.json({ success: true, ...await formMail.log(req.colid, form.formid) }); }));
+router.post('/forms/:formid/email-log/:id/resend', guard(async (req, res) => { const form = await formOf(req.colid, text(req.params.formid)); res.json({ success: true, data: await formMail.resend(req.actor, form.formid, req.params.id) }); }));
 
 router.post('/forms/:formid/status', guard(async (req, res) => {
   const form = await Form.findOneAndUpdate({ colid: req.colid, formid: text(req.params.formid) }, { $set: { isactive: req.body?.active ? 'Yes' : 'No', user: req.actor.email } }, { new: true }).lean();
