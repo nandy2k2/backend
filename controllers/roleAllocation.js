@@ -2,7 +2,7 @@
 // and of the linked username), mounted at /api/v2/role-allocation. colid and the user come from the login token.
 const router = require('express').Router(), mongoose = require('mongoose'), User = require('../Models/user'), Menu = require('../Models/menuaccessds'), Log = require('../Models/userallocationds');
 const { guard, page, roleNames } = require('./menuSystem'), LU = require('../services/linkedUsername'), S = require('../services/roleAllocation'), { text, key, privileged } = require('../services/onboardingRules');
-const SELF = '/menu-system/role-allocation', plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const SELF = '/menu-system/role-allocation', ASSIGN = '/menu-system/user-allocation', { canOpen } = require('../services/crm2PageAccess'), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const fail = (message, status = 400, errors) => Object.assign(Error(message), { status, errors }), stop = errors => { const e = Object.values(errors); if (e.length) throw fail(e[0], 400, errors); };
 const run = fn => async (req, res) => { try { res.json(await fn(req, req.actor)); } catch (e) { if (!e.status) console.error('Role allocation', e); res.status(e.status || 500).json({ message: e.status ? e.message : 'Something went wrong. Try again.', errors: e.errors }); } };
 const oid = v => { if (typeof v !== 'string' || !mongoose.isValidObjectId(v)) throw fail('Invalid record'); return v; };
@@ -92,6 +92,23 @@ async function assign(a, place, id, wanted, allowed) {
   return { message: `${name || link.username} is now ${role}${source ? ' in this institution and' : ''} in ${place.name}`, created: !!made.created };
 }
 router.post('/users/assign', run(async (req, a) => assign(a, await placeOf(a, req.body?.colid), req.body?.id, req.body?.role, await roleNames(a))));
+// The menu access of the chosen role. Only somebody who may also open Role allocation can change it.
+const roleOf = async (a, v) => { const name = S.clean(v), role = (await roleNames(a)).find(r => key(r) === key(name)); if (!role) throw fail('Select a role from the list', 400, { role: 'Select a role from the list' }); return role; };
+router.get('/users/access', run(async (req, a) => {
+  const role = await roleOf(a, req.query.role); if (privileged(role)) return { role, full: true, editable: false, rules: [], institutions: [], users: 0 };
+  const names = (await S.spellings(a.colid)).names.get(key(role)) || [role], [rules, users, institutions, editable] = await Promise.all([Menu.find({ colid: a.colid, role: { $in: names } }).select('menugroup groupname title path access displaytitle groupdisplaytitle order grouporder').sort({ updatedAt: 1 }).lean(), User.countDocuments({ colid: a.colid, role: { $in: names } }), linkedOf(a), canOpen(a, [SELF])]);
+  return { role, full: false, editable, users, institutions: institutions.map(({ colid, name }) => ({ colid, name })), rules: rules.map(r => ({ ...r, _id: String(r._id), role })) };
+}));
+router.post('/users/access/save', page('allocation'), run(async (req, a) => {
+  const role = await roleOf(a, req.body?.role), list = Array.isArray(req.body?.pages) ? req.body.pages : []; if (!list.length) throw fail('There are no changes to save');
+  const { value, errors } = S.cleanRule({ pages: list, roles: [role], access: 'Allow' }); stop(errors); const want = new Map(); for (const p of list) { const path = text(p.path); if (!['Allow', 'Deny'].includes(p.access)) throw fail('Choose Allow or Deny for each page'); if (want.has(path)) throw fail('A page is in the list twice'); want.set(path, p.access); }
+  const pages = value.pages.map(p => ({ ...p, access: want.get(p.path) })), off = pages.filter(p => p.access === 'Deny').map(p => p.path); if (ownLoss(a, [role], off) || ownLoss(a, [role], off.includes(ASSIGN) ? [SELF] : [])) throw fail('You would lose this page yourself. Keep Role allocation and User Allocation for your own role.');
+  const own = await S.spellings(a.colid); await S.ensureRoles(a.colid, [role], 'Added in User Allocation', own); await S.writeAccess(a.colid, role, pages, a.email, own);
+  const linked = req.body.everywhere === true ? await linkedOf(a) : [];
+  // A role that is new in a linked institution gets all its pages, not only the ones changed now.
+  for (const p of linked) { let s = await S.spellings(p.colid); if (!s.listed.has(key(role))) { await S.copyRole(a.colid, p.colid, role, a.email); s = await S.spellings(p.colid); } await S.writeAccess(p.colid, role, pages, a.email, s); }
+  const n = pages.length - off.length; return { message: `Access of ${role} saved: ${n} added, ${off.length} removed${linked.length ? `, also in ${plural(linked.length, 'linked institution')}` : ''}` };
+}));
 router.get('/users/history', run(async (req, a) => ({ rows: (await Log.find({ colid: a.colid }).sort({ createdAt: -1 }).limit(2000).lean()).map(r => ({ ...r, _id: String(r._id) })) })));
 async function checkUsers(raw, a) {
   const list = rowsOf(raw), places = await linkedOf(a), roles = await roleNames(a), cache = new Map(), seen = new Map(), out = [];

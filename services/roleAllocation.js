@@ -37,10 +37,16 @@ async function writeRules(colid, v, user, known) {
   if (v.grouporder !== null) for (const r of v.roles) { const heads = [...new Set(v.pages.map(p => v.groupname || p.menugroup))]; await Menu.updateMany({ colid, role: { $in: s.names.get(key(r)) || [r] }, $or: [{ groupname: { $in: heads } }, { groupname: { $in: ['', null] }, menugroup: { $in: heads } }] }, { $set: { grouporder: v.grouporder } }); }
   return ops.length;
 }
+// Allows or denies pages one by one. Headings, titles and order that somebody chose for a page stay as they are.
+async function writeAccess(colid, role, pages, user, known) {
+  const names = (known || await spellings(colid)).names.get(key(role)) || [role];
+  const ops = pages.map(p => ({ updateMany: { filter: { colid, path: p.path, role: { $in: names } }, update: { $set: { access: p.access, user }, ...(p.access === 'Allow' ? { $setOnInsert: { role: names[0], title: p.title, menugroup: p.menugroup, groupname: p.menugroup, status1: 'Submitted', comments: 'NA' } } : {}) }, upsert: p.access === 'Allow' } }));
+  for (let i = 0; i < ops.length; i += 1000) await Menu.bulkWrite(ops.slice(i, i + 1000), { ordered: false });
+}
 // Copies the pages of a role to another institution. Pages that already have a rule there are left as they are.
 async function copyRole(from, to, role, user) {
   const [a, b] = await Promise.all([spellings(from), spellings(to)]), k = key(role), names = b.names.get(k) || [a.names.get(k)?.[0] || clean(role)], rules = await Menu.find({ colid: from, role: { $in: a.names.get(k) || [role] } }).lean(), there = new Set(await Menu.distinct('path', { colid: to, role: { $in: names } }));
   const created = await ensureRoles(to, [names[0]], 'Copied from a linked institution', b), docs = [...new Map(rules.map(r => [r.path, r])).values()].filter(r => !there.has(r.path)).map(({ _id, __v, createdAt, updatedAt, ...r }) => ({ ...r, colid: to, role: names[0], user }));
   if (docs.length) await Menu.insertMany(docs, { ordered: false }); return { role: names[0], created: created.length > 0, pages: docs.length };
 }
-module.exports = { clean, roleError, cleanRule, spellings, ensureRoles, writeRules, copyRole, Role };
+module.exports = { clean, roleError, cleanRule, spellings, ensureRoles, writeRules, writeAccess, copyRole, Role };

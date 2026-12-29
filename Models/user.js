@@ -186,6 +186,9 @@ const userschema = new mongoose.Schema({
         type: Number,
         required: [true,'Please enter colid']
     },
+    // Filled when Change institution transfers the user here: the colid the user came from, and 'Transfer'. Blank for everybody else.
+    oldcolid: { type: Number },
+    accesstype: { type: String, trim: true },
     status: {
         type: Number,
         required: [true,'Please enter status']

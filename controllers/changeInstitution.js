@@ -1,8 +1,6 @@
 const router = require('express').Router();
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
-const User = require('../Models/user');
-const Audit = mongoose.models.userinstitutionchangeaudit || mongoose.model('userinstitutionchangeaudit', new mongoose.Schema({ actor: String, actorid: String, targetuserid: String, email: String, oldcolid: Number, newcolid: Number, status: String }, { timestamps: true }));
+const User = require('../Models/user'), T = require('../services/institutionTransfer');
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 router.use(async (req, res, next) => {
   try {
@@ -14,33 +12,22 @@ router.use(async (req, res, next) => {
     next();
   } catch { res.status(401).json({ message: 'Please log in again' }); }
 });
-router.post('/search', async (req, res) => {
-  try {
-    const email = String(req.body.email || '').trim();
-    if (!email || !email.includes('@')) throw Error('Enter a valid email');
-    const rows = await User.find({ email: new RegExp(`^${escape(email)}$`, 'i') }).select('name email role colid institution department regno').lean();
-    res.json({ rows, targetcolid: req.actor.colid });
-  } catch (err) { res.status(400).json({ message: err.message }); }
-});
-router.post('/move', async (req, res) => {
-  let session;
-  try {
-    if (!mongoose.isValidObjectId(req.body.userid)) throw Error('Select a user');
-    if (String(req.actor._id) === req.body.userid) throw Error('You cannot move your own logged-in account');
-    await Audit.init();
-    session = await mongoose.startSession();
-    await session.withTransaction(async () => {
-      const row = await User.findById(req.body.userid).session(session).lean();
-      if (!row) throw Error('User no longer exists');
-      if (Number(row.colid) !== Number(req.body.oldcolid)) throw Error('User institution changed. Search again');
-      if (Number(row.colid) === Number(req.actor.colid)) throw Error('User already belongs to this colid');
-      if (await User.exists({ colid: req.actor.colid, email: new RegExp(`^${escape(String(row.email))}$`, 'i'), _id: { $ne: row._id } }).session(session)) throw Error('This email already exists in the target colid');
-      const result = await User.updateOne({ _id: row._id, colid: row.colid }, { $set: { colid: req.actor.colid } }, { session });
-      if (!result.modifiedCount) throw Error('User changed. Search again');
-      await Audit.create([{ actor: req.actor.email, actorid: String(req.actor._id), targetuserid: String(row._id), email: row.email, oldcolid: row.colid, newcolid: req.actor.colid, status: 'Completed' }], { session });
-    });
-    res.json({ message: 'User colid changed successfully' });
-  } catch (err) { res.status(400).json({ message: err.message }); }
-  finally { if (session) await session.endSession(); }
-});
+const run = fn => async (req, res) => { try { res.json(await fn(req)); } catch (err) { res.status(err.status || 400).json({ message: err.code === 11000 ? 'This username already exists in this institution' : err.message }); } };
+router.post('/summary', run(req => T.summary(req.actor)));
+router.post('/search', run(async req => {
+  const email = String(req.body.email || '').trim();
+  if (!email || !email.includes('@')) throw Error('Enter a valid email');
+  const rows = await User.find({ email: new RegExp(`^${escape(email)}$`, 'i') }).select(T.FIELDS).lean(), place = await T.names(rows.map(r => r.colid));
+  return { rows: rows.map(r => ({ ...r, institutionname: place.get(Number(r.colid)) || '', self: String(r._id) === String(req.actor._id) })), targetcolid: req.actor.colid };
+}));
+router.post('/move', run(async req => {
+  const [u] = await T.transfer(req.actor, [{ id: req.body.userid, oldcolid: req.body.oldcolid }], 'Single');
+  return { message: `${u.name} is now in this institution` };
+}));
+// Bulk: check reads the Excel rows; transfer moves up to 200 checked users in one transaction.
+router.post('/bulk/check', run(req => T.check(req.actor, req.body.rows)));
+router.post('/bulk/transfer', run(async req => {
+  const items = Array.isArray(req.body.rows) ? req.body.rows : []; await T.transfer(req.actor, items, 'Bulk');
+  return { results: items.map(r => ({ rowNumber: r.rowNumber, username: r.username, name: r.name, status: 'Saved' })) };
+}));
 module.exports = router;

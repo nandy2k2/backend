@@ -96,6 +96,11 @@
   },
   {
     "group": "Menu Students",
+    "title": "Query",
+    "path": "/onboarding/query"
+  },
+  {
+    "group": "Menu Students",
     "title": "Student upload",
     "path": "/onboarding/students"
   },
@@ -333,6 +338,11 @@
     "group": "Menu Utility",
     "title": "Syllabus view",
     "path": "/menu-utility/syllabus-view"
+  },
+  {
+    "group": "Menu Utility",
+    "title": "View query",
+    "path": "/onboarding/query-view"
   },
   {
     "group": "University setup",
@@ -1963,16 +1973,6 @@
     "group": "Onboarding",
     "title": "Timeslot master",
     "path": "/onboarding/timeslot-master"
-  },
-  {
-    "group": "Onboarding",
-    "title": "Query",
-    "path": "/onboarding/query"
-  },
-  {
-    "group": "Onboarding",
-    "title": "View query",
-    "path": "/onboarding/query-view"
   },
   {
     "group": "Onboarding",

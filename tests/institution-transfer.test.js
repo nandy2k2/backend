@@ -1,0 +1,33 @@
+const test = require('node:test'), assert = require('node:assert/strict'), U = require('../controllers/userdatamanagementdsctlr');
+test('user upload accepts old colid and access type, and keeps blank as blank', () => {
+  const p = b => U.userPayload({ colid: 30, email: 'a@x.in', role: 'Faculty', ...b }); assert.equal(p({ oldcolid: '' }).oldcolid, null); assert.equal(p({ oldcolid: '45' }).oldcolid, 45); assert.ok(!('oldcolid' in p({}))); assert.equal(p({ accesstype: ' Transfer ' }).accesstype, 'Transfer');
+  const e = b => U.transferFieldError(p(b)); assert.equal(e({ oldcolid: '45', accesstype: 'Transfer' }), ''); assert.equal(e({ oldcolid: '' }), ''); for (const oldcolid of ['x', '-3', '1.5', '0', '30']) assert.match(e({ oldcolid }), /Old colid/); assert.match(e({ accesstype: 'a'.repeat(51) }), /50/);
+});
+// ROLE_DB must be a throwaway database on a replica set: it is emptied first.
+test('bulk and single transfer on a database', { skip: !process.env.ROLE_DB }, async () => {
+  process.env.JWT_SECRET = 'test-only'; const M = require('mongoose'), express = require('express'), jwt = require('jsonwebtoken'); await M.connect(process.env.ROLE_DB); await M.connection.dropDatabase();
+  const User = require('../Models/user'), { Audit } = require('../services/institutionTransfer'), password = require('node:fs').readFileSync(require.resolve('../controllers/changeInstitution'), 'utf8').match(/password !== '([^']+)'/)[1];
+  const srv = express().use(express.json()).use('/c', require('../controllers/changeInstitution')).post('/bulk', U.bulkCreate).get('/meta', U.getMeta).listen(0, '127.0.0.1');
+  try {
+    await User.init(); await User.collection.dropIndex('email_1'); // older databases hold the same username in two institutions
+    const u = (colid, name, role = 'Faculty') => ({ status: 1, password: 'secret-1', phone: '1', colid, email: `${name}@x.in`, name, role, regno: 'R', department: 'D' });
+    const ids = (await User.collection.insertMany([u(30, 'boss', 'All'), u(45, 'Asha'), u(46, 'imran', 'Student'), u(45, 'twin'), u(46, 'twin'), u(30, 'here'), u(45, 'dupe'), u(30, 'dupe'), u(45, 'chief', 'Sysadmin'), u(30, 'staff', 'Faculty'), u(45, 'single'), u(45, 'late')])).insertedIds;
+    await require('../Models/insdetails').collection.insertMany([{ colid: 30, institutionname: 'Main' }, { colid: 45, institutionname: 'City' }]); await require('../Models/linkedusernameds').collection.insertOne({ colid: 30, username: 'z@x.in', targetcolid: 45, targetusername: 'asha@x.in' });
+    const call = async (path, body = {}, email = 'boss@x.in', pass = password) => { const x = await fetch(`http://127.0.0.1:${srv.address().port}/c${path}`, { method: 'POST', headers: { authorization: `Bearer ${jwt.sign({ user: email, colid: 30 }, 'test-only')}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...body, password: pass }) }); return { http: x.status, ...(await x.json()) }; };
+    assert.equal((await call('/summary', {}, 'staff@x.in')).http, 403); assert.equal((await call('/bulk/transfer', {}, 'boss@x.in', 'wrong')).http, 403);
+    const c = await call('/bulk/check', { rows: [['asha@x.in'], ['IMRAN@x.in'], ['twin@x.in'], ['here@x.in'], ['dupe@x.in'], ['nobody@x.in'], ['Asha@x.in'], ['boss@x.in'], ['chief@x.in', '45'], ['late@x.in', '46'], [''], ['single@x.in', 'x']].map(([username, oldcolid = ''], i) => ({ rowNumber: i + 2, username, oldcolid, colid: 999 })) });
+    assert.deepEqual(c.rows.map(r => (r.error || 'ok').slice(0, 24)), ['ok', 'ok', 'Found in City (45) and c', 'Already in this institut', 'This institution already', 'No user has this usernam', 'Same username as row 2', 'You cannot transfer your', 'ok', 'Not in colid 46. The use', 'Enter the username', 'Old colid must be a whol']);
+    assert.equal(c.rows[0].institution, 'City'); assert.equal(c.warnings.length, 2);
+    const good = c.rows.filter(r => !r.error).map(r => ({ ...r, colid: 999 })), t = await call('/bulk/transfer', { rows: good, colid: 999 }); assert.equal(t.http, 200, t.message); assert.ok(t.results.every(r => r.status === 'Saved'));
+    const get = email => User.findOne({ email }).lean(), a = await get('Asha@x.in'); assert.deepEqual([a.colid, a.oldcolid, a.accesstype, a.regno, a.role], [30, 45, 'Transfer', 'R', 'Faculty']); assert.equal((await get('imran@x.in')).oldcolid, 46); assert.equal((await get('here@x.in')).accesstype, undefined);
+    // One changed row stops its whole group; nothing moves and nothing is written to the history.
+    const n = await Audit.countDocuments(), stale = await call('/bulk/transfer', { rows: [{ id: ids[10], oldcolid: 45 }, { id: ids[11], oldcolid: 46 }] }); assert.equal(stale.http, 409); assert.equal((await get('single@x.in')).colid, 45); assert.equal(await Audit.countDocuments(), n);
+    assert.equal((await call('/bulk/transfer', { rows: [{ id: ids[6], oldcolid: 45 }] })).http, 409); assert.equal((await call('/move', { userid: ids[0], oldcolid: 30 })).http, 400);
+    const s = await call('/search', { email: 'SINGLE@x.in' }); assert.equal(s.rows[0].institutionname, 'City'); assert.equal((await call('/move', { userid: s.rows[0]._id, oldcolid: 45 })).http, 200); assert.equal((await get('single@x.in')).accesstype, 'Transfer');
+    const sum = await call('/summary'); assert.deepEqual([sum.institution, sum.transferred, sum.movedin, sum.movedout, sum.history.length, sum.history[0].mode, sum.history[0].from], ['Main', 4, 4, 0, 4, 'Single', 'City']);
+    // User data upload: the two columns are offered, saved, and a blank cell keeps an earlier transfer.
+    const base = `http://127.0.0.1:${srv.address().port}`, meta = await (await fetch(`${base}/meta?colid=30`)).json(); assert.ok(['oldcolid', 'accesstype'].every(f => meta.fields.some(x => x.field === f)));
+    const row = { name: 'N', phone: '1', password: 'secret-1', role: 'Faculty', regno: 'R', department: 'D', admissionyear: '2026', status: '1', usertype: 'Non student' }, up = await (await fetch(`${base}/bulk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ colid: 30, items: [{ ...row, email: 'new@x.in', oldcolid: '45', accesstype: 'Transfer' }, { ...row, email: 'Asha@x.in', oldcolid: '', accesstype: '' }, { ...row, email: 'bad@x.in', oldcolid: 'abc' }, { ...row, email: 'plain@x.in', oldcolid: '', accesstype: '' }] }) })).json();
+    assert.equal(up.saved, 3, JSON.stringify(up)); assert.equal(up.errors.length, 1); assert.deepEqual([(await get('new@x.in')).oldcolid, (await get('Asha@x.in')).oldcolid, (await get('Asha@x.in')).accesstype, (await get('plain@x.in')).oldcolid], [45, 45, 'Transfer', undefined]);
+  } finally { srv.close(); await M.connection.dropDatabase(); await M.disconnect(); }
+});

@@ -44,6 +44,7 @@ const fieldOptions = (field) => {
   if (field === 'excluded') return ['No', 'Yes'];
   if (field === 'role') return ['Faculty', 'Student', 'All', 'Admin'];
   if (field === 'status') return ['1', '0'];
+  if (field === 'accesstype') return ['Transfer'];
   return [];
 };
 
@@ -176,6 +177,10 @@ const userPayload = (body, customFieldDefs = []) => {
     }
   });
 
+  // A blank old colid is stored as blank, not as 0.
+  if (payload.oldcolid !== undefined) payload.oldcolid = String(body.oldcolid ?? '').trim() === '' ? null : Number(body.oldcolid);
+  if (payload.accesstype !== undefined) payload.accesstype = String(payload.accesstype).trim();
+
   if (isNonStudent) {
     nonStudentNaFields.forEach((field) => {
       payload[field] = 'NA';
@@ -201,6 +206,16 @@ const userPayload = (body, customFieldDefs = []) => {
 
   return payload;
 };
+
+// Old colid and access type are optional; what is entered must make sense.
+const transferFieldError = (payload) => {
+  if (payload.oldcolid != null && !(Number.isSafeInteger(payload.oldcolid) && payload.oldcolid > 0)) return 'Old colid must be a whole number above 0';
+  if (payload.oldcolid != null && payload.oldcolid === payload.colid) return 'Old colid must be different from the present colid';
+  if (String(payload.accesstype || '').length > 50) return 'Access type can have at most 50 characters';
+  return '';
+};
+exports.transferFieldError = transferFieldError;
+exports.userPayload = userPayload;
 
 const serializeUser = (row) => {
   const data = row.toObject ? row.toObject() : row;
@@ -465,6 +480,8 @@ exports.create = async (req, res) => {
     const colid = Number(req.body.colid);
     const customFieldDefs = await UserCustomField.find({ ...colidOnlyFilter(colid), isactive: 'Yes' }).lean();
     const payload = userPayload(req.body, customFieldDefs);
+    const transferError = transferFieldError(payload);
+    if (transferError) return res.status(400).json({ msg: transferError });
     const data = await User.create(payload);
     res.json(serializeUser(data));
   } catch (err) {
@@ -478,6 +495,8 @@ exports.update = async (req, res) => {
     const colid = Number(req.body.colid);
     const customFieldDefs = await UserCustomField.find({ ...colidOnlyFilter(colid), isactive: 'Yes' }).lean();
     const payload = userPayload(req.body, customFieldDefs);
+    const transferError = transferFieldError(payload);
+    if (transferError) return res.status(400).json({ msg: transferError });
     const duplicate = await User.findOne({ _id: { $ne: req.body.id }, email: payload.email });
     if (duplicate) return res.status(400).json({ msg: 'Duplicate email is not allowed' });
 
@@ -520,6 +539,14 @@ exports.bulkCreate = async (req, res) => {
         errors.push({ rowNumber, msg: 'Email is required' });
         continue;
       }
+      const transferError = transferFieldError(payload);
+      if (transferError) {
+        errors.push({ rowNumber, msg: transferError });
+        continue;
+      }
+      // Blank cells keep what an earlier transfer saved.
+      if (payload.oldcolid === null) delete payload.oldcolid;
+      if (payload.accesstype === '') delete payload.accesstype;
 
       try {
         await User.findOneAndUpdate(
