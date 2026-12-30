@@ -1,14 +1,14 @@
 const mongoose = require('mongoose');
 // Automatic emails of an admission application form: one setup for each form, and a log of every email.
 // Kept apart from the form itself, because the form is read by the public application page.
-const event = { _id: false, on: { type: Boolean, default: false }, subject: String, body: String, showlogin: { type: Boolean, default: false }, showcredentials: { type: Boolean, default: false },
+const event = { _id: false, on: { type: Boolean, default: false }, subject: String, body: String, showlogin: { type: Boolean, default: false }, showcredentials: { type: Boolean, default: false }, showapply: { type: Boolean, default: false },
   // html: the message as designed in the editor; body is then its plain text. A setup saved before the editor has body only.
   html: String, header: { type: Boolean, default: true }, attachform: { type: Boolean, default: false }, attachreceipt: { type: Boolean, default: false } };
 const setting = new mongoose.Schema({
   colid: { type: Number, required: true }, formid: { type: String, required: true },
   // Sender: 'legacy' = Email Configuration, 'smtp' = Email settings, '' = chosen automatically from Email Configuration.
   mailtype: { type: String, enum: ['', 'legacy', 'smtp'], default: '' }, configid: { type: String, default: '' },
-  welcome: event, submitted: event, application: event, provisional: event,
+  welcome: event, submitted: event, application: event, provisional: event, entrance: event,
   // apiurl: public address of this server, for counting opens.
   appurl: String, apiurl: String, updatedby: String
 }, { timestamps: true });

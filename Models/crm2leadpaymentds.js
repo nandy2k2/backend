@@ -22,9 +22,9 @@ const schema = new mongoose.Schema({
   gatewayref: String,
   // Lead portal program fees: the fee configuration items this payment covers (posted to the Student ledger when paid).
   source: String,
-  // Application / provisional admission fee of a chosen program (services/leadFeePay). feefor = the application, or lead:<id>|year|code before it is
+  // Application / provisional admission / entrance test fee of a chosen program (services/leadFeePay). feefor = the application, or lead:<id>|year|code before it is
   // submitted. feekey is set while the fee is paid or its cheque is held, so a fee is taken once.
-  feekind: { type: String, enum: ['Application', 'Provisional'] }, feefor: String, feekey: String, bankname: String, chequedate: Date,
+  feekind: { type: String, enum: ['Application', 'Provisional', 'Entrance'] }, feefor: String, feekey: String, bankname: String, chequedate: Date,
   items: { type: [{ _id: false, feeid: String, semester: String, feegroup: String, feeitem: String, feetype: String, feecategory: String, amount: Number, originalamount: Number, adjustreason: String, duedate: Date }], default: undefined },
   ledgerposted: Date, ledgererror: String,
   createdby: String, updatedby: String

@@ -19,6 +19,7 @@ const setup = require('../services/crm2FormSetup');
 const formAi = require('../services/admissionFormAi');
 const formMail = require('../services/applicationFormMail');
 const applicationNumber = require('../services/applicationNumber');
+const pdfColours = require('../services/applicationPdfColours');
 const { canOpen } = require('../services/crm2PageAccess');
 
 const PAGES = ['/crm2-admin-dashboard-2', '/dynamic-admission-form', '/crm2-program-form-mapping'];
@@ -137,9 +138,16 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
 router.get('/application-number', guard(async (req, res) => res.json({ success: true, data: await applicationNumber.read(req.colid) })));
 router.post('/application-number', guard(async (req, res) => res.json({ success: true, message: 'Application number settings saved', data: await applicationNumber.save(req.actor, req.body) })));
 
-// Automatic emails of a form: registration, submission, application fee and provisional admission fee.
+// Colours of the filled form PDF that goes with the emails of every form.
+router.get('/pdf-colours', guard(async (req, res) => res.json({ success: true, data: await pdfColours.read(req.colid) })));
+router.post('/pdf-colours', guard(async (req, res) => res.json({ success: true, message: 'Form PDF colours saved', data: await pdfColours.save(req.actor, req.body) })));
+router.post('/pdf-colours/preview', guard(async (req, res) => res.json({ success: true, data: await pdfColours.preview(req.colid, req.body) })));
+
+// Automatic emails of a form: registration, submission, application fee, provisional admission fee and entrance test fee.
 router.get('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, data: await formMail.read(req.colid, text(req.params.formid)) })));
 router.post('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, message: 'Email setup saved', data: await formMail.save(req.actor, text(req.params.formid), req.body, `${/https/i.test(req.get('x-forwarded-proto') || req.protocol) ? 'https' : 'http'}://${req.get('host')}`) })));
+router.get('/forms/:formid/emails/targets', guard(async (req, res) => res.json({ success: true, data: await formMail.targets(req.colid, text(req.params.formid)) })));
+router.post('/forms/:formid/emails/apply', guard(async (req, res) => { const data = await formMail.applyTo(req.actor, text(req.params.formid), req.body); res.json({ success: true, message: `${data.emails} email${data.emails === 1 ? '' : 's'} applied to ${data.forms} form${data.forms === 1 ? '' : 's'}`, data }); }));
 router.post('/forms/:formid/emails/:event/preview', guard(async (req, res) => res.json({ success: true, data: await formMail.preview(req.colid, text(req.params.formid), req.params.event, req.body) })));
 router.post('/forms/:formid/emails/:event/test', guard(async (req, res) => res.json({ success: true, data: await formMail.test(req.actor, text(req.params.formid), req.params.event, req.body) })));
 // Images for the email editor, and how many emails were sent and opened (all forms, or one with ?formid=).

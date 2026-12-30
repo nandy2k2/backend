@@ -1,11 +1,12 @@
-// Fees dashboard admin > Fees setup > Application fee / Provisional admission fee. Same records as the older pages
-// (/applicationfee, /provisionaladmissionfee) and the ones the admission forms read, with checks for duplicates and programs.
+// Fees dashboard admin > Fees setup > Application fee / Provisional admission fee / Entrance test fee. Same records as the older pages
+// (/applicationfee, /provisionaladmissionfee; the entrance test fee has no older page) and the ones the admission forms read, with checks for duplicates and programs.
 const mongoose = require('mongoose');
 const Program = require('../Models/mprograms');
 const Application = require('../Models/admissionapplicationdynamic');
 const KINDS = {
-  application: { kind: 'Application', name: 'Application fee', Model: require('../Models/applicationfeeds'), status: 'paymentstatus', paid: 'paidamount', fee: 'applicationfeeamount' },
-  provisional: { kind: 'Provisional', name: 'Provisional admission fee', Model: require('../Models/provisionaladmissionfeeds'), status: 'provisionalpaymentstatus', paid: 'provisionalpaidamount', fee: 'provisionalfeeamount' }
+  application: { kind: 'Application', one: 'an application fee', active: true, name: 'Application fee', Model: require('../Models/applicationfeeds'), status: 'paymentstatus', paid: 'paidamount', fee: 'applicationfeeamount' },
+  provisional: { kind: 'Provisional', one: 'a provisional admission fee', description: true, name: 'Provisional admission fee', Model: require('../Models/provisionaladmissionfeeds'), status: 'provisionalpaymentstatus', paid: 'provisionalpaidamount', fee: 'provisionalfeeamount' },
+  entrance: { kind: 'Entrance', one: 'an entrance test fee', active: true, description: true, name: 'Entrance test fee', Model: require('../Models/entrancefeeds'), status: 'entrancepaymentstatus', paid: 'entrancepaidamount', fee: 'entrancefeeamount' }
 };
 const text = v => (['string', 'number'].includes(typeof v) ? String(v).trim() : ''), key = v => text(v).toLowerCase(), at = r => `${key(r.academicyear)}|${key(r.programcode)}`;
 const fail = (message, status = 400, extra) => Object.assign(new Error(message), { status, extra });
@@ -33,10 +34,10 @@ function check(K, row, programs, used, old) {
   if (!code) errors.programcode = 'Choose the program';
   else if (!errors.academicyear && !program) errors.programcode = `${code} is not in Program master for ${academicyear}`;
   if (a.error) errors.amount = a.error;
-  if (program) { const other = used.get(at(program)); if (other && String(other) !== String(old?._id || '')) errors.programcode = `${program.program} already has ${K.kind === 'Application' ? 'an application fee' : 'a provisional admission fee'} for ${program.academicyear}. Change that one instead.`; }
+  if (program) { const other = used.get(at(program)); if (other && String(other) !== String(old?._id || '')) errors.programcode = `${program.program} already has ${K.one} for ${program.academicyear}. Change that one instead.`; }
   const doc = { academicyear: program?.academicyear || academicyear, program: program?.program || '', programcode: program?.programcode || code, amount: a.amount };
-  if (K.kind === 'Application') { const v = key(row.active); if (v && !['yes', 'no', 'true', 'false'].includes(v)) errors.active = 'Active must be Yes or No'; doc.active = ['no', 'false'].includes(v) ? 'No' : 'Yes'; }
-  else { doc.description = text(row.description); if (doc.description.length > 300) errors.description = 'Use at most 300 letters'; }
+  if (K.active) { const v = key(row.active); if (v && !['yes', 'no', 'true', 'false'].includes(v)) errors.active = 'Active must be Yes or No'; doc.active = ['no', 'false'].includes(v) ? 'No' : 'Yes'; }
+  if (K.description) { doc.description = text(row.description); if (doc.description.length > 300) errors.description = 'Use at most 300 letters'; }
   return { doc, errors, error: Object.values(errors)[0] || '' };
 }
 const usedOf = async (K, colid) => new Map((await K.Model.find({ colid }).select('academicyear programcode').lean()).map(r => [at(r), r._id]));
@@ -49,7 +50,7 @@ async function list(colid, slug) {
   ]);
   const by = new Map(), times = new Map(); for (const p of paid) { const k = at({ academicyear: p._id.y, programcode: p._id.c }), o = by.get(k) || { count: 0, amount: 0 }; by.set(k, { count: o.count + p.count, amount: o.amount + (p.amount || 0) }); }
   for (const r of rows) times.set(at(r), (times.get(at(r)) || 0) + 1);
-  return { rows: rows.map(r => ({ _id: String(r._id), academicyear: r.academicyear, program: r.program, programcode: r.programcode, amount: Number(r.amount) || 0, active: K.kind === 'Application' ? r.active || 'Yes' : 'Yes', description: r.description || '', updatedAt: r.updatedAt, paidcount: by.get(at(r))?.count || 0, paidamount: by.get(at(r))?.amount || 0, repeated: times.get(at(r)) > 1 })), programs: [...programs.values()], institution: institution || {} };
+  return { rows: rows.map(r => ({ _id: String(r._id), academicyear: r.academicyear, program: r.program, programcode: r.programcode, amount: Number(r.amount) || 0, active: K.active ? r.active || 'Yes' : 'Yes', description: r.description || '', updatedAt: r.updatedAt, paidcount: by.get(at(r))?.count || 0, paidamount: by.get(at(r))?.amount || 0, repeated: times.get(at(r)) > 1 })), programs: [...programs.values()], institution: institution || {} };
 }
 async function summary(colid, year) {
   const programs = [...(await programsOf(colid)).values()].filter(p => !year || key(p.academicyear) === key(year)), out = {};

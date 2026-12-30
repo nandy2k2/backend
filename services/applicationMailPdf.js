@@ -7,6 +7,8 @@ const safe = v => text(v).replace(/₹\s?/g, 'Rs. ').replace(/Rs\. \)/g, 'Rs.)')
 const money = n => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dated = v => { const d = new Date(v); return v && Number.isFinite(+d) ? new Date(+d + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('/') : ''; };
 const nice = v => (/^\d{4}-\d{2}-\d{2}T/.test(text(v)) ? dated(v) : v), INK = '#0f172a', SOFT = '#64748b', L = 42, W = 511;
+// Colours of the application form. An institution can choose its own (applicationPdfColours.js); the receipt keeps its colours.
+const COLOURS = { institution: INK, accent: '#4338ca', section: '#4338ca', sectiontext: '#ffffff', table: SOFT, tabletext: '#ffffff', label: SOFT, value: INK };
 const deps = {
   // PNG or JPG logo of the institution. Without one, or when it cannot be read quickly, the PDF has the name only.
   async logo(url) {
@@ -16,52 +18,52 @@ const deps = {
   }
 };
 const picture = b => (b && (b.subarray(0, 4).toString('hex') === '89504e47' || b.subarray(0, 3).toString('hex') === 'ffd8ff') ? b : null);
-function make(draw, title) {
+function make(draw, title, soft = SOFT) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 42, bottom: 48, left: L, right: L }, bufferPages: true, info: { Title: safe(title) } }), parts = [];
     doc.on('data', b => parts.push(b)).on('end', () => resolve(Buffer.concat(parts))).on('error', reject);
     try {
       draw(doc); const n = doc.bufferedPageRange().count;
-      for (let i = 0; i < n; i++) { doc.switchToPage(i); const m = doc.page.margins.bottom; doc.page.margins.bottom = 0; doc.font('Helvetica').fontSize(8).fillColor(SOFT).text(`Page ${i + 1} of ${n}`, L, 808, { width: W, align: 'right', lineBreak: false }); doc.page.margins.bottom = m; }
+      for (let i = 0; i < n; i++) { doc.switchToPage(i); const m = doc.page.margins.bottom; doc.page.margins.bottom = 0; doc.font('Helvetica').fontSize(8).fillColor(soft).text(`Page ${i + 1} of ${n}`, L, 808, { width: W, align: 'right', lineBreak: false }); doc.page.margins.bottom = m; }
       doc.end();
     } catch (e) { reject(e); }
   });
 }
 const room = (doc, h) => { if (doc.y + h > 780) { doc.addPage(); return true; } return false; };
-function head(doc, inst, logo, color) {
+function head(doc, inst, logo, color, ink = INK, soft = SOFT) {
   let x = L; if (logo) try { doc.image(logo, L, 40, { fit: [90, 52] }); x = L + 104; } catch { /* unreadable image */ }
-  doc.font('Helvetica-Bold').fontSize(16).fillColor(INK).text(safe(inst?.institutionname) || 'Admissions', x, 44, { width: L + W - x });
-  if (text(inst?.address)) doc.font('Helvetica').fontSize(9).fillColor(SOFT).text(safe(inst.address), x, doc.y + 2, { width: L + W - x });
+  doc.font('Helvetica-Bold').fontSize(16).fillColor(ink).text(safe(inst?.institutionname) || 'Admissions', x, 44, { width: L + W - x });
+  if (text(inst?.address)) doc.font('Helvetica').fontSize(9).fillColor(soft).text(safe(inst.address), x, doc.y + 2, { width: L + W - x });
   const y = Math.max(doc.y, logo ? 94 : 0) + 8; doc.moveTo(L, y).lineTo(L + W, y).lineWidth(2.5).stroke(color); doc.x = L; doc.y = y + 12;
 }
 const logoOf = async inst => picture(await Promise.resolve(deps.logo(text(inst?.logolink))).catch(() => null));
 // Label and value, two on a line; a long value takes the whole line.
-function facts(doc, list) {
+function facts(doc, list, soft = SOFT, ink = INK) {
   const col = (W - 18) / 2; let i = 0;
   while (i < list.length) {
     const wide = f => text(f[1]).length > 46, row = wide(list[i]) || !list[i + 1] || wide(list[i + 1]) ? [list[i]] : [list[i], list[i + 1]], w = row.length === 1 && wide(row[0]) ? W : col;
     const h = Math.max(...row.map(f => doc.font('Helvetica-Bold').fontSize(9.5).heightOfString(safe(nice(f[1])) || '-', { width: w }))) + 17; room(doc, Math.min(h, 700)); const y = doc.y;
-    row.forEach((f, k) => { const x = L + k * (col + 18); doc.font('Helvetica').fontSize(8).fillColor(SOFT).text(safe(f[0]), x, y, { width: w }); doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(safe(nice(f[1])) || '-', x, y + 10, { width: w }); });
+    row.forEach((f, k) => { const x = L + k * (col + 18); doc.font('Helvetica').fontSize(8).fillColor(soft).text(safe(f[0]), x, y, { width: w }); doc.font('Helvetica-Bold').fontSize(9.5).fillColor(ink).text(safe(nice(f[1])) || '-', x, y + 10, { width: w }); });
     if (h < 700) doc.y = y + h; i += row.length;
   }
 }
-const bar = (doc, title, color) => { room(doc, 60); doc.moveDown(0.5); const y = doc.y; doc.roundedRect(L, y, W, 19, 4).fill(color); doc.font('Helvetica-Bold').fontSize(10).fillColor('#ffffff').text(safe(title), L + 9, y + 5, { width: W - 18, lineBreak: false }); doc.x = L; doc.y = y + 27; };
-function grid(doc, cols, rows, color, foot) {
+const bar = (doc, title, color, ink = '#ffffff') => { room(doc, 60); doc.moveDown(0.5); const y = doc.y; doc.roundedRect(L, y, W, 19, 4).fill(color); doc.font('Helvetica-Bold').fontSize(10).fillColor(ink).text(safe(title), L + 9, y + 5, { width: W - 18, lineBreak: false }); doc.x = L; doc.y = y + 27; };
+function grid(doc, cols, rows, color, { foot, headink = '#ffffff', textink = INK } = {}) {
   const total = cols.reduce((a, c) => a + c.w, 0), ws = cols.map(c => c.w / total * W), pad = 5;
-  const line = (cells, { bold, fill, ink = INK } = {}) => {
-    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9); const h = Math.max(...cells.map((c, i) => doc.heightOfString(safe(c) || ' ', { width: ws[i] - pad * 2 }))) + pad * 2; const fresh = room(doc, h); if (fresh && !fill) { line(cols.map(c => c.label), { bold: true, fill: color, ink: '#ffffff' }); doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9); }
+  const line = (cells, { bold, fill, ink = textink } = {}) => {
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9); const h = Math.max(...cells.map((c, i) => doc.heightOfString(safe(c) || ' ', { width: ws[i] - pad * 2 }))) + pad * 2; const fresh = room(doc, h); if (fresh && !fill) { line(cols.map(c => c.label), { bold: true, fill: color, ink: headink }); doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9); }
     const y = doc.y; let x = L; if (fill) doc.rect(L, y, W, h).fill(fill); cells.forEach((c, i) => { doc.fillColor(ink).text(safe(c), x + pad, y + pad, { width: ws[i] - pad * 2, align: cols[i].num ? 'right' : 'left' }); x += ws[i]; }); doc.moveTo(L, y + h).lineTo(L + W, y + h).lineWidth(0.5).stroke('#cbd5e1'); doc.x = L; doc.y = y + h;
   };
-  line(cols.map(c => c.label), { bold: true, fill: color, ink: '#ffffff' }); rows.forEach(r => line(r)); if (foot) line(foot, { bold: true, fill: '#f1f5f9' });
+  line(cols.map(c => c.label), { bold: true, fill: color, ink: headink }); rows.forEach(r => line(r)); if (foot) line(foot, { bold: true, fill: '#f1f5f9' });
 }
-async function form(view, inst) {
-  const logo = await logoOf(inst), C = '#4338ca';
+async function form(view, inst, colours) {
+  const logo = await logoOf(inst), c = { ...COLOURS, ...colours }, look = { headink: c.tabletext, textink: c.value }, title = s => [s, c.section, c.sectiontext];
   return make(doc => {
-    head(doc, inst, logo, C); doc.font('Helvetica-Bold').fontSize(14).fillColor(C).text(safe(view.form || 'Application form'), { width: W }); doc.font('Helvetica').fontSize(10).fillColor(INK).text(safe(`Application number: ${view.number}`), { width: W }); doc.moveDown(0.4);
-    for (const g of view.groups) if (g.facts.length) { bar(doc, g.title, C); facts(doc, g.facts); }
-    for (const [title, list] of [['Class 10 subject marks', view.tenth], ['Class 12 subject marks', view.twelfth]]) if (list?.length) { bar(doc, title, C); grid(doc, [{ label: 'Subject', w: 3 }, { label: 'Marks', w: 1, num: true }], list.map(s => [s.subject, s.marks]), '#64748b'); }
-    if (view.documents?.length) { bar(doc, 'Documents uploaded', C); grid(doc, [{ label: 'Document', w: 2 }, { label: 'File', w: 3 }], view.documents.map(d => [d.name, d.filename]), '#64748b'); }
-  }, `Application form ${view.number}`);
+    head(doc, inst, logo, c.accent, c.institution, c.label); doc.font('Helvetica-Bold').fontSize(14).fillColor(c.accent).text(safe(view.form || 'Application form'), { width: W }); doc.font('Helvetica').fontSize(10).fillColor(c.value).text(safe(`Application number: ${view.number}`), { width: W }); doc.moveDown(0.4);
+    for (const g of view.groups) if (g.facts.length) { bar(doc, ...title(g.title)); facts(doc, g.facts, c.label, c.value); }
+    for (const [name, list] of [['Class 10 subject marks', view.tenth], ['Class 12 subject marks', view.twelfth]]) if (list?.length) { bar(doc, ...title(name)); grid(doc, [{ label: 'Subject', w: 3 }, { label: 'Marks', w: 1, num: true }], list.map(s => [s.subject, s.marks]), c.table, look); }
+    if (view.documents?.length) { bar(doc, ...title('Documents uploaded')); grid(doc, [{ label: 'Document', w: 2 }, { label: 'File', w: 3 }], view.documents.map(d => [d.name, d.filename]), c.table, look); }
+  }, `Application form ${view.number}`, c.label);
 }
 const TYPES = new Map(COLUMNS.counter.map(c => [c[0], c[2]])), ORIGINAL = [['sl', '#'], ['feeitem', 'Fee item'], ['amount', 'Amount (₹)'], ['previousbalance', 'Balance before (₹)'], ['paidamount', 'Paid (₹)'], ['newbalance', 'Balance now (₹)']];
 async function receipt({ receipt: r, institution, note, settings }) {
@@ -78,4 +80,4 @@ async function receipt({ receipt: r, institution, note, settings }) {
     doc.moveDown(1.5); room(doc, 20); doc.font('Helvetica').fontSize(8.5).fillColor(SOFT).text('Computer generated receipt', L, doc.y, { width: W });
   }, `Receipt ${r.receiptno}`);
 }
-module.exports = { form, receipt, safe, deps };
+module.exports = { COLOURS, form, receipt, safe, deps };

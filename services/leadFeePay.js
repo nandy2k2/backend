@@ -1,4 +1,4 @@
-// Application fee and provisional admission fee of a CRM 2 lead (Edit lead > Payments), for each program the candidate chose.
+// Application fee, provisional admission fee and entrance test fee of a CRM 2 lead (Edit lead > Payments), for each program the candidate chose.
 // One paid status for everybody: with a submitted application it is on the application (the same one the candidate sees); before that it is
 // kept on the lead (crm2leadpaymentds) under "lead:<id>|year|code" and moves to the application as soon as that is submitted.
 const crypto = require('crypto');
@@ -12,8 +12,10 @@ const METHODS = ['Cash', 'UPI', 'Card', 'Cheque', 'Demand draft', 'Bank transfer
 const escape = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), exact = v => new RegExp(`^${escape(text(v))}$`, 'i');
 const receiptNo = () => `LP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 const leadKey = (leadid, year, code) => `lead:${leadid}|${key(year)}|${key(code)}`, feekeyOf = (id, kind) => `${id}|${kind}`;
-const fieldOf = kind => { const f = Object.hasOwn(P.FIELDS, text(kind)) && P.FIELDS[kind]; if (!f) throw fail('Choose the application fee or the provisional admission fee'); return f; };
-const nameOf = kind => (kind === 'Provisional' ? 'Provisional admission fee' : 'Application fee');
+const fieldOf = kind => { const f = Object.hasOwn(P.FIELDS, text(kind)) && P.FIELDS[kind]; if (!f) throw fail('Choose the application fee, provisional admission fee or entrance test fee'); return f; };
+const nameOf = kind => ({ Provisional: 'Provisional admission fee', Entrance: 'Entrance test fee' }[kind] || 'Application fee');
+// Number of the format chosen in Fees receipt settings, else a random one.
+const numberFor = async (kind, row, date) => await P.numberOf(P.FIELDS[kind], row, date) || receiptNo();
 const holding = { status: 'Pending', mode: 'Manual', method: 'Cheque' }, isHeld = p => !!p.feekind && p.status === 'Pending' && p.mode === 'Manual' && p.method === 'Cheque';
 const detailsOf = p => ({ gateway: p.method, gatewayref: text(p.gatewayref), source: 'CRM 2 lead', receiptno: p.receiptno, collectedby: text(p.createdby), bank: text(p.bankname) });
 
@@ -73,9 +75,10 @@ const online = (row, extra) => ({ status: 'Paid', mode: 'Online', method: requir
 async function settleLead(row) {
   const leadid = row.applicationid.slice(5, 29), same = { colid: row.colid, feefor: row.applicationid, feekind: row.kind };
   let done = await Payment.findOne({ ...same, status: 'Paid', reference: row.paidref }).lean();
+  const receiptno = done ? '' : await numberFor(row.kind, row, row.paidAt);
   try {
-    if (!done) done = await Payment.findOneAndUpdate({ ...same, mode: 'Online', status: { $in: ['Pending', 'Expired'] } }, { $set: online(row, { receiptno: receiptNo() }) }, { new: true, sort: { createdAt: -1 } }).lean();
-    if (!done) done = (await Payment.create({ ...same, leadid, lead: row.student, leademail: row.email, leadphone: row.phone, academicyear: row.academicyear, program: row.program, programcode: row.programcode, purpose: nameOf(row.kind), createdby: row.email, ...online(row, { receiptno: receiptNo() }) })).toObject();
+    if (!done) done = await Payment.findOneAndUpdate({ ...same, mode: 'Online', status: { $in: ['Pending', 'Expired'] } }, { $set: online(row, { receiptno }) }, { new: true, sort: { createdAt: -1 } }).lean();
+    if (!done) done = (await Payment.create({ ...same, leadid, lead: row.student, leademail: row.email, leadphone: row.phone, academicyear: row.academicyear, program: row.program, programcode: row.programcode, purpose: nameOf(row.kind), createdby: row.email, ...online(row, { receiptno }) })).toObject();
   } catch (e) { if (e.code === 11000) return false; throw e; }
   await require('./creditLedger').fromLeadPayment(done); await closeLinks(row.colid, row.kind, row.applicationid); return true;
 }
@@ -100,7 +103,8 @@ async function overview(lead, force = false) {
       if (x?.status === 'Paid' && !paid) candidate.push({ _id: `${p.key}|${kind}`, key: p.key, kind, purpose: nameOf(kind), amount: x.amount, program: p.program, method: x.gateway, reference: x.ref, paiddate: x.paidon });
       return { kind, name: nameOf(kind), amount: x?.amount || 0, status: x?.status || 'Not set', ref: x?.ref || '', paidon: x?.paidon || null, method: x?.gateway || '', bystaff: !!paid && paid.mode === 'Manual', description: x?.description || '', cheque: x?.status === 'Checking' && hold ? brief(hold) : null, link: x?.status === 'Pending' && link ? brief(link) : null };
     });
-    return { ...p, fees };
+    // The entrance test fee is shown only when it is set for the program, or was paid.
+    return { ...p, fees: fees.filter(f => f.kind !== 'Entrance' || f.status !== 'Not set') };
   }));
   return { programs: rows, candidate, gateways: [...gateways.values()], methods: METHODS };
 }
@@ -134,7 +138,7 @@ async function record(actor, lead, body = {}) {
   const paiddate = dateOf(body.paiddate, 'payment date'), chequedate = needsBank ? dateOf(body.chequedate, cheque ? 'cheque date' : 'draft date', true) : undefined;
   if (reference && method !== 'Cash') { const used = await Payment.findOne({ colid: lead.colid, method, reference: exact(reference), leadid: { $ne: lead._id }, status: { $in: ['Paid', 'Pending'] }, ...(needsBank ? { bankname: exact(bank) } : {}) }).select('lead').lean(); if (used) throw fail(`This number is already used for the payment of ${used.lead || 'another lead'}`, 409); }
   const { base } = await open(lead, body); let row;
-  try { row = (await Payment.create({ ...base, mode: 'Manual', method, reference, notes, bankname: bank || undefined, chequedate, paiddate, receiptno: receiptNo(), status: 'Pending', feekey: feekeyOf(base.feefor, base.feekind), createdby: actor.email })).toObject(); }
+  try { row = (await Payment.create({ ...base, mode: 'Manual', method, reference, notes, bankname: bank || undefined, chequedate, paiddate, receiptno: await numberFor(base.feekind, base, paiddate), status: 'Pending', feekey: feekeyOf(base.feefor, base.feekind), createdby: actor.email })).toObject(); }
   catch (e) { if (e.code === 11000) throw fail('This fee is already being recorded. Refresh the page.', 409); throw e; }
   return cheque ? row : finish(row, actor.email);
 }
@@ -157,7 +161,8 @@ async function receiptOf(row) {
   const hold = isHeld(row); if (row.status !== 'Paid' && !hold) throw fail('The receipt is ready after the payment is received', 409);
   if (row.feekind && row.applicationid && !hold) { const r = await P.receipt({ colid: row.colid, applicationid: String(row.applicationid), kind: row.feekind }).catch(() => null); if (r) return r; }
   const items = (row.items?.length ? row.items : [{ feeitem: row.purpose, amount: row.amount }]).map(i => ({ feegroup: i.feegroup || 'Admission', feeitem: i.feeitem, feecategory: i.feecategory || 'Admission', semester: i.semester || '', academicyear: row.academicyear, noofitems: 1, unitamount: i.amount, amount: i.amount, previouspaid: 0, previousbalance: i.amount, paidamount: i.amount, newpaid: i.amount, newbalance: 0 })), total = items.reduce((s, i) => s + Math.round(i.amount * 100), 0) / 100, on = row.reference || row.gatewayref;
-  return { receipt: { receiptno: row.receiptno, heading: `${row.purpose} receipt`, student: row.lead, program: row.program, programcode: row.programcode, academicyear: row.academicyear, admissionyear: row.academicyear, paiddate: row.paiddate || row.createdAt, paymode: row.mode === 'Online' && row.method === 'Payment link' ? 'Online' : row.method, referenceNumber: on, collectedbyname: row.mode === 'Manual' ? row.createdby : '', totalpaid: total, items, ...(row.creditused ? { paydetails: `₹${row.creditused} paid from credit` } : {}), ...(row.bankname ? { chequenumber: row.reference, bankname: row.bankname, chequedate: row.chequedate } : {}), pendingcheque: hold }, ...(await P.dress(row.colid)) };
+  const dressed = await P.dress(row.colid, row.feekind && P.FIELDS[row.feekind].slug);
+  return { receipt: { receiptno: row.receiptno, heading: dressed.settings.heading || `${row.purpose} receipt`, student: row.lead, program: row.program, programcode: row.programcode, academicyear: row.academicyear, admissionyear: row.academicyear, paiddate: row.paiddate || row.createdAt, paymode: row.mode === 'Online' && row.method === 'Payment link' ? 'Online' : row.method, referenceNumber: on, collectedbyname: row.mode === 'Manual' ? row.createdby : '', totalpaid: total, items, ...(row.creditused ? { paydetails: `₹${row.creditused} paid from credit` } : {}), ...(row.bankname ? { chequenumber: row.reference, bankname: row.bankname, chequedate: row.chequedate } : {}), pendingcheque: hold }, ...dressed };
 }
 const receiptFor = async (lead, body) => { const p = await pick(lead, body.key); fieldOf(body.kind); return P.receipt({ ...bodyOf(lead, p), kind: text(body.kind) }); };
 module.exports = { leadKey, programsOf, overview, record, link, cheque, check, receiptOf, receiptFor, byToken, adopt, held, settleLead, settleLink, isHeld, METHODS };

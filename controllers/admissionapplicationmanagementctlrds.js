@@ -79,6 +79,11 @@ const baseFields = [
   'provisionalpaymentrefno',
   'provisionalpaidamount',
   'provisionalpaiddate',
+  'entrancefeeamount',
+  'entrancepaymentstatus',
+  'entrancepaymentrefno',
+  'entrancepaidamount',
+  'entrancepaiddate',
   'user',
   'createdAt',
   'updatedAt'
@@ -106,7 +111,8 @@ const labels = {
   applicationcomments: 'Application Comments',
   validationstatus: 'Validation Status',
   paymentstatus: 'Application Fee Status',
-  provisionalpaymentstatus: 'Provisional Fee Status'
+  provisionalpaymentstatus: 'Provisional Fee Status',
+  entrancepaymentstatus: 'Entrance Test Fee Status'
 };
 
 const toNumber = (value) => {

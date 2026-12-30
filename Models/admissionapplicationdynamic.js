@@ -157,6 +157,13 @@ const AdmissionApplicationDynamicSchema = new mongoose.Schema({
   },
   provisionalpaiddate: Date,
   provisionalpaymentdetails: mongoose.Schema.Types.Mixed,
+  // Entrance test fee: filled in only when it is paid.
+  entrancefeeamount: { type: Number, default: 0 },
+  entrancepaymentstatus: { type: String, default: 'Not Required' },
+  entrancepaymentrefno: String,
+  entrancepaidamount: { type: Number, default: 0 },
+  entrancepaiddate: Date,
+  entrancepaymentdetails: mongoose.Schema.Types.Mixed,
   user: String
 }, { timestamps: true });
 

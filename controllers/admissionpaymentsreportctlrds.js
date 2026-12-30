@@ -114,6 +114,19 @@ const paymentRowsForApplication = (application) => {
       paymentdetails: application.provisionalpaymentdetails || null
     });
   }
+  if (isPaid(application.entrancepaymentstatus, application.entrancepaidamount)) {
+    rows.push({
+      ...common,
+      id: `${common.applicationid}-entrance`,
+      paymenttype: "Entrance Test Fee",
+      paymentstatus: application.entrancepaymentstatus || "",
+      paymentrefno: application.entrancepaymentrefno || "",
+      configuredamount: Number(application.entrancefeeamount || 0),
+      paidamount: Number(application.entrancepaidamount || application.entrancefeeamount || 0),
+      paiddate: getDateValue(application.entrancepaiddate, application.updatedAt, application.createdAt),
+      paymentdetails: application.entrancepaymentdetails || null
+    });
+  }
   return rows;
 };
 
@@ -153,7 +166,7 @@ exports.getAdmissionPaymentOptions = async (req, res) => {
     }));
 
     const applications = await AdmissionApplication.find(baseQuery)
-      .select("paymentstatus provisionalpaymentstatus paymentrefno provisionalpaymentrefno paidamount provisionalpaidamount applicationfeeamount provisionalfeeamount")
+      .select("paymentstatus provisionalpaymentstatus paymentrefno provisionalpaymentrefno paidamount provisionalpaidamount applicationfeeamount provisionalfeeamount entrancepaymentstatus entrancepaymentrefno entrancepaidamount entrancefeeamount")
       .lean();
     const paymentRows = applications.flatMap(paymentRowsForApplication);
 
@@ -162,7 +175,7 @@ exports.getAdmissionPaymentOptions = async (req, res) => {
       fields: reportFilterFields,
       options: {
         ...Object.fromEntries(entries),
-        paymenttype: { label: "Payment Type", values: ["Application Fee", "Provisional Fee"] },
+        paymenttype: { label: "Payment Type", values: ["Application Fee", "Provisional Fee", "Entrance Test Fee"] },
         paymentstatus: { label: "Payment Status", values: [...new Set(paymentRows.map((row) => clean(row.paymentstatus)).filter(Boolean))].sort() },
         paymentrefno: { label: "Reference No", values: [...new Set(paymentRows.map((row) => clean(row.paymentrefno)).filter(Boolean))].sort() }
       }
@@ -199,8 +212,10 @@ exports.getAdmissionPayments = async (req, res) => {
       applicationFeeCount: sum.applicationFeeCount + (row.paymenttype === "Application Fee" ? 1 : 0),
       applicationFeeAmount: sum.applicationFeeAmount + (row.paymenttype === "Application Fee" ? Number(row.paidamount || 0) : 0),
       provisionalFeeCount: sum.provisionalFeeCount + (row.paymenttype === "Provisional Fee" ? 1 : 0),
-      provisionalFeeAmount: sum.provisionalFeeAmount + (row.paymenttype === "Provisional Fee" ? Number(row.paidamount || 0) : 0)
-    }), { count: 0, paidamount: 0, applicationFeeCount: 0, applicationFeeAmount: 0, provisionalFeeCount: 0, provisionalFeeAmount: 0 });
+      provisionalFeeAmount: sum.provisionalFeeAmount + (row.paymenttype === "Provisional Fee" ? Number(row.paidamount || 0) : 0),
+      entranceFeeCount: sum.entranceFeeCount + (row.paymenttype === "Entrance Test Fee" ? 1 : 0),
+      entranceFeeAmount: sum.entranceFeeAmount + (row.paymenttype === "Entrance Test Fee" ? Number(row.paidamount || 0) : 0)
+    }), { count: 0, paidamount: 0, applicationFeeCount: 0, applicationFeeAmount: 0, provisionalFeeCount: 0, provisionalFeeAmount: 0, entranceFeeCount: 0, entranceFeeAmount: 0 });
 
     res.json({
       success: true,

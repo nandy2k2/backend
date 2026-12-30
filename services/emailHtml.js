@@ -3,7 +3,7 @@
 const { Parser } = require('htmlparser2');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const unesc = v => String(v).replace(/&(amp|lt|gt|quot|#39);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[k]));
-const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g, IMAGE = /^image:([a-f\d]{32})$/, LOGIN = /^\{\{\s*loginlink\s*\}\}$/i;
+const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g, IMAGE = /^image:([a-f\d]{32})$/, OWNLINK = /^\{\{\s*(loginlink|applicationlink)\s*\}\}$/i;
 const TAGS = new Set('p div span br b strong i em u s strike sub sup small h1 h2 h3 h4 ul ol li a img table thead tbody tfoot tr td th colgroup col caption blockquote hr font'.split(' '));
 const DROP = new Set('script style head title meta link iframe object embed svg math form input button select textarea noscript template audio video canvas'.split(' ')), VOID = new Set(['br', 'img', 'hr', 'col', 'meta', 'link', 'input', 'embed']);
 const STYLES = /^(color|background-color|background|font-size|font-family|font-weight|font-style|text-decoration|text-decoration-line|text-align|line-height|letter-spacing|vertical-align|width|max-width|height|display|list-style-type|table-layout|border|border-(top|right|bottom|left)|border-(collapse|spacing|radius|color|style|width)|(margin|padding)(-(top|right|bottom|left))?)$/;
@@ -15,7 +15,7 @@ function styleOf(value) {
     .filter(x => x && STYLES.test(x[0]) && x[1].length <= 160 && /^[\w\s.,%#()'"+-]+$/.test(x[1]) && !/url\s*\(|expression|var\s*\(|attr\s*\(/i.test(x[1]) && !(x[0] === 'display' && !/^(block|inline|inline-block)$/i.test(x[1])))
     .map(([k, v]) => `${k}:${v.replace(/"/g, "'")}`).join(';');
 }
-const linkOf = v => { const s = String(v || '').trim(); return LOGIN.test(s) ? '{{loginlink}}' : /^(https?:\/\/[^\s]+|mailto:[^\s]+|tel:[+\d\s()-]+)$/i.test(s) && s.length <= 2000 ? s : ''; };
+const linkOf = v => { const s = String(v || '').trim(); const own = OWNLINK.exec(s); return own ? `{{${own[1].toLowerCase()}}}` : /^(https?:\/\/[^\s]+|mailto:[^\s]+|tel:[+\d\s()-]+)$/i.test(s) && s.length <= 2000 ? s : ''; };
 
 // Returns { html, text, images }. `text` is the plain version for mail programs that show no HTML.
 function clean(input) {
@@ -47,12 +47,12 @@ function clean(input) {
   return { html: html.trim(), text: text.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+(?!-)/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), images: [...new Set(images)] };
 }
 // A message saved before the editor existed, as HTML.
-const fromText = body => String(body || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\{\{\s*loginlink\s*\}\}/gi, '<a href="{{loginlink}}">{{loginlink}}</a>').replace(/\n/g, '<br>')}</p>`).join('');
+const fromText = body => String(body || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\{\{\s*(loginlink|applicationlink)\s*\}\}/gi, '<a href="{{$1}}">{{$1}}</a>').replace(/\n/g, '<br>')}</p>`).join('');
 const tokens = s => [...String(s).matchAll(TOKEN)].map(m => m[1].toLowerCase()), hrefs = html => [...html.matchAll(/ href="([^"]*)"/g)].map(m => unesc(m[1]));
 // Details are put in, escaped. Inside a web address they are also made safe for an address.
 function fill(html, values) {
   const get = k => values[k.toLowerCase()] ?? '';
-  return html.replace(/ href="([^"]*)"/g, (_, h) => { const href = unesc(h), to = LOGIN.test(href) ? get('loginlink') : href.replace(TOKEN, (x, k) => encodeURIComponent(get(k))); return to ? ` href="${esc(to)}"` : ''; })
+  return html.replace(/ href="([^"]*)"/g, (_, h) => { const href = unesc(h), own = OWNLINK.exec(href), to = own ? get(own[1]) : href.replace(TOKEN, (x, k) => encodeURIComponent(get(k))); return to ? ` href="${esc(to)}"` : ''; })
     .replace(TOKEN, (_, k) => esc(get(k)))
     .replace(/<p(?=[ >])([^>]*?)(?: style="([^"]*)")?>/g, (_, a, s) => `<p${a} style="margin:0 0 12px${s ? `;${s}` : ''}">`)
     .replace(/<img ([^>]*?)(?: style="([^"]*)")?>/g, (_, a, s) => `<img ${a} style="max-width:100%;border:0${s ? `;${s}` : ''}">`);

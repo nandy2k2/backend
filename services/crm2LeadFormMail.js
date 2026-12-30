@@ -64,7 +64,8 @@ const needsLogin = t => t.showcredentials || uses(t, 'username', 'password');
 
 function render(t, values) {
   const fill = (s, f) => s.replace(TOKEN, (_, k) => f(k.toLowerCase(), values[k.toLowerCase()] ?? ''));
-  const link = /^https?:\/\//i.test(values.loginlink || '') ? values.loginlink : '';
+  const link = /^https?:\/\//i.test(values.loginlink || '') ? values.loginlink : '', apply = /^https?:\/\//i.test(values.applicationlink || '') ? values.applicationlink : '';
+  const buttons = [t.showlogin && link && [link, 'Log in', '#4f46e5'], t.showapply && apply && [apply, 'Open application form', '#0f766e']].filter(Boolean);
   // bodyhtml: a message designed in the email editor, already cleaned and filled in.
   const body = t.bodyhtml ?? fill(esc(t.body), (k, v) => (k === 'loginlink' && link ? `<a href="${esc(link)}" style="color:#4f46e5;font-weight:600">${esc(link)}</a>` : esc(v))).replace(/\n/g, '<br>');
   const row = (k, v) => `<tr><td style="padding:10px 16px;color:#64748b;width:34%">${k}</td><td style="padding:10px 16px;font-weight:700;font-family:Consolas,Menlo,monospace;word-break:break-all">${esc(v)}</td></tr>`;
@@ -74,15 +75,18 @@ function render(t, values) {
 ${t.header === false ? '' : `<tr><td style="padding:24px 28px;background:linear-gradient(120deg,#2563eb,#4f46e5 55%,#7c3aed);background-color:#4f46e5;color:#fff;font-size:20px;font-weight:700">${esc(values.institution || values.form)}</td></tr>`}
 <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6">${body}
 ${t.showcredentials ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;font-size:14px">${row('Username', values.username)}${row('Password', values.password)}</table>` : ''}
-${t.showlogin && link ? `<div style="margin-top:22px"><a href="${esc(link)}" style="display:inline-block;padding:13px 26px;background:#4f46e5;color:#fff;text-decoration:none;border-radius:10px;font-weight:700">Log in</a></div>` : ''}
+${buttons.length ? `<div style="margin-top:22px">${buttons.map(([to, label, color]) => `<a href="${esc(to)}" style="display:inline-block;margin:0 10px 10px 0;padding:13px 26px;background:${color};color:#fff;text-decoration:none;border-radius:10px;font-weight:700">${label}</a>`).join('')}</div>` : ''}
 <p style="margin:26px 0 0;font-size:12px;color:#94a3b8">You receive this automatic email because this address was entered on “${esc(values.form)}”.</p>
 </td></tr></table></td></tr></table></body></html>`;
-  const plain = [fill(t.body, (_, v) => v), t.showcredentials && `Username: ${values.username}\nPassword: ${values.password}`, t.showlogin && link && `Log in: ${link}`].filter(Boolean).join('\n\n');
+  const plain = [fill(t.body, (_, v) => v), t.showcredentials && `Username: ${values.username}\nPassword: ${values.password}`, ...buttons.map(([to, label]) => `${label}: ${to}`)].filter(Boolean).join('\n\n');
   return { subject: fill(t.subject, (_, v) => v).replace(/\s+/g, ' ').trim(), html, text: plain };
 }
 const institutionName = async colid => { const r = await Institution.findOne({ colid }).select('institutionname').lean(); return text(r?.institutionname); };
 // FRONTEND_URL wins; otherwise the site address staff used when saving. Never taken from the public request.
-const loginLink = (colid, ...urls) => { const base = [process.env.FRONTEND_URL, ...urls].map(text).find(u => /^https?:\/\//i.test(u)); return base ? `${base.replace(/\/+$/, '')}/lead-login?colid=${colid}` : ''; };
+const siteLink = (path, urls) => { const base = [process.env.FRONTEND_URL, ...urls].map(text).find(u => /^https?:\/\//i.test(u)); return base ? `${base.replace(/\/+$/, '')}${path}` : ''; };
+const loginLink = (colid, ...urls) => siteLink(`/lead-login?colid=${colid}`, urls);
+// The Smart admission form. It holds no application number: a returning applicant uses “Already started? Log in” there.
+const applyLink = (colid, form, ...urls) => siteLink(`/admission-apply-smart?colid=${colid}&formid=${encodeURIComponent(text(form?.formid) || 'default')}${text(form?.level) ? `&level=${encodeURIComponent(text(form.level))}` : ''}`, urls);
 const SAMPLE = { name: 'Asha Rao', email: 'asha@example.com', phone: '9876543210', username: 'asha@example.com', password: 'Sample@4827' };
 async function sample(t, colid, appurl) { return render(t, { ...SAMPLE, form: 'Admission enquiry', institution: await institutionName(colid), loginlink: loginLink(colid, appurl) }); }
 
@@ -133,4 +137,4 @@ async function send(form, lead, { reveal = false, resentby } = {}) {
   return entry;
 }
 const queue = (form, lead) => { if (text(form?.templateid)) setImmediate(() => { send(form, lead); }); };
-module.exports = { senders, senderOf, PLACEHOLDERS, KEEP, cleanTemplate, needsLogin, render, sample, send, queue, credentials, loginLink };
+module.exports = { senders, senderOf, PLACEHOLDERS, KEEP, cleanTemplate, needsLogin, render, sample, send, queue, credentials, loginLink, applyLink };

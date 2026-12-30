@@ -52,13 +52,22 @@ const values = (date, row = {}) => { const p = parts(date); return { ...p, AY: s
 const render = (n, no, v) => n.format.replace(/\{([^{}]*)\}/g, (_, k) => (k === 'NO' ? String(no).padStart(n.digits, '0') : v[k] ?? ''));
 const period = (reset, date) => { const p = parts(date); return reset === 'fy' ? `FY${p.FY}` : reset === 'year' ? p.YYYY : reset === 'month' ? `${p.YYYY}-${p.MM}` : 'all'; };
 const Receipt = () => require('../Models/counterfee2transactionds');
+// Admission receipts are printed from the application or the lead payment, so their numbers are kept there.
+const FEES = { application: 'Application fee', provisional: 'Provisional admission fee', entrance: 'Entrance test fee' };
+const Application = () => require('../Models/admissionapplicationdynamic'), LeadPayment = () => require('../Models/crm2leadpaymentds');
+const PATHS = ['paymentdetails.receiptno', 'provisionalpaymentdetails.receiptno', 'entrancepaymentdetails.receiptno'];
+const at = (row, path) => path.split('.').reduce((o, k) => o?.[k], row), anyOf = v => ({ $or: PATHS.map(p => ({ [p]: v })) });
+async function taken(colid, no) { return (await Promise.all([Receipt().exists({ colid, receiptno: no }), LeadPayment().exists({ colid, receiptno: no }), Application().exists({ colid, ...anyOf(no) })])).some(Boolean); }
 // The highest running number already printed with this format in the period of `date`.
 async function highest(colid, n, date) {
   const p = parts(date), esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), fixed = n.reset !== 'never';
   const rx = new RegExp(`^${n.format.split(/(\{[^{}]*\})/).map(s => { const k = /^\{(.*)\}$/.exec(s)?.[1]; return k === undefined ? esc(s) : k === 'NO' ? '(\\d+)' : p[k] && fixed ? esc(p[k]) : '.{0,20}?'; }).join('')}$`);
-  let top = 0; for await (const r of Receipt().find({ colid, receiptno: rx }).select('receiptno').lean().cursor()) top = Math.max(top, Number(rx.exec(r.receiptno)?.[1]) || 0);
+  let top = 0; const see = no => { top = Math.max(top, Number(rx.exec(text(no))?.[1]) || 0); };
+  for (const M of [Receipt(), LeadPayment()]) for await (const r of M.find({ colid, receiptno: rx }).select('receiptno').lean().cursor()) see(r.receiptno);
+  for await (const r of Application().find({ colid, ...anyOf(rx) }).select(PATHS.join(' ')).lean().cursor()) PATHS.forEach(k => see(at(r, k)));
   return top;
 }
+const keyOf = (scope, reset, date) => `${scope ? `${scope}:` : ''}${period(reset, date)}`;
 async function bump(colid, key, atLeast = 0) {
   for (let i = 0; ; i++) {
     try {
@@ -68,12 +77,13 @@ async function bump(colid, key, atLeast = 0) {
   }
 }
 // '' keeps the transaction ID as the receipt number. A problem here must never stop a payment.
-async function nextNumber(row) {
+// scope: application, provisional or entrance. A fee without its own settings shares the running number of the fees receipts.
+async function nextNumber(row, scope) {
   try {
-    const colid = Number(row.colid), n = (await Setting.findOne({ colid }).select('number').lean())?.number; if (!n?.on) return '';
-    const date = row.paiddate || new Date(), key = period(n.reset, date), v = values(date, row);
+    const colid = Number(row.colid), saved = await Setting.findOne({ colid }).select('number fees').lean(), own = scope && saved?.fees?.[scope]?.own, n = own ? saved.fees[scope].number : saved?.number; if (!n?.on) return '';
+    const date = row.paiddate || new Date(), key = keyOf(own && scope, n.reset, date), v = values(date, row);
     let top = 0;
-    for (let i = 0; i < 5; i++) { const no = render(n, await bump(colid, key, top), v); if (!await Receipt().exists({ colid, receiptno: no })) return no; top = await highest(colid, n, date); }
+    for (let i = 0; i < 5; i++) { const no = render(n, await bump(colid, key, top), v); if (!await taken(colid, no)) return no; top = await highest(colid, n, date); }
   } catch (e) { console.error('Receipt number', row.colid, e.message); }
   return '';
 }
@@ -89,32 +99,56 @@ async function withYear(colid, settings, receipt) {
   const u = await require('../Models/user').findOne({ colid, regno: text(receipt.regno), role: /^\s*student\s*$/i }).select('admissionyear').lean(), y = text(u?.admissionyear);
   return y ? { ...receipt, admissionyear: y } : receipt;
 }
-const view = s => ({ student: { admissionyear: false, label: 'Admission year', ...s?.student }, counter: s?.counter?.length ? s.counter : [], ledger: s?.ledger?.length ? s.ledger : [], terms: { on: false, title: 'Terms and conditions', text: '', ...s?.terms }, number: { on: false, format: '', digits: 5, reset: 'fy', ...s?.number } });
+const part = s => ({ student: { admissionyear: false, label: 'Admission year', ...s?.student }, counter: s?.counter?.length ? s.counter : [], terms: { on: false, title: 'Terms and conditions', text: '', ...s?.terms }, number: { on: false, format: '', digits: 5, reset: 'fy', ...s?.number } });
+const view = s => ({ ...part(s), ledger: s?.ledger?.length ? s.ledger : [], fees: Object.fromEntries(Object.keys(FEES).map(k => [k, { own: !!s?.fees?.[k]?.own, heading: text(s?.fees?.[k]?.heading), ...part(s?.fees?.[k]) }])) });
+const scopeOf = v => { const k = text(v); if (k && !Object.hasOwn(FEES, k)) throw fail('Choose which receipt to change'); return k; };
 // What a printed receipt needs. It holds nothing private, so students and the public payment page may read it.
-async function forReceipt(colid) { const s = view(await Setting.findOne({ colid }).lean()); return { counter: s.counter, ledger: s.ledger, terms: s.terms.on ? { title: s.terms.title, text: s.terms.text } : null, admissionyear: s.student.admissionyear ? s.student.label : '' }; }
-async function forAdmin(colid) {
-  const row = await Setting.findOne({ colid }).lean(), s = view(row), now = new Date(), counters = new Map((await Counter.find({ colid, key: { $in: RESETS.map(r => period(r, now)) } }).lean()).map(c => [c.key, c.n]));
-  const next = Object.fromEntries(RESETS.map(r => [r, (counters.get(period(r, now)) || 0) + 1]));
-  if (s.number.format) next[s.number.reset] = Math.max(next[s.number.reset], await highest(colid, s.number, now) + 1);
-  return { ...s, next, updatedAt: row?.updatedAt || null, updatedby: row?.updatedbyname || row?.updatedby || '' };
+async function forReceipt(colid, scope) {
+  const all = view(await Setting.findOne({ colid }).lean()), k = scopeOf(scope), own = k && all.fees[k].own, s = own ? all.fees[k] : all;
+  return { counter: s.counter, ledger: all.ledger, terms: s.terms.on ? { title: s.terms.title, text: s.terms.text } : null, admissionyear: s.student.admissionyear ? s.student.label : '', ...(k ? { heading: own ? s.heading : '' } : {}) };
 }
-async function save(actor, part, value) {
-  const colid = actor.colid; let set;
-  if (part === 'counter' || part === 'ledger') set = { [part]: value === null ? [] : cleanColumns(part, value) };
-  else if (part === 'terms') set = { terms: cleanTerms(value) };
-  else if (part === 'student') set = { student: cleanStudent(value) };
-  else if (part === 'number') {
+async function forAdmin(colid) {
+  const row = await Setting.findOne({ colid }).lean(), s = view(row), now = new Date(), scopes = ['', ...Object.keys(FEES)], counters = new Map((await Counter.find({ colid, key: { $in: scopes.flatMap(k => RESETS.map(r => keyOf(k, r, now))) } }).lean()).map(c => [c.key, c.n]));
+  await Promise.all(scopes.map(async k => {
+    const o = k ? s.fees[k] : s, next = Object.fromEntries(RESETS.map(r => [r, (counters.get(keyOf(k, r, now)) || 0) + 1]));
+    if (o.number.format) next[o.number.reset] = Math.max(next[o.number.reset], await highest(colid, o.number, now) + 1);
+    o.next = next;
+  }));
+  return { ...s, updatedAt: row?.updatedAt || null, updatedby: row?.updatedbyname || row?.updatedby || '' };
+}
+// Two receipts with the same format would run through the same numbers.
+function clash(s, scope, number) {
+  if (!number.on) return ''; const same = f => text(f).toLowerCase() === number.format.toLowerCase();
+  if (scope && s.number.on && same(s.number.format)) return 'the fees receipt';
+  return Object.entries(FEES).filter(([k]) => k !== scope && s.fees[k].own && s.fees[k].number.on && same(s.fees[k].number.format)).map(([, name]) => `the ${name.toLowerCase()} receipt`)[0] || '';
+}
+async function save(actor, name, value, scopeValue) {
+  const colid = actor.colid, scope = scopeOf(scopeValue), now = new Date(), all = view(await Setting.findOne({ colid }).lean()); let set;
+  if (scope && name !== 'own' && !all.fees[scope].own) throw fail(`Switch on own settings for the ${FEES[scope].toLowerCase()} receipt first`, null, 409);
+  if (scope && name === 'own') {
+    if (typeof value !== 'boolean') throw fail('Choose which settings to use');
+    // The first time, the fee starts with a copy of the Fees receipt settings, but with its own numbering switched off.
+    const mine = all.fees[scope], fresh = !mine.counter.length && !mine.terms.text && !mine.heading && !mine.number.format, twin = value && clash(all, scope, mine.number);
+    set = { own: value, ...(value && fresh ? { counter: all.counter, terms: all.terms, student: all.student } : {}), ...(twin ? { 'number.on': false } : {}) };
+  }
+  else if (scope && name === 'heading') { const heading = line(value); if (heading.length > 60) throw fail('Use at most 60 letters', { heading: 'Use at most 60 letters' }); set = { heading }; }
+  else if (name === 'counter' || (name === 'ledger' && !scope)) set = { [name]: value === null ? [] : cleanColumns(name, value) };
+  else if (name === 'terms') set = { terms: cleanTerms(value) };
+  else if (name === 'student') set = { student: cleanStudent(value) };
+  else if (name === 'number') {
     if (value?.on === false && !text(value.format)) set = { 'number.on': false };
     else {
-      const { next, ...number } = cleanNumber(value), now = new Date();
+      const { next, ...number } = cleanNumber(value), other = clash(all, scope, number);
+      if (other) throw fail(`This format is already used for ${other}`, { format: `Already used for ${other}. Change a letter, for example ${scope ? { application: 'APP', provisional: 'PRO', entrance: 'ENT' }[scope] : 'FEE'}/${number.format}`.slice(0, 160) }, 409);
       if (next) {
         const top = await highest(colid, number, now); if (next <= top) throw fail(`Number ${top} is already used with this format`, { next: `Number ${top} is already used. Enter ${top + 1} or more.` }, 409);
-        await Counter.updateOne({ colid, key: period(number.reset, now) }, { $set: { n: next - 1 } }, { upsert: true });
+        await Counter.updateOne({ colid, key: keyOf(scope, number.reset, now) }, { $set: { n: next - 1 } }, { upsert: true });
       }
       set = { number };
     }
   } else throw fail('Choose what to save');
-  await Setting.updateOne({ colid }, { $set: { ...set, updatedby: actor.email, updatedbyname: actor.name || '' } }, { upsert: true, runValidators: true });
+  const put = Object.fromEntries(Object.entries(set).map(([k, v]) => [scope ? `fees.${scope}.${k}` : k, v]));
+  await Setting.updateOne({ colid }, { $set: { ...put, updatedby: actor.email, updatedbyname: actor.name || '' } }, { upsert: true, runValidators: true });
   return forAdmin(colid);
 }
-module.exports = { COLUMNS, RESETS, TOKENS, cleanColumns, cleanTerms, cleanNumber, parts, render, values, period, highest, nextNumber, forReceipt, withYear, cleanStudent, forAdmin, save };
+module.exports = { FEES, COLUMNS, RESETS, TOKENS, cleanColumns, cleanTerms, cleanNumber, parts, render, values, period, highest, nextNumber, forReceipt, withYear, cleanStudent, forAdmin, save };

@@ -1,4 +1,4 @@
-// Applicants pay the application fee and provisional admission fee by Cashfree, Easebuzz or ICICI after submitting the form.
+// Applicants pay the application fee, provisional admission fee and entrance test fee by Cashfree, Easebuzz or ICICI after submitting the form.
 // The amount always comes from the fee setup, and a payment counts only after the gateway confirms it to this server.
 const mongoose = require('mongoose');
 const crypto = require('crypto');
@@ -10,8 +10,11 @@ const F = require('./admissionFees');
 const { fail, text, key, DONE } = F, paise = v => Math.round(Number(v || 0) * 100), KNOWN = ['cashfree', 'easebuzz', 'icici'];
 const FIELDS = {
   Application: { slug: 'application', item: 'Application Fee', amount: 'applicationfeeamount', status: 'paymentstatus', ref: 'paymentrefno', paid: 'paidamount', date: 'paiddate', details: 'paymentdetails' },
+  Entrance: { slug: 'entrance', item: 'Entrance Test Fee', amount: 'entrancefeeamount', status: 'entrancepaymentstatus', ref: 'entrancepaymentrefno', paid: 'entrancepaidamount', date: 'entrancepaiddate', details: 'entrancepaymentdetails' },
   Provisional: { slug: 'provisional', item: 'Provisional Admission Fee', amount: 'provisionalfeeamount', status: 'provisionalpaymentstatus', ref: 'provisionalpaymentrefno', paid: 'provisionalpaidamount', date: 'provisionalpaiddate', details: 'provisionalpaymentdetails' }
 };
+const PREFIX = { Application: 'APF', Provisional: 'PAF', Entrance: 'ENT' };
+const numberOf = (f, row, paiddate) => require('./feeReceiptSettings').nextNumber({ colid: row.colid, academicyear: row.academicyear, programcode: row.programcode, paiddate }, f.slug);
 const isPaid = (app, f) => DONE.includes(text(app[f.status]));
 const plain = v => text(v).replace(/[^a-z]/gi, '').toLowerCase();
 
@@ -46,7 +49,9 @@ async function post(row) {
   if (row.posted || row.status !== 'Paid') return row;
   if (row.applicationid.startsWith('lead:')) return await lead().settleLead(row) ? Pay.findOneAndUpdate({ _id: row._id }, { $set: { posted: true, problem: '' } }, { new: true }).lean() : review(row, 'This fee was already paid in another way. This is a second payment.');
   const f = FIELDS[row.kind], a = row.attempts.find(x => x.ref === row.paidref) || {}, who = { _id: row.applicationid, colid: row.colid };
-  const done = await Application.updateOne({ ...who, [f.status]: { $nin: DONE } }, { $set: { [f.amount]: row.amount, [f.status]: 'SUCCESS', [f.ref]: row.paidref, [f.paid]: row.paidamount, [f.date]: row.paidAt, [f.details]: { gateway: G.NAMES[row.gateway], gatewayref: row.gatewayref, source: 'Smart admission form' } } });
+  // The receipt number is given once, with the payment. '' = no number format is set, so the older kind of number is used.
+  const receiptno = await Application.exists({ ...who, [f.status]: { $nin: DONE } }) ? await numberOf(f, row, row.paidAt) : '';
+  const done = await Application.updateOne({ ...who, [f.status]: { $nin: DONE } }, { $set: { [f.amount]: row.amount, [f.status]: 'SUCCESS', [f.ref]: row.paidref, [f.paid]: row.paidamount, [f.date]: row.paidAt, [f.details]: { gateway: G.NAMES[row.gateway], gatewayref: row.gatewayref, source: 'Smart admission form', ...(receiptno ? { receiptno } : {}) } } });
   if (!done.matchedCount) {
     const app = await Application.findOne(who).select(f.ref).lean();
     if (!app) return review(row, 'The application was deleted before this payment was received.');
@@ -99,16 +104,16 @@ async function receipt(body = {}) {
   const app = await applicationOf(body), f = Object.hasOwn(FIELDS, text(body.kind)) && FIELDS[body.kind]; if (!f) throw fail('Choose the fee');
   if (!isPaid(app, f)) throw fail(`The ${f.item.toLowerCase()} is not paid yet`, 409);
   const colid = app.colid, id = String(app._id), no = text(app.applicationnumber) || (app.virtual ? '' : id), ref = text(app[f.ref]), paid = Number(app[f.paid] || app[f.amount]) || 0, amount = Math.max(Number(app[f.amount]) || 0, paid);
-  const [dressed, made] = await Promise.all([dress(colid),
+  const [dressed, made] = await Promise.all([dress(colid, f.slug),
     // A provisional fee is also kept in the credit ledger: use the same receipt number.
     body.kind === 'Provisional' && ref ? require('../Models/counterfee2transactionds').findOne({ colid, transactionid: /^CRL-/, referenceNumber: ref }).select('receiptno transactionid').lean() : null]);
   const item = { feegroup: 'Admission', feeitem: f.item, feecategory: 'Admission', academicyear: text(app.academicyear), noofitems: 1, unitamount: amount, amount, previouspaid: 0, previousbalance: amount, paidamount: paid, newpaid: paid, newbalance: Math.max(0, paise(amount) - paise(paid)) / 100 };
-  return { receipt: { receiptno: text(app[f.details]?.receiptno) || made?.receiptno || made?.transactionid || `${body.kind === 'Provisional' ? 'PAF' : 'APF'}-${(no.length > 20 ? no.slice(-10) : no).toUpperCase()}`, heading: `${f.item} receipt`, applicationno: no, student: text(app.name), program: text(app.programapplied), programcode: text(app.programcode), academicyear: text(app.academicyear), admissionyear: text(app.academicyear), paiddate: app[f.date] || app.updatedAt, paymode: text(app[f.details]?.gateway) || 'Online', referenceNumber: ref, totalpaid: paid, items: [item] }, ...dressed };
+  return { receipt: { receiptno: text(app[f.details]?.receiptno) || made?.receiptno || made?.transactionid || `${PREFIX[body.kind]}-${(no.length > 20 ? no.slice(-10) : no).toUpperCase()}`, heading: dressed.settings.heading || `${f.item} receipt`, applicationno: no, student: text(app.name), program: text(app.programapplied), programcode: text(app.programcode), academicyear: text(app.academicyear), admissionyear: text(app.academicyear), paiddate: app[f.date] || app.updatedAt, paymode: text(app[f.details]?.gateway) || 'Online', referenceNumber: ref, totalpaid: paid, items: [item] }, ...dressed };
 }
 // Institution, note and receipt settings printed on every receipt.
-async function dress(colid) {
+async function dress(colid, slug) {
   const [institution, note, settings] = await Promise.all([require('../Models/institutions').findOne({ colid }).select('institutionname logolink address').lean(),
-    require('../Models/feesreceiptnoteds').findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('./feeReceiptSettings').forReceipt(colid)]);
+    require('../Models/feesreceiptnoteds').findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('./feeReceiptSettings').forReceipt(colid, slug)]);
   return { institution: institution || {}, note: note?.note || '', settings };
 }
 function backTo(value, origin) {
@@ -168,4 +173,4 @@ async function close(actor, id, note) {
   const row = await own(Number(actor.colid), id), done = await Pay.findOneAndUpdate({ _id: row._id, status: 'Review' }, { $set: { status: 'Closed', note, closedby: actor.email } }, { new: true }).lean();
   if (!done) throw fail('Only a payment that needs checking can be closed', 409); return view(done);
 }
-module.exports = { FIELDS, gateways, options, receipt, dress, start, refresh, post, notified, payments, recheck, close, backTo, feeOf, view };
+module.exports = { FIELDS, numberOf, gateways, options, receipt, dress, start, refresh, post, notified, payments, recheck, close, backTo, feeOf, view };

@@ -66,6 +66,7 @@ exports.getAdmissionDateSummary = async (req, res) => {
         { createdAt: { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) } },
         { paiddate: { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) } },
         { provisionalpaiddate: { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) } },
+        { entrancepaiddate: { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) } },
         { updatedAt: { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) } }
       ];
     }
@@ -74,6 +75,7 @@ exports.getAdmissionDateSummary = async (req, res) => {
     const applicationMap = new Map();
     const applicationFeeMap = new Map();
     const provisionalFeeMap = new Map();
+    const entranceFeeMap = new Map();
 
     applications.forEach((application) => {
       if (inRange(getDateValue(application.createdAt), startDate, endDate)) {
@@ -89,23 +91,32 @@ exports.getAdmissionDateSummary = async (req, res) => {
       if (isPaid(application.provisionalpaymentstatus, application.provisionalpaidamount) && inRange(provisionalPaidDate, startDate, endDate)) {
         addToSummary(provisionalFeeMap, application, "provisionalpaidamount", "provisionalfeeamount");
       }
+
+      const entrancePaidDate = getDateValue(application.entrancepaiddate, application.updatedAt, application.createdAt);
+      if (isPaid(application.entrancepaymentstatus, application.entrancepaidamount) && inRange(entrancePaidDate, startDate, endDate)) {
+        addToSummary(entranceFeeMap, application, "entrancepaidamount", "entrancefeeamount");
+      }
     });
 
     const total = (rows, field) => rows.reduce((sum, row) => sum + Number(row[field] || 0), 0);
     const totalApplications = sortSummary(Array.from(applicationMap.values()));
     const applicationFeesPaid = sortSummary(Array.from(applicationFeeMap.values()));
     const provisionalFeesPaid = sortSummary(Array.from(provisionalFeeMap.values()));
+    const entranceFeesPaid = sortSummary(Array.from(entranceFeeMap.values()));
 
     res.json({
       totalApplications,
       applicationFeesPaid,
       provisionalFeesPaid,
+      entranceFeesPaid,
       totals: {
         applications: total(totalApplications, "count"),
         applicationFeeCount: total(applicationFeesPaid, "count"),
         applicationFeeAmount: total(applicationFeesPaid, "amount"),
         provisionalFeeCount: total(provisionalFeesPaid, "count"),
-        provisionalFeeAmount: total(provisionalFeesPaid, "amount")
+        provisionalFeeAmount: total(provisionalFeesPaid, "amount"),
+        entranceFeeCount: total(entranceFeesPaid, "count"),
+        entranceFeeAmount: total(entranceFeesPaid, "amount")
       }
     });
   } catch (err) {
