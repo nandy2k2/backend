@@ -33,7 +33,7 @@ const auth=fn=>async(req,res)=>{
  const path=req.path.startsWith('/performance')?'/crm2-performance-report':isCampus(req)?'/crm2-campus-visit-form':'/crm2-lead-form';
  if(!/^(all|crmadmin)$/i.test(a.role)&&!await Menu.exists({colid:a.colid,role:a.role,path,access:'Allow'})&&!await require('../services/additionalAccess').hasPage(a,path)&&!(path==='/crm2-lead-form'&&await require('../services/crm2PageAccess').canOpen(a,['/crm2-admin-dashboard-2'])))return res.sendStatus(403);
  await fn(req,res,a);
- }catch(e){res.status(400).json({message:e.message});}
+ }catch(e){res.status(e.status||400).json({message:e.message,...(e.errors&&!e._message?{errors:e.errors}:{})});}
 };
 router.get('/setup',auth(async(req,res,a)=>{
  const campus=isCampus(req);
@@ -129,4 +129,5 @@ router.post('/performance',auth(async(req,res,a)=>{
  res.json(await Lead.find(query).select('name email phone source utmsource academicyear pipeline admitted active counsellorname agentname dateadded').sort({dateadded:-1}).lean());
 }));
 require('./crm2LeadFormEmails')(router,auth,Form);
+require('./crm2ReadyForms')(router,auth,{limitPublic,Captcha});
 module.exports=router;

@@ -25,9 +25,10 @@ const TITLES = Object.fromEntries(Object.entries(EVENTS).map(([id, e]) => [id, e
 const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g, KEYS = Object.keys(EVENTS);
 const formOf = async (colid, formid) => { const f = await Form.findOne({ colid, formid }).select('formid title level').lean(); if (!f) throw fail('Form not found', null, 404); return f; };
 
-function cleanEvent(id, v) {
-  const e = EVENTS[id], designed = typeof v?.html === 'string' ? H.clean(v.html.slice(0, MAXHTML * 3)) : null;
-  const out = { on: v?.on === true, subject: text(v?.subject).replace(/\s+/g, ' '), body: designed ? designed.text || (designed.html.includes('<img') ? '[Image]' : '') : text(v?.body).replace(/\r\n?/g, '\n'), html: designed && (designed.text || designed.html.includes('<img')) ? designed.html : '', header: v?.header !== false, attachform: v?.attachform === true && ATTACH[id].includes('form'), attachreceipt: v?.attachreceipt === true && ATTACH[id].includes('receipt'), showlogin: v?.showlogin === true, showcredentials: v?.showcredentials === true, showapply: v?.showapply === true }, errors = {}, look = Look.clean(v?.colours);
+// `e` describes the email. Predesigned lead forms use the same checks with their own list of details.
+function cleanEvent(id, v, e = EVENTS[id]) {
+  const can = ATTACH[id] || [], designed = typeof v?.html === 'string' ? H.clean(v.html.slice(0, MAXHTML * 3)) : null;
+  const out = { on: v?.on === true, subject: text(v?.subject).replace(/\s+/g, ' '), body: designed ? designed.text || (designed.html.includes('<img') ? '[Image]' : '') : text(v?.body).replace(/\r\n?/g, '\n'), html: designed && (designed.text || designed.html.includes('<img')) ? designed.html : '', header: v?.header !== false, attachform: v?.attachform === true && can.includes('form'), attachreceipt: v?.attachreceipt === true && can.includes('receipt'), showlogin: v?.showlogin === true, showcredentials: v?.showcredentials === true, showapply: v?.showapply === true }, errors = {}, look = Look.clean(v?.colours);
   out.colours = look.colours; if (look.errors) errors.colours = `Email colours. ${Look.problem(look.errors)}`;
   if (out.on && !out.subject) errors.subject = 'Enter the subject'; else if (out.subject.length > 200) errors.subject = 'Use at most 200 letters';
   if (out.on && !out.body) errors.body = 'Enter the message'; else if (out.html.length > MAXHTML) errors.body = 'This message is too long for an email. Make it shorter.'; else if (out.body.length > 10000) errors.body = 'Use at most 10,000 letters'; else if (designed && designed.images.length > MAXIMAGES) errors.body = `Use at most ${MAXIMAGES} images`;
@@ -178,4 +179,4 @@ async function test(actor, formid, id, body) {
   const m = await sample(actor.colid, formid, id, body), pick = { mailtype: text(body?.mailtype), configid: text(body?.configid) }; if (pick.mailtype && !(await M.senders(actor.colid)).some(s => s.type === pick.mailtype && s.id === pick.configid)) throw fail('Choose a sender from the list', { sender: 'Choose a sender from the list' });
   const config = await M.senderOf(pick, actor.colid); try { await deps.send(config, { to: actor.email, ...packed(m.mail, m.files), subject: `Test: ${m.mail.subject}` }); } catch (e) { throw fail(`The email was not sent: ${text(e.message).slice(0, 200)}`); } return { to: actor.email, from: config.username };
 }
-module.exports = { EVENTS, KEYS, cleanEvent, read, save, copy, targets, applyTo, states, send, queue, paid, submitted, log, resend, sample, preview, test, analytics, addImage };
+module.exports = { EVENTS, KEYS, cleanEvent, read, save, copy, targets, applyTo, states, send, queue, paid, submitted, log, resend, sample, preview, test, analytics, addImage, packed };

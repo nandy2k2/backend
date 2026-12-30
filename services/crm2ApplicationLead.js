@@ -143,4 +143,4 @@ async function unlinked(colid) {
     return { ...r, state, reason: problem || (state === 'conflict' ? (e && p ? 'The email and the mobile belong to two different leads' : e ? 'A lead has this email with another mobile' : 'A lead has this mobile with another email') : ''), lead: other && state !== 'create' ? { name: other.name, email: other.email, phone: other.phone } : null };
   }) };
 }
-module.exports = { ORIGIN, detailsOf, rank, pickCounselor, addProgram, matchLead, syncApplication, followLeadPassword, unlinked, contactProblem };
+module.exports = { ORIGIN, detailsOf, rank, pickCounselor, addProgram, matchLead, syncApplication, followLeadPassword, unlinked, contactProblem, exact, phoneKeys };
