@@ -7,7 +7,7 @@ const StaffBank = require('../Models/userbankaccountds'), DebitBank = require('.
 const { Slip, Ledger, Neft, Format, Log } = require('../Models/payrolldashboardds');
 const { canOpen } = require('../services/crm2PageAccess'), increments = require('../services/hrAppraisalIncrement');
 const R = require('../services/payrollRules'), T = require('../services/payrollTax'), S = require('../services/payrollStatutory'), { Entry, Declaration } = require('../Models/payrolltaxds');
-const { text, key, round, sum } = R;
+const { text, key, round, sum } = R, { applicable } = require('../services/employeeRecord');
 const PAGE = '/payroll-dashboard-2', STAFF = { role: { $not: /^student$/i } }, MODES = ['NEFT', 'Bank transfer', 'RTGS', 'IMPS', 'UPI', 'Cheque', 'Cash'];
 const exact = v => new RegExp(`^${text(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 const fail = (message, status = 400, extra) => Object.assign(Error(message), { status, extra });
@@ -37,9 +37,12 @@ const run = fn => async (req, res) => {
 };
 
 /* ---------- shared reads ---------- */
-const STAFF_FIELDS = 'name email department designation role phone status excluded joiningdate';
-const person = u => ({ empid: key(u.email), id: String(u._id), employee: text(u.name), email: text(u.email), department: text(u.department), designation: text(u.designation), role: text(u.role), mobile: text(u.phone), joined: R.dayOf(u.joiningdate), active: Number(u.status) !== 0 && !/^yes$/i.test(text(u.excluded)) });
+const STAFF_FIELDS = 'name email department designation role phone status excluded joiningdate payrollapplicable';
+const person = u => ({ empid: key(u.email), id: String(u._id), employee: text(u.name), email: text(u.email), department: text(u.department), designation: text(u.designation), role: text(u.role), mobile: text(u.phone), joined: R.dayOf(u.joiningdate), active: Number(u.status) !== 0 && !/^yes$/i.test(text(u.excluded)), applicable: applicable(u), decided: /^(yes|no)$/i.test(text(u.payrollapplicable)) });
 const staff = async a => (await User.find({ colid: a.colid, ...STAFF }).select(STAFF_FIELDS).sort({ name: 1 }).lean()).filter(u => text(u.email)).map(person);
+// Payroll works only with employees marked Applicable for payroll. Salaries already processed, payments and ledgers stay open for everybody.
+const payable = async a => (await staff(a)).filter(u => u.applicable), NOT_PAYABLE = 'This employee is not marked Applicable for payroll. Change it in Manage employees.';
+const pick = async (a, empid) => { const u = (await staff(a)).find(x => x.empid === key(empid)); if (!u) throw fail('Employee not found', 404); if (!u.applicable) throw fail(NOT_PAYABLE, 409); return u; };
 async function assignments(a, empids) {
   const q = { colid: a.colid, appraisalReplacedBy: { $exists: false } }; if (empids?.length === 1) q.empid = exact(empids[0]);
   const by = new Map(); for (const r of await Assigned.find(q).lean()) { const k = key(r.empid); if (!by.has(k)) by.set(k, []); by.get(k).push(r); } return by;
@@ -72,9 +75,9 @@ router.get('/summary', run(async (req, a) => {
     StaffBank.distinct('owneruser', { colid: a.colid, status: /^active$/i }), DebitBank.countDocuments({ colid: a.colid, status: /^active$/i }),
     Entry.aggregate([{ $match: { colid: a.colid, challanid: '', total: { $gt: 0 } } }, { $group: { _id: '$kind', due: { $sum: '$total' }, overdue: { $sum: { $cond: [{ $lt: ['$duedate', today] }, '$total', 0] } } } }]), Declaration.countDocuments({ colid: a.colid, taxyear: T.taxYearOf(p.period), status: 'Submitted' }), S.settingsOf(a.colid)
   ]);
-  const active = people.filter(u => u.active), done = slips.filter(s => s.status === 'Processed'), withPay = active.filter(u => (assigned.get(u.empid) || []).some(R.live)), bank = new Set(banks.map(key)), depts = new Map();
+  const active = people.filter(u => u.active && u.applicable), undecided = people.filter(u => u.active && !u.decided), done = slips.filter(s => s.status === 'Processed'), withPay = active.filter(u => (assigned.get(u.empid) || []).some(R.live)), bank = new Set(banks.map(key)), depts = new Map();
   for (const s of done) depts.set(s.department || 'No department', round((depts.get(s.department || 'No department') || 0) + s.net));
-  return { tax: { ready: settings.ready, waiting, due: Object.fromEntries(tax.map(t => [t._id, round(t.due)])), overdue: sum(tax, t => t.overdue) }, period: p.period, label: p.label, employees: active.length, assigned: withPay.length, structures: heads, processed: done.length, drafts: slips.filter(s => s.status !== 'Processed').length, gross: sum(done, s => s.gross), deductions: sum(done, s => s.deductions), net: sum(done, s => s.net), paid: sum(done, s => s.paid), nobank: withPay.filter(u => !bank.has(u.empid)).length, debitaccounts: debit, ledger: { entries: due[0]?.entries || 0, balance: round(due[0]?.balance), overdue: round(due[0]?.overdue) }, neft: { open: batches[0]?.n || 0, total: round(batches[0]?.total) }, departments: [...depts].map(([name, net]) => ({ name, net })).sort((x, y) => y.net - x.net), months: months.reverse().map(m => ({ ...m, period: m._id, label: R.periodOf(m._id)?.label })) };
+  return { tax: { ready: settings.ready, waiting, due: Object.fromEntries(tax.map(t => [t._id, round(t.due)])), overdue: sum(tax, t => t.overdue) }, period: p.period, label: p.label, staff: people.filter(u => u.active).length, undecided: undecided.length, waiting: undecided.filter(u => (assigned.get(u.empid) || []).some(R.live)).length, employees: active.length, assigned: withPay.length, structures: heads, processed: done.length, drafts: slips.filter(s => s.status !== 'Processed').length, gross: sum(done, s => s.gross), deductions: sum(done, s => s.deductions), net: sum(done, s => s.net), paid: sum(done, s => s.paid), nobank: withPay.filter(u => !bank.has(u.empid)).length, debitaccounts: debit, ledger: { entries: due[0]?.entries || 0, balance: round(due[0]?.balance), overdue: round(due[0]?.overdue) }, neft: { open: batches[0]?.n || 0, total: round(batches[0]?.total) }, departments: [...depts].map(([name, net]) => ({ name, net })).sort((x, y) => y.net - x.net), months: months.reverse().map(m => ({ ...m, period: m._id, label: R.periodOf(m._id)?.label })) };
 }));
 router.get('/log', run(async (req, a) => ({ rows: await Log.find({ colid: a.colid }).sort({ createdAt: -1 }).limit(500).lean() })));
 
@@ -130,7 +133,7 @@ async function assign(a, u, structure, components, day) {
   const old = now.filter(R.live).map(r => r._id); if (old.length) await Assigned.updateMany({ _id: { $in: old } }, { $set: { level: 'Archived' } });
 }
 router.get('/employees', run(async (req, a) => {
-  const [people, assigned, banks] = await Promise.all([staff(a), assignments(a), StaffBank.find({ colid: a.colid, status: /^active$/i }).lean()]), bank = bankMap(banks);
+  const [people, assigned, banks] = await Promise.all([payable(a), assignments(a), StaffBank.find({ colid: a.colid, status: /^active$/i }).lean()]), bank = bankMap(banks);
   return { rows: people.filter(u => u.active || (assigned.get(u.empid) || []).some(R.live)).map(u => { const v = assignedView(assigned.get(u.empid), FAR); return { ...u, ...v, ...R.totals(v.components), bank: bank.get(u.empid) || null }; }) };
 }));
 const basicOf = (v, structure) => { if (text(v) === '') return undefined; const n = R.num(v); if (!(n > 0 && n <= 99999999)) throw fail('Enter a Basic above 0'); if (!structure.components.some(c => R.isBasic(c.item))) throw fail(`${structure.name} has no Basic component, so a Basic amount cannot be used`); return n; };
@@ -139,13 +142,13 @@ router.post('/assign', run(async (req, a) => {
   const day = R.dayOf(req.body.effectivedate); if (!day) throw fail('Enter a valid effective date', 400, { errors: { effectivedate: 'Enter a valid date' } });
   if (!Array.isArray(req.body.employees) || !req.body.employees.length) throw fail('Select at least one employee'); if (req.body.employees.length > 2000) throw fail('Select at most 2,000 employees');
   const people = map(await staff(a), u => u.empid), jobs = new Map();
-  for (const e of req.body.employees) { const u = people.get(key(e?.empid)); if (!u) throw fail('An employee was not found'); const components = R.withBasic(s.components, basicOf(e.basic, s)); if (R.totals(components).net < 0) throw fail(`${u.employee}: the deductions are more than the earnings`); jobs.set(u.empid, [u, components]); }
+  for (const e of req.body.employees) { const u = people.get(key(e?.empid)); if (!u) throw fail('An employee was not found'); if (!u.applicable) throw fail(`${u.employee} is not marked Applicable for payroll. Change it in Manage employees.`); const components = R.withBasic(s.components, basicOf(e.basic, s)); if (R.totals(components).net < 0) throw fail(`${u.employee}: the deductions are more than the earnings`); jobs.set(u.empid, [u, components]); }
   for (const [u, components] of jobs.values()) await assign(a, u, s, components, day);
   await record(a, 'Structure assigned', `${s.name} to ${jobs.size} employees from ${day}`); return { message: `${s.name} assigned to ${jobs.size} employee${jobs.size === 1 ? '' : 's'}` };
 }));
 // Changes one person's own amounts; the structure itself stays as it is.
 router.post('/assign/components', run(async (req, a) => {
-  const u = (await staff(a)).find(x => x.empid === key(req.body.empid)); if (!u) throw fail('Employee not found', 404); const v = assignedView((await assignments(a, [u.empid])).get(u.empid), FAR); if (!v.structureid && !v.structure) throw fail('Assign a salary structure first');
+  const u = await pick(a, req.body.empid), v = assignedView((await assignments(a, [u.empid])).get(u.empid), FAR); if (!v.structureid && !v.structure) throw fail('Assign a salary structure first');
   const r = R.cleanComponents(req.body.components), day = R.dayOf(req.body.effectivedate); if (!day) r.errors.effectivedate = 'Enter a valid date'; checked({ value: r.components, errors: r.errors });
   await assign(a, u, { _id: v.structureid, name: v.structure }, r.components, day); await record(a, 'Employee salary changed', `${u.employee} from ${day}`); return { message: `Salary of ${u.employee} saved` };
 }));
@@ -157,7 +160,7 @@ async function checkAssign(raw, a) {
   const all = await structures(a), people = map(await staff(a), u => u.empid), seen = new Map();
   return rowsOf(raw).map(r => {
     const e = [], u = people.get(key(r.email)), s = all.find(x => key(x.name) === key(r.structure)), day = R.dayOf(r.effectivedate); let components = [];
-    if (/@example\.com$/i.test(text(r.email))) e.push('This is the sample row'); else if (!u) e.push('No employee has this email'); else if (seen.has(u.empid)) e.push(`Same employee as row ${seen.get(u.empid)}`); else seen.set(u.empid, r.rowNumber);
+    if (/@example\.com$/i.test(text(r.email))) e.push('This is the sample row'); else if (!u) e.push('No employee has this email'); else if (!u.applicable) e.push('Not marked Applicable for payroll'); else if (seen.has(u.empid)) e.push(`Same employee as row ${seen.get(u.empid)}`); else seen.set(u.empid, r.rowNumber);
     if (!s) e.push('Salary structure not found'); if (!day) e.push('Enter a valid effective date');
     if (s) try { components = R.withBasic(s.components, basicOf(r.basic, s)); if (R.totals(components).net < 0) e.push('The deductions are more than the earnings'); } catch (x) { e.push(x.message); }
     return { ...r, employee: u?.employee || '', effectivedate: day || text(r.effectivedate), net: R.totals(components).net, error: e.join('. '), value: { u, s, components, day } };
@@ -172,7 +175,7 @@ async function monthRows(a, p, only) {
     staff(a), assignments(a, only), Slip.find({ colid: a.colid, period: p.period }).lean(),
     HrSalary.distinct('empid', { colid: a.colid, month: { $in: p.months.map(m => exact(m)) }, year: { $in: p.years }, payrollslipid: { $exists: false }, structure: { $ne: 'HR Expense' }, resignationsettlementid: { $exists: false } }), S.contexts(a.colid, p.period, only)
   ]), own = map(slips, s => key(s.empid)), other = new Set(foreign.map(key));
-  return people.filter(u => (!only || only.includes(u.empid)) && (own.has(u.empid) || (u.active && (assigned.get(u.empid) || []).length))).map(u => {
+  return people.filter(u => (!only || only.includes(u.empid)) && ((own.has(u.empid) && (u.applicable || own.get(u.empid).status !== 'Draft')) || (u.active && u.applicable && (assigned.get(u.empid) || []).length))).map(u => {
     const s = own.get(u.empid), v = assignedView(assigned.get(u.empid), p.end), base = { empid: u.empid, employee: u.employee, department: u.department, designation: u.designation, joined: u.joined, slipid: s ? String(s._id) : '' };
     if (s && s.status !== 'Draft') return { ...base, employee: s.employee || u.employee, department: s.department, designation: s.designation, structure: s.structure, fixed: s.lines.filter(l => l.kind === 'Fixed'), variable: s.variable, unpaiddays: s.unpaiddays, days: s.days, ...R.compute(s.lines.filter(l => l.kind === 'Fixed'), { variable: s.variable, unpaiddays: s.unpaiddays, days: s.days, statutory: s.lines.filter(l => l.kind === 'Statutory') }), detail: s.detail || null, status: s.status, paid: s.paid, duedate: s.duedate, paydate: s.paydate, batchid: s.batchid, problem: '' };
     const variable = s?.variable || [], unpaiddays = s?.unpaiddays || 0, mine = ctx.of(u.empid), fixed = T.withoutAuto(v.components, ctx.settings), c = T.compute(fixed, { variable, unpaiddays, p }, mine), bad = variableErrors(variable, fixed, ctx.settings).errors;
@@ -304,13 +307,15 @@ router.post('/ledger/pay', run(async (req, a) => {
 /* ---------- employee ledger ---------- */
 router.get('/ledger', run(async (req, a) => {
   const q = { colid: a.colid }, from = R.dayOf(req.query.from), to = R.dayOf(req.query.to), empid = key(req.query.empid); if (empid) q.empid = empid; if (from || to) q.date = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) }; if (from && to && from > to) throw fail('The from date is after the to date');
-  const limit = 15000, [rows, total, people, ins] = await Promise.all([Ledger.find(q).sort({ date: -1, _id: -1 }).limit(limit).lean(), Ledger.countDocuments(q), staff(a), InsDetails.findOne({ colid: a.colid }).select('institutionname address logolink').lean()]);
+  const limit = 15000, [rows, total, people, ins] = await Promise.all([Ledger.find(q).sort({ date: -1, _id: -1 }).limit(limit).lean(), Ledger.countDocuments(q), ledgerPeople(a), InsDetails.findOne({ colid: a.colid }).select('institutionname address logolink').lean()]);
   return { rows: rows.map(({ payments, ...r }) => ({ ...r, _id: String(r._id), slipid: r.slipid ? String(r.slipid) : '', payments })), total, limit, today: R.today(), institution: ins || {}, employees: people.map(({ empid: e, employee, department, designation }) => ({ empid: e, employee, department, designation })), groups: R.GROUPS, modes: MODES };
 }));
+// People for new entries: applicable for payroll, or already with entries, such as a last recovery.
+async function ledgerPeople(a) { const [people, used] = await Promise.all([staff(a), Ledger.distinct('empid', { colid: a.colid })]), had = new Set(used); return people.filter(u => u.applicable || had.has(u.empid)); }
 const sameEntry = (a, u, v) => ({ colid: a.colid, empid: u.empid, date: v.date, item: exact(v.item), amount: R.signed(v), source: 'Manual' });
 const entryDoc = (a, u, v) => ({ colid: a.colid, empid: u.empid, employee: u.employee, department: u.department, designation: u.designation, ...v, amount: R.signed(v), balance: R.signed(v), paid: 0, source: 'Manual', user: a.email });
 router.post('/ledger/save', run(async (req, a) => {
-  const id = req.body.id ? oid(req.body.id) : '', r = R.cleanEntry(req.body), u = (await staff(a)).find(x => x.empid === key(req.body.empid)); if (!u) r.errors.empid = 'Choose the employee'; const v = checked(r);
+  const id = req.body.id ? oid(req.body.id) : '', r = R.cleanEntry(req.body), u = (await ledgerPeople(a)).find(x => x.empid === key(req.body.empid)); if (!u) r.errors.empid = 'Choose the employee'; const v = checked(r);
   if (await Ledger.exists({ ...sameEntry(a, u, v), ...(id ? { _id: { $ne: id } } : {}) })) throw fail('This employee already has the same item, date and amount', 409, { errors: { item: 'The same entry already exists' } });
   if (id) { const ok = await Ledger.updateOne({ _id: id, colid: a.colid, source: 'Manual', paid: 0, 'payments.0': { $exists: false } }, { $set: entryDoc(a, u, v) }); if (!ok.matchedCount) throw fail('Salary entries and entries with a payment cannot be edited', 409); } else await Ledger.create(entryDoc(a, u, v));
   await record(a, id ? 'Ledger entry changed' : 'Ledger entry added', `${u.employee}: ${v.item} ${R.signed(v).toFixed(2)}`); return { message: 'Ledger entry saved' };
@@ -321,9 +326,9 @@ router.post('/ledger/delete', run(async (req, a) => {
   await record(a, 'Ledger entry deleted', `${e.employee}: ${e.item} ${e.amount.toFixed(2)}. Reason: ${reason}`); return { message: 'Ledger entry deleted' };
 }));
 async function checkLedger(raw, a) {
-  const people = map(await staff(a), u => u.empid), seen = new Map(), out = [];
+  const people = map(await ledgerPeople(a), u => u.empid), seen = new Map(), out = [];
   for (const r of rowsOf(raw)) {
-    const c = R.cleanEntry(r), e = Object.values(c.errors), u = people.get(key(r.email)); if (/@example\.com$/i.test(text(r.email))) e.unshift('This is the sample row'); else if (!u) e.unshift('No employee has this email');
+    const c = R.cleanEntry(r), e = Object.values(c.errors), u = people.get(key(r.email)); if (/@example\.com$/i.test(text(r.email))) e.unshift('This is the sample row'); else if (!u) e.unshift('No employee applicable for payroll has this email');
     if (!e.length) { const k = [u.empid, c.value.date, key(c.value.item), R.signed(c.value)].join('|'); if (seen.has(k)) e.push(`Same as row ${seen.get(k)}`); else { seen.set(k, r.rowNumber); if (await Ledger.exists(sameEntry(a, u, c.value))) e.push('This entry already exists'); } }
     out.push({ ...r, ...c.value, amount: c.value.amount, employee: u?.employee || '', error: e.join('. '), u, value: c.value });
   }
@@ -396,7 +401,8 @@ router.post('/neft/cancel', run(async (req, a) => {
 
 /* ---------- Excel uploads: every row is checked again when it is saved ---------- */
 const taxUploads = require('./payrollTaxAdmin')(router, { run, fail, oid, checked, period, map, record, staff, rowsOf, assignments, assignedView, tidy });
-const UPLOADS = { ...taxUploads, structures: [checkStructures, saveStructures], assign: [checkAssign, saveAssign], variable: [checkVariable, saveVariable], banks: [checkBanks, saveBanks], ledger: [checkLedger, saveLedger] };
+const peopleUploads = require('./payrollEmployees')(router, { run, fail, oid, checked, list, rowsOf, map, record, assignments, bankMap, saveBank, STAFF, exact });
+const UPLOADS = { ...taxUploads, ...peopleUploads, structures: [checkStructures, saveStructures], assign: [checkAssign, saveAssign], variable: [checkVariable, saveVariable], banks: [checkBanks, saveBanks], ledger: [checkLedger, saveLedger] };
 for (const [name, [check, save]] of Object.entries(UPLOADS)) {
   router.post(`/upload/${name}/check`, run(async (req, a) => ({ rows: (await check(req.body.rows, a, req.body)).map(({ value, u, ...r }) => r) })));
   router.post(`/upload/${name}`, run(async (req, a) => ({ results: await save(await check(req.body.rows, a, req.body), a) })));

@@ -79,4 +79,4 @@ function permitted(rules, programcode, designation) {
   const has = r => [...(r.designations || []), r.designation].some(x => key(x) === d);
   return Number((rules.find(r => key(r.programcode) === key(programcode) && has(r)) || rules.find(has))?.workloadhours || 0);
 }
-module.exports = { text, key, privileged, employeeFields, LABEL, cleanEmployee, employeeDoc, employeeRow, passwordError, newPassword, studentErrors, blank, courseKey, assignmentKey, hoursOf, listOf, findCourse, permitted };
+module.exports = { mobileOf, text, key, privileged, employeeFields, LABEL, cleanEmployee, employeeDoc, employeeRow, passwordError, newPassword, studentErrors, blank, courseKey, assignmentKey, hoursOf, listOf, findCourse, permitted };
