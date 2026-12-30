@@ -326,7 +326,7 @@ router.post('/collect/prepare', run(async (req, res) => {
   const rows = all.filter(r => Number(r.balance) > 0).sort((a, b) => String(a.feeid || '').startsWith('fine:') - String(b.feeid || '').startsWith('fine:'));
   const sum = k => C.money(all.reduce((t, r) => t + (Number(r[k]) || 0), 0));
   res.json({
-    success: true, created, nofees, existing, fine, ...(b.advanced === true ? { cheques: await Advanced.pendingCheques(colid, student) } : {}),
+    success: true, created, nofees, existing, fine, cheques: await Advanced.pendingCheques(colid, student),
     setup: setup ? dateView(setup, today) : null,
     scope: place,
     student: person,

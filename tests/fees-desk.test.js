@@ -29,7 +29,7 @@ test('money rules on a real replica set', { skip: !DB }, async t => {
     const r = await Misc.collect(act, { person: { name: 'Ravi Kumar', phone: '9811111111', academicyear: '2026-27' }, items: [{ feeitem: 'Hall rent', amount: 500 }], paymode: 'UPI', reference: 'U1', requestid: rid() });
     assert.equal(r.misctype, 'Non student'); assert.equal((await User.findOne({ regno: r.regno }).lean()).role, 'Student');
     await assert.rejects(Misc.collect(act, { person: { name: 'Ravi Kumar', phone: '9811111111', academicyear: '2026-27' }, items: [{ feeitem: 'Hall rent', amount: 500 }], paymode: 'Cash', requestid: rid() }), /Already in user master/);
-    await assert.rejects(Misc.collect(act, { ...body, paymode: 'Cheque', chequenumber: '123456', chequedate: day(3), requestid: rid() }), /PDC/);
+    await assert.rejects(Misc.collect(act, { ...body, paymode: 'Cheque', chequenumber: '123456', bankname: 'SBI', chequedate: day(3), requestid: rid() }), /PDC/);
     const rep = await Report.report(1, 'misc', { filters: [{ field: 'misctype', value: 'Non student', match: 'is' }] }); assert.equal(rep.rows.length, 1); assert.equal((await Report.report(1, 'misc', {})).states.Active.amount, 750);
     const up = [{ name: 'Lata', phone: '9822222222', academicyear: '2026-27', feeitem: 'Form fee', amount: '20', datepaid: day(0), paymode: 'cash' }, { name: '', phone: '1', academicyear: '', feeitem: 'Form fee', amount: '20', datepaid: day(0), paymode: 'Cash' }], out = await Misc.upload(act, up, true); assert.deepEqual(out.map(x => x.status), ['Saved', 'Not saved']); assert.equal((await Misc.checkUpload(1, up, true))[0].error !== undefined, true);
   });

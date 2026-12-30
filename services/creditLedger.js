@@ -233,7 +233,7 @@ async function settle(session, { colid, student, items, creditP, pay, actor, txi
     const [r] = await Receipt.create([{ colid, transactionid, paiddate: pay.paiddate, remarks: pay.remarks, transactionremarks: pay.remarks, collectedby: actor.email, collectedbyname: actor.name, totalpaid: list.reduce((t, x) => t + paise(x.paidamount), 0) / 100, ...Object.fromEntries([...DETAILS, 'major', 'minor', 'student', 'regno', 'email', 'phone', 'address'].map(k => [k, f[k]])), items: list, ...data }], { session });
     return { transactionid, receiptno: r.receiptno || '', amount: r.totalpaid }; };
   const credit = await make(parts.credit, creditId, { paymode: MODE, paydetails: 'Adjusted from the credit ledger' }); let money = null;
-  if (cheque && parts.money.length) await Cheque.create(parts.money.map(r => ({ ...r, colid, source: 'Counter fee with credit', transactionid: txid, originaldate: pay.paiddate, referenceNumber: pay.reference || pay.paydetails, chequenumber: pay.chequenumber, paydetails: pay.paydetails, remarks: pay.remarks, status: 'Pending', chequeamount: r.paidamount, collectedby: actor.email, collectedbyname: actor.name })), { session, ordered: true });
+  if (cheque && parts.money.length) await Cheque.create(parts.money.map(r => ({ ...r, colid, source: 'Counter fee with credit', transactionid: txid, originaldate: pay.paiddate, ...(pay.bankname ? { bankname: pay.bankname } : {}), ...(pay.chequedate ? { chequedate: pay.chequedate } : {}), referenceNumber: pay.reference || pay.paydetails, chequenumber: pay.chequenumber, paydetails: pay.paydetails, remarks: pay.remarks, status: 'Pending', chequeamount: r.paidamount, collectedby: actor.email, collectedbyname: actor.name })), { session, ordered: true });
   else money = await make(parts.money, txid, { paymode: pay.paymode, referenceNumber: pay.reference || pay.paydetails, chequenumber: pay.chequenumber, paydetails: pay.paydetails });
   return { changed, credit, money, cheque: cheque ? parts.money.length : 0, creditused: got / 100, short: (creditP - got) / 100 };
 }
@@ -251,6 +251,10 @@ async function payFees(actor, b = {}) {
   if (remarks.length > 300) throw fail('Remarks can have at most 300 letters');
   if (!creditP) throw fail('There is no credit in this payment. Use the usual counter fee screen, or choose the credit to use.');
   const pay = total > creditP ? { ...cleanMode(b), paiddate, remarks } : { paymode: MODE, paiddate, remarks };
+  if (pay.paymode === 'Cheque') { // Both are needed to find the cheque in the bank statement and to remind staff to deposit it.
+    pay.bankname = text(b.bankname) || Cheque.bankOf(pay); pay.chequedate = text(b.chequedate) ? new Date(text(b.chequedate)) : Cheque.chequeDateOf(pay);
+    if (!/^\d{6,10}$/.test(pay.chequenumber)) throw fail('Enter the cheque number (6 to 10 digits)'); if (!pay.bankname) throw fail('Enter the bank of the cheque'); if (!pay.chequedate || Number.isNaN(+pay.chequedate)) throw fail('Choose the cheque date');
+  }
   const txid = `CFC-${colid}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, out = await tx(session => settle(session, { colid, student, items, creditP, pay, actor, txid }));
   await afterLedger(out.changed); return { ...out, ...(out.cheque ? { transactionid: txid } : {}) };
 }

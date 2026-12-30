@@ -63,7 +63,7 @@ test('marks entry: only the assigned user, only inside the window, only roll stu
   s.set(Exclusion,'exists',async()=>false);s.set(Menu,'exists',async f=>f.path==='/pharmacy-marks-entry');
   const a={_id:id(3),colid:30,academicyear:'2026-27',regulation:'R1',programcode:'BP',program:'B Pharm',semester:'1',course:'One',coursecode:'C1',exam:'Final',examcode:'EX1',structureid:id(9),componentcode:'E',subcomponentids:[id(1)],useremail:'teacher@test',startdate:iso(-1),enddate:iso(1)};
   s.set(Assign,'findOne',f=>{assignFilter=f;return q(a);});s.set(Structure,'findOne',()=>q(structure));
-  s.set(Roll,'find',f=>{assert.deepEqual(f,{colid:30,academicyear:'2026-27',examcode:'EX1',programcode:'BP',coursecode:'C1'});return q([{regno:'S1',student:'Asha'},{regno:'S1',student:'Asha'},{regno:'S2',student:'Ravi'}]);});
+  s.set(Roll,'find',f=>{assert.deepEqual(f,{colid:30,academicyear:'2026-27',examcode:'EX1',programcode:'BP',coursecode:'C1'});return q([{regno:'S1',student:'Asha',attended:'Yes'},{regno:'S1',student:'Asha',attended:'Yes'},{regno:'S2',student:'Ravi',attended:'Yes'},{regno:'S3',student:'Absent',attended:'No',attendedmark:'Absent'}]);});
   s.set(Entry,'bulkWrite',async o=>{ops=o;});
   try{
     let r=res();await handle('post','/entry/sheet/:id')({actor:faculty,params:{id:id(3)},body:{rows:[{regno:'S1',marks:{[id(1)]:[30,'12.5']}},{regno:'S2',marks:{[id(1)]:['','']}}]}},r);
@@ -119,10 +119,10 @@ test('general structures are listed and created only through the general page',a
   }finally{s.restore();}
 });
 test('remedial processing writes to the remedial results only, for students with remedial marks',async()=>{
-  const s=stub([[Assign,'find'],[CourseMap,'findOne'],[Structure,'findOne'],[Roll,'find'],[Entry,'find'],[RemedialResult,'bulkWrite'],[RemedialResult,'find'],[Result,'bulkWrite']]);let ops,assignFilter;
+  const s=stub([[Assign,'find'],[CourseMap,'findOne'],[Structure,'findOne'],[Roll,'find'],[Entry,'find'],[RemedialResult,'bulkWrite'],[RemedialResult,'find'],[RemedialResult,'deleteMany'],[Result,'bulkWrite']]);let ops,assignFilter;s.set(RemedialResult,'deleteMany',async()=>{});
   s.set(Assign,'find',f=>{assignFilter=f;return q([{academicyear:'2026-27',regulation:'R1',programcode:'BP',semester:'1',coursecode:'C1',course:'One',examcode:'EX1',structureid:id(9)}]);});
   s.set(CourseMap,'findOne',()=>q({structureid:id(9)}));s.set(Structure,'findOne',()=>q({...remStructure,fullmarks:100,components:remStructure.components.map(c=>c.code==='E'?c:{...c,fullmarks:0,subcomponents:[]})}));
-  s.set(Roll,'find',()=>q([{regno:'R1',student:'A'},{regno:'R2',student:'B'}]));
+  s.set(Roll,'find',()=>q([{regno:'R1',student:'A',attended:'Yes'},{regno:'R2',student:'B',attended:'Yes'}]));
   s.set(Entry,'find',()=>q([{regno:'R1',subcomponentid:id(1),total:20},{regno:'R1',subcomponentid:id(2),total:72},{regno:'R2',subcomponentid:id(1),total:70}]));
   s.set(RemedialResult,'bulkWrite',async o=>{ops=o;});s.set(RemedialResult,'find',()=>q([]));s.set(Result,'bulkWrite',async()=>{throw Error('regular results must not change');});
   try{

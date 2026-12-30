@@ -3,6 +3,7 @@
 const router = require('express').Router(), Exams = require('./examConductDashboard'), { scopeFrom } = Exams.tools;
 const Assign = require('../Models/pharmamarkassignds'), Entry = require('../Models/pharmamarkentryds'), Own = require('../Models/marksexaminerentryds'), Rule = require('../Models/marksprocessruleds'), CourseMap = require('../Models/pharmamarkcoursemapds'), Structure = require('../Models/pharmamarkstructureds'), Exam = require('../Models/conductexamds'), Roll = require('../Models/conductexamrollds'), User = require('../Models/user');
 const { text, key, exact, uniq, fail, oid, plural, invalid, rowsOf, run, guard, staff, canOpen } = require('../services/staffGuard'), R = require('../services/examConductRules'), C = require('../services/marksCombineRules'), X = require('../services/marksExaminers'), B = require('../services/marksEntryBoard'), pm = require('../services/pharmacyMarks'), { inScope, scopeOf } = require('../services/academicCoordinatorScope');
+const Grading = require('./marksGrading');
 const PAGE = '/marks-entry-dashboard', SCHEMES = { general: '/general-marks-structures', pharmacy: '/pharmacy-marks-structures' };
 router.use(guard(() => [PAGE]));
 
@@ -20,16 +21,17 @@ async function source(a, academicyear, mode, deep) {
   const marks = deep ? B.highDifference(assigns, await Own.find({ colid: a.colid, academicyear, mode: pm.modeOf(mode), assignmentid: { $in: assigns.filter(x => x.examinerno != null).map(x => x._id) } }).select('assignmentid subcomponentid regno total fullmarks').lean(), ruleOf) : null;
   return { d, extra: { assigns, maps, schemes, shared, own, results, touched: [...touched.values()], marks, rules: ruleOf, mode, today: pm.todayIST() } };
 }
-async function grid(a, b, deep = false) { const s = scopeFrom(b), mode = pm.modeOf(b.mode), { d, extra } = await source(a, s.academicyear, mode, deep); return { s, mode, d, extra, rows: B.decorate(R.buildRows(d, s), extra) }; }
-async function picked(a, b, { max = 1000 } = {}) {
-  const g = await grid(a, b), ids = new Set((Array.isArray(b.ids) ? b.ids : []).filter(x => typeof x === 'string')); if (!ids.size || ids.size > max) throw fail(`Select 1 to ${max} courses`);
+async function grid(a, b, deep = false) { const s = scopeFrom(b), mode = pm.modeOf(b.mode), { d, extra } = await source(a, s.academicyear, mode, deep); return { s, mode, d, extra, rows: await Grading.decorate(a, s.academicyear, mode, B.decorate(R.buildRows(d, s), extra)) }; }
+// every: the whole list, for an upload.
+async function picked(a, b, { max = 1000, every } = {}) {
+  const g = await grid(a, b); if (every) return g; const ids = new Set((Array.isArray(b.ids) ? b.ids : []).filter(x => typeof x === 'string')); if (!ids.size || ids.size > max) throw fail(`Select 1 to ${max} courses`);
   const list = g.rows.filter(r => ids.has(r.id)); if (!list.length) throw fail('These courses have changed. Refresh the list and select them again.', 409); return { ...g, list };
 }
 router.get('/home', run(async (req, a) => {
   const years = uniq((await Promise.all([Exam.distinct('academicyear', { colid: a.colid }), Roll.distinct('academicyear', { colid: a.colid }), Assign.distinct('academicyear', { colid: a.colid })])).flat()).reverse(), academicyear = years.includes(text(req.query.academicyear)) ? text(req.query.academicyear) : years[0] || ''; if (!academicyear) return { years, academicyear };
-  const { d, extra } = await source(a, academicyear, 'Regular', true), all = [], combos = [];
-  for (const examtype of R.EXAMTYPES) for (const session of R.SESSIONS) for (const type of R.TYPES) { const rows = B.decorate(R.buildRows(d, { session, type, examtype }), extra).filter(r => r.exam.state === 'done'); if (rows.length) { all.push(...rows); combos.push({ session, type, examtype, ...B.summary(rows) }); } }
-  return { years, academicyear, total: B.summary(all), combos, limited: !!d.scope };
+  const { d, extra } = await source(a, academicyear, 'Regular', true), add = await Grading.prepare(a, academicyear, 'Regular'), all = [], combos = [];
+  for (const examtype of R.EXAMTYPES) for (const session of R.SESSIONS) for (const type of R.TYPES) { const rows = add(B.decorate(R.buildRows(d, { session, type, examtype }), extra)).filter(r => r.exam.state === 'done'); if (rows.length) { all.push(...rows); combos.push({ session, type, examtype, ...B.summary(rows) }); } }
+  return { years, academicyear, total: { ...B.summary(all), ...Grading.totals(all) }, combos, limited: !!d.scope };
 }));
 router.get('/grid', run(async (req, a) => { const { rows, extra } = await grid(a, req.query, true), used = new Set(rows.map(r => r.scheme?.id)); return { rows, summary: B.summary(rows), schemes: [...extra.schemes.values()].filter(s => used.has(s.id)) }; }));
 router.get('/options', run(async (req, a) => {
@@ -52,6 +54,7 @@ async function mapFor(a, r, academicyear, extra, structure, may) {
 }
 // parts: [{ code, subs, people }]. Everything of the course is checked before the first record is saved.
 async function give(a, { r, s, mode, map, structure, exam, parts, dates, by }) {
+  if (!(await X.studentsOf({ colid: a.colid, academicyear: s.academicyear, examcode: exam.examcode, programcode: map.programcode, coursecode: map.coursecode })).length) throw fail(NOBODY, 409);
   const jobs = []; for (const p of parts) {
     const c = structure.components.find(x => x.code === p.code), set = c ? B.setOf(c, mode).map(x => String(x._id)) : []; if (!c || !set.length) throw fail('A component is not part of its scheme'); const subs = p.subs?.length ? [...new Set(p.subs)] : set; if (subs.some(id => !set.includes(id))) throw fail(`Choose sub-components of ${pm.compLabel(c)}`);
     jobs.push({ base: { colid: a.colid, academicyear: s.academicyear, regulation: map.regulation, program: map.program || r.program, programcode: map.programcode, semester: map.semester, course: map.course || r.course, coursecode: map.coursecode, structureid: structure._id, componentcode: c.code, mode, kind: pm.kindOf(structure.kind), subcomponentids: subs, exam: exam.examname, examcode: exam.examcode }, people: p.people, label: pm.compLabel(c) });
@@ -60,6 +63,7 @@ async function give(a, { r, s, mode, map, structure, exam, parts, dates, by }) {
   for (const j of jobs) for (const p of j.people) if (near.some(x => x.useremail === p.email && x.componentcode === j.base.componentcode && X.sameSubs(x, j.base))) throw fail(`${p.name} is already an examiner of ${j.label}`, 409);
   let n = 0; for (const j of jobs) n += (await X.addExaminers({ ...j, dates, by })).length; return n;
 }
+const NOBODY = 'No student has attendance Yes on the exam roll. Mark Exam attendance in Exam conduct dashboard first.';
 const examBy = async (a, academicyear) => { const m = new Map((await Exam.find({ colid: a.colid, academicyear }).select('examname examcode').lean()).map(e => [key(e.examcode), e])); return m; };
 router.post('/assign', run(async (req, a) => {
   const b = req.body || {}, errors = {}, dates = datesOf(b, errors), groups = Array.isArray(b.groups) ? b.groups.filter(g => g && typeof g === 'object') : [], g = await picked(a, b), exams = await examBy(a, g.s.academicyear), chosen = text(b.examcode) ? exams.get(key(b.examcode)) : null; if (text(b.examcode) && !chosen) errors.examcode = 'Choose the exam';
@@ -99,7 +103,7 @@ async function check(a, b) {
   return { g, exams, list: rows.map(raw => {
     const o = { ...Object.fromEntries(['programcode', 'semester', 'coursecode', 'examcode', 'component', ...COLUMNS].map(f => [f, text(raw[f])])), rowNumber: raw.rowNumber }, err = m => ({ ...o, error: m });
     const same = g.rows.filter(r => R.same(r.programcode, o.programcode) && R.semKey(r.semester) === R.semKey(o.semester) && R.same(r.coursecode, o.coursecode) && (!text(raw.regulation) || R.same(r.regulation, raw.regulation))); if (!same.length) return err('No course with this program code, semester and course code in this list'); const l = same.filter(r => r.exam.examcode && (!o.examcode || R.same(r.exam.examcode, o.examcode))); if (!l.length) return err(o.examcode ? 'This course is not in this exam' : 'Create the exam first'); if (l.length > 1) return err('This course matches more than one row. Fill the exam code and regulation.');
-    const r = l[0], s = docs.get(r.scheme?.id); o.course = r.course; o.examcode = r.exam.examcode; if (!s) return err('This course has no assessment scheme'); const comps = s.components.filter(c => B.setOf(c, g.mode).length), use = o.component ? comps.filter(c => [c.code, c.name, pm.compLabel(c)].some(v => R.same(v, o.component))) : comps; if (!use.length) return err(o.component ? `${s.name} has no component ${o.component}` : `${s.name} has no ${g.mode.toLowerCase()} components`);
+    const r = l[0], s = docs.get(r.scheme?.id); o.course = r.course; if (!r.roll.marks) return err(NOBODY); o.examcode = r.exam.examcode; if (!s) return err('This course has no assessment scheme'); const comps = s.components.filter(c => B.setOf(c, g.mode).length), use = o.component ? comps.filter(c => [c.code, c.name, pm.compLabel(c)].some(v => R.same(v, o.component))) : comps; if (!use.length) return err(o.component ? `${s.name} has no component ${o.component}` : `${s.name} has no ${g.mode.toLowerCase()} components`);
     const emails = COLUMNS.map(c => key(o[c])).filter(Boolean); if (!emails.length) return err('Enter at least one examiner email'); if (new Set(emails).size < emails.length) return err('The same examiner is entered twice'); const no = emails.find(e => !found.has(e)); if (no) return err(`No staff member with the email ${no}`); const errors = {}, dates = datesOf({ startdate: R.toDate(raw.startdate), enddate: R.toDate(raw.enddate) }, errors); Object.assign(o, dates); if (Object.keys(errors).length) return err(errors.startdate ? 'Enter a valid start date (DD/MM/YYYY)' : `End date: ${errors.enddate}`);
     for (const c of use) { const id = `${r.id}|${c.code}`; if (seen.has(id)) return err('This component of the course is in the file twice'); if (r.people.some(p => p.code === c.code)) return err(`${pm.compLabel(c)} already has an examiner. Change it on the screen.`); } use.forEach(c => seen.add(`${r.id}|${c.code}`)); return { ...o, work: { r, s, parts: use.map(c => ({ code: c.code, people: emails.map(e => found.get(e)) })), dates } };
   }) };
@@ -116,7 +120,7 @@ async function openCourse(a, b, rule) {
   const structure = await Structure.findOne({ _id: first.structureid, colid: a.colid }).lean(); if (!structure) throw fail('The assessment scheme of this course was not found', 404); return { g, row, first, structure, board: await X.courseBoard(first, g.mode, structure, rule) };
 }
 async function view(a, o) {
-  const { row, first, board } = o; if (!first) return { row, subs: [], students: [], rule: C.DEFAULT, tally: { waiting: 0, over: 0, third: 0, ok: 0 } }; const sat = new Map((await Roll.find(X.courseOf(first)).select('regno attendedmark admitcardeligible ufm').lean()).map(x => [x.regno, x.attendedmark === 'Absent' ? 'Absent' : x.admitcardeligible === 'No' ? 'Not eligible' : x.ufm ? 'UFM' : '']));
+  const { row, first, board } = o; if (!first) return { row, subs: [], students: [], rule: C.DEFAULT, tally: { waiting: 0, over: 0, third: 0, ok: 0 } }; const sat = new Map((await Roll.find(X.courseOf(first)).select('regno attended attendedmark admitcardeligible ufm').lean()).map(x => [x.regno, x.attendedmark === 'Absent' ? 'Absent' : x.admitcardeligible === 'No' ? 'Not eligible' : x.ufm ? 'UFM' : x.attended !== 'Yes' ? 'Attendance not marked' : '']));
   const { method, finalmethod, limittype, limit, rounding, saved } = board.rule; return { row, subs: board.subs, students: board.rows.map(s => ({ ...s, note: sat.get(s.regno) || '' })), rule: { method, finalmethod, limittype, limit, rounding, saved: !!saved }, tally: X.tally(board) };
 }
 const ruleFrom = b => { const { value, errors } = C.cleanRule(b || {}); invalid(errors); return value; };
@@ -142,4 +146,16 @@ router.post('/process', run(async (req, a) => {
   const out = await X.processCourses(a, l.map(r => firstOf(g, r)), g.mode); if (!out.processed && out.blocked.length) throw fail(out.blocked[0], 409); return { message: `${plural(out.processed, 'student result')} processed for ${plural(l.length - out.blocked.length, 'course')}`, ...out, without: g.list.length - l.length };
 }));
 router.post('/results', run(async (req, a) => { const g = await picked(a, req.body || {}), l = g.list.filter(r => r.people.length).map(r => firstOf(g, r)), Model = X.ResultOf(g.mode), rows = []; for (let i = 0; i < l.length; i += 50) rows.push(...await Model.find({ $or: l.slice(i, i + 50).map(X.courseOf) }).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 }).lean()); return { rows, institution: await require('../Models/insdetails').findOne({ colid: a.colid }).select('institutionname address logolink').lean() }; }));
+/* ---------- every mark of the results, for Excel: questions, parts, components, totals and examiners ---------- */
+router.post('/results/marks', run(async (req, a) => {
+  const g = await picked(a, req.body || {}, { max: 50 }), l = g.list.filter(r => r.people.length).map(r => firstOf(g, r)).filter(Boolean); if (!l.length) throw fail('Assign examiners first'); const q = { $or: l.map(X.courseOf) }, Model = X.ResultOf(g.mode);
+  const [results, assigns, shared, rules] = await Promise.all([Model.find(q).sort({ programcode: 1, semester: 1, coursecode: 1, regno: 1 }).lean(), Assign.find({ ...q, ...X.modeFilter(g.mode) }).lean(), Entry.find(q).select('examcode programcode coursecode subcomponentid regno questions total').lean(), Rule.find({ ...q, mode: pm.modeOf(g.mode) }).lean()]); if (!results.length) throw fail('These courses are not processed yet');
+  const own = await Own.find({ colid: a.colid, assignmentid: { $in: assigns.map(x => x._id) } }).select('assignmentid subcomponentid regno questions total').lean(), docs = new Map((await Structure.find({ colid: a.colid, _id: { $in: results.map(r => r.structureid) } }).lean()).map(s => [String(s._id), s])), code = r => [r.examcode, r.programcode, r.coursecode].map(key).join('|'), by = f => l2 => R.group(l2, f), people = by(code)(assigns), marks = by(code)(shared), mine = by(e => String(e.assignmentid))(own), ruleOf = new Map(rules.map(r => [code(r), r])), courses = [];
+  for (const [k, rows] of by(code)(results)) {
+    const structure = docs.get(String(rows[0].structureid)); if (!structure) continue; const as = people.get(k) || [], ownRows = as.flatMap(x => mine.get(String(x._id)) || []), common = marks.get(k) || [], rule = { ...C.DEFAULT, ...(ruleOf.get(k) || {}) }, b = X.board({ structure, students: rows.map(r => ({ regno: r.regno, student: r.student })), assigns: as, own: ownRows, shared: common, rule }), asked = new Map([...ownRows.map(e => [`${e.assignmentid}|${e.subcomponentid}|${e.regno}`, e]), ...common.map(e => [`|${e.subcomponentid}|${e.regno}`, e])]);
+    courses.push({ ...Object.fromEntries(['program', 'programcode', 'semester', 'course', 'coursecode', 'exam', 'examcode'].map(f => [f, text(rows[0][f])])), rule: { method: rule.method, finalmethod: rule.finalmethod }, subs: b.subs.map(u => ({ id: u.id, component: u.component, name: u.name, set: u.mode, fullmarks: u.fullmarks, several: u.several, list: u.list.map(({ id, no, name, extra }) => ({ id, no, name, extra })) })),
+      students: b.rows.map(s => ({ regno: s.regno, student: s.student, parts: b.subs.map(u => { const c = s.subs[u.id], last = asked.get(`|${u.id}|${s.regno}`); return { state: c.state, accepted: !!c.accepted, diff: c.diff, value: c.value, from: c.from, final: last ? { questions: last.questions, total: last.total } : null, own: u.several ? u.list.filter(e => e.id in c.marks).map(e => ({ no: e.no, total: c.marks[e.id], questions: asked.get(`${e.id}|${u.id}|${s.regno}`)?.questions || [] })) : [] }; }) })) });
+  } return { courses };
+}));
+Grading.routes(router, picked);
 module.exports = router;

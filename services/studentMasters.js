@@ -13,17 +13,25 @@ function programList(rows) {
   for (const p of m.values()) names.set(key(p.program), (names.get(key(p.program)) || 0) + 1);
   return [...m.values()].map(p => ({ ...p, label: names.get(key(p.program)) > 1 ? `${p.program} (${p.programcode})` : p.program })).sort((a, b) => natural(a.label, b.label));
 }
+// The current academic year (from June) and the 4 before it are always offered, with every year in Program master. New years are written like the newest one there.
+const PAST_YEARS = 4, startOf = y => (/^(\d{4})(\s*[-\/]\s*(\d{4}|\d{2}))?$/.exec(y) || [])[1];
+function yearList(years, now = new Date()) {
+  const own = uniq(years).reverse(), have = new Set(own.map(startOf).filter(Boolean)), like = /^\d{4}(\s*[-\/]\s*)(\d{4}|\d{2})$/.exec(own.find(y => startOf(y) && y.length > 4) || '2026-27');
+  const india = new Date(now.getTime() + 330 * 60000), current = india.getUTCFullYear() - (india.getUTCMonth() < 5 ? 1 : 0), more = [];
+  for (let y = current; y >= current - PAST_YEARS; y--) if (!have.has(String(y))) more.push(`${y}${like[1]}${String(y + 1).slice(-like[2].length)}`);
+  return uniq([...own, ...more]).reverse();
+}
 async function load(colid) {
   const [programs, semesters, regulations, own, old, sections, categories] = await Promise.all([
     Program.find({ colid }).select('year program name programcode').lean(), Semester.find({ colid, ...ON }).distinct('semester'), Regulation.find({ colid, isactive: { $ne: 'No' } }).distinct('regulation'),
     Institution.find({ colid, ...ON }).distinct('institution'), OldInstitution.distinct('institutionname', { colid }), Section.find({ colid, active: 'Yes' }).select('programcode semester section').lean(), Category.find({ colid, active: 'Yes' }).distinct('category')]);
   return {
-    programs: programList(programs), academicyears: uniq(programs.map(p => p.year)).reverse(), semesters: uniq(semesters), regulations: uniq(regulations),
+    programs: programList(programs), academicyears: yearList(programs.map(p => p.year)), semesters: uniq(semesters), regulations: uniq(regulations),
     categories: uniq(categories), institutions: uniq(own.length ? own : old), sections: sections.map(({ programcode, semester, section }) => ({ programcode, semester, section })).sort((a, b) => natural(a.programcode, b.programcode) || natural(a.semester, b.semester) || natural(a.section, b.section))
   };
 }
 const FIELDS = ['institution', 'program', 'programcode', 'admissionyear', 'academicyear', 'regulation', 'semester', 'section', 'category'];
-const PLAIN = [['institution', 'institutions', 'Institution', 'Institution master'], ['admissionyear', 'academicyears', 'Admission year', 'Program master'], ['academicyear', 'academicyears', 'Academic year', 'Program master'], ['regulation', 'regulations', 'Regulation', 'Regulation master'], ['semester', 'semesters', 'Semester', 'Semester master'], ['category', 'categories', 'Category', 'Category master']];
+const PLAIN = [['institution', 'institutions', 'Institution', 'Institution master'], ['admissionyear', 'academicyears', 'Admission year', 'the year list'], ['academicyear', 'academicyears', 'Academic year', 'the year list'], ['regulation', 'regulations', 'Regulation', 'Regulation master'], ['semester', 'semesters', 'Semester', 'Semester master'], ['category', 'categories', 'Category', 'Category master']];
 const sectionsOf = (m, programcode, semester) => m.sections.filter(s => key(s.programcode) === key(programcode) && key(s.semester) === key(semester)).map(s => s.section);
 function findProgram(v, m) {
   const code = key(v.programcode), name = key(v.program), found = m.programs.filter(p => (!code || key(p.programcode) === code) && (!name || key(p.program) === name || key(p.label) === name));
@@ -39,4 +47,4 @@ function check(input, m, only = FIELDS) {
   if ((want.has('section') || moved) && !errors.program && !errors.semester && text(v.section)) { const hit = sectionsOf(m, v.programcode, v.semester).find(x => key(x) === key(v.section)); if (hit) v.section = hit; else errors.section = `Section "${text(v.section)}" is not in Section master for ${text(v.programcode)}, semester ${text(v.semester)}`; }
   return { value: v, errors };
 }
-module.exports = { load, check, findProgram, sectionsOf, programList, FIELDS, text, key, natural, uniq };
+module.exports = { load, check, findProgram, sectionsOf, programList, yearList, FIELDS, text, key, natural, uniq };

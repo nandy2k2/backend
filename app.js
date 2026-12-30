@@ -792,6 +792,7 @@ app.use('/api/v2/post-exam-ayurveda', require('./controllers/postExamAyurveda'))
 app.use('/api/v2/ayurveda-exam-dummy-data', require('./controllers/ayurvedaDummyData'));
 app.use('/api/v2/finance-dummy-data', require('./controllers/financeDummyData'));
 app.use('/api/v2/gst-data-generator', require('./controllers/gstDummyData'));
+app.use('/api/v2/menu-dummy-data', require('./controllers/menuDummyData'));
 app.use('/api/v2/journal-management', require('./controllers/journalManagement'));
 app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'));
 app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));

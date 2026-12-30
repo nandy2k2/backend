@@ -19,7 +19,9 @@ const run = fn => async (req, res) => {
 // A cheque that is not realised yet has no posted receipt: its receipt is read from the cheque records.
 async function receiptOf(colid, transactionid) {
   const [posted, institution, note, settings] = await Promise.all([Receipt.findOne({ colid, transactionid: text(transactionid) }).lean(), Institution.findOne({ colid }).select('institutionname logolink address').lean(), Note.findOne({ colid, isactive: 'Yes', note: { $ne: '' } }).sort({ updatedAt: -1 }).lean(), require('../services/feeReceiptSettings').forReceipt(colid)]);
-  const data = posted || await require('../services/feeStructureAdvanced').chequeReceipt(colid, transactionid);
+  // Once the cheque is realised, its own fees receipt takes the place of the first one.
+  const cheque = posted ? null : await require('../Models/chequefeespaymentds').findOne({ colid, transactionid: text(transactionid), feereceiptid: { $gt: '' }, status: 'Paid' }).select('feereceiptid').lean();
+  const data = posted || cheque && await Receipt.findOne({ colid, transactionid: cheque.feereceiptid }).lean() || await require('../services/feeStructureAdvanced').chequeReceipt(colid, transactionid);
   if (!data) throw P.fail('Receipt not found', 404);
   return { receipt: await require('../services/feeReceiptSettings').withYear(colid, settings, data), institution: institution || {}, note: note?.note || '', settings };
 }

@@ -53,14 +53,17 @@ function subList(list, where) {
   });
 }
 
+const passOf = (v, what, full) => { const n = number(v, what, { positive: true, max: 10000 }); if (n > full) fail(`${what} cannot be more than its full marks ${full}`); return n; };
 function cleanComponent(c, code, name) {
   const fullmarks = number(c.fullmarks ?? 0, `Full marks of ${name}`, { max: 10000 });
   const r = c.remedial && typeof c.remedial === 'object' ? c.remedial : {};
   const blank = r.maxmarks === '' || r.maxmarks == null;
   const maxmarks = blank ? null : number(r.maxmarks, `Remedial max marks of ${name}`, { max: 10000 });
   if (maxmarks != null && maxmarks > fullmarks) fail(`Remedial max marks of ${name} cannot be more than its full marks ${fullmarks}`);
+  const trackpass = c.trackpass === true, passmarks = trackpass ? passOf(c.passmarks, `Pass marks of ${name}`, fullmarks) : null;
+  if (trackpass && maxmarks != null && maxmarks < passmarks) fail(`Remedial max marks of ${name} is less than its pass marks ${passmarks}, so no remedial student could pass`);
   return {
-    code, name, fullmarks,
+    code, name, fullmarks, trackpass, passmarks,
     subcomponents: subList(c.subcomponents, `${name} (Regular)`),
     remedial: { maxmarks, copied: r.copied === true, subcomponents: subList(r.subcomponents, `${name} (Remedial)`) }
   };
@@ -79,11 +82,15 @@ function normaliseStructure(body = {}, kind = 'pharmacy') {
     scaledfullmarks: number(body.scaledfullmarks, 'Scaled full marks', { positive: true, max: 10000 }),
     roundoff: body.roundoff === true
   };
+  doc.trackpass = body.trackpass === true;
+  doc.passmarks = doc.trackpass ? passOf(body.passmarks, 'Overall pass marks', doc.scaledfullmarks) : null;
+  doc.failany = body.failany === true;
+  const passReady = d => { if (d.failany && !d.components.some(c => c.trackpass)) fail('To fail a student in any component, choose Yes for pass marks in at least one component'); return d; };
   const given = (Array.isArray(body.components) ? body.components : []).filter(x => x && typeof x === 'object');
   if (kind === 'pharmacy') {
     if (given.length > CODES.length) fail('Only components E, M, I and V are allowed');
     doc.components = COMPONENTS.map(({ code }) => { const c = given.find(x => x.code === code) || {}; return cleanComponent(c, code, text(c.name).slice(0, 80) || code); });
-    return doc;
+    return passReady(doc);
   }
   if (!given.length) fail('Add at least one component');
   if (given.length > 20) fail('A structure can have at most 20 components');
@@ -99,8 +106,11 @@ function normaliseStructure(body = {}, kind = 'pharmacy') {
     seen.add(code);
     return cleanComponent(c, code, name);
   });
-  return doc;
+  return passReady(doc);
 }
+// rulesat is set when the pass rule changes, so results made with the old rule are shown as Process again.
+const passKey = s => JSON.stringify([!!s.trackpass, s.passmarks ?? null, !!s.failany, s.components.filter(c => c.trackpass).map(c => [c.code, c.passmarks])]);
+const ruleStamp = (before, doc) => (passKey(before) === passKey(doc) ? {} : { rulesat: new Date() });
 
 const setScaled = subs => round2(subs.reduce((t, x) => t + (Number(x.scaledmarks) || 0), 0));
 // Problems that stop a structure from being used for processing. Empty array = ready.
@@ -129,11 +139,11 @@ function structureSummary(s, maps = []) {
     byProgram[k].courses++;
   }
   return {
-    _id: s._id, kind: kindOf(s.kind), name: s.name, description: s.description, fullmarks: s.fullmarks, scaledfullmarks: s.scaledfullmarks, roundoff: !!s.roundoff,
+    _id: s._id, kind: kindOf(s.kind), name: s.name, description: s.description, fullmarks: s.fullmarks, scaledfullmarks: s.scaledfullmarks, roundoff: !!s.roundoff, trackpass: !!s.trackpass, passmarks: s.passmarks ?? null, failany: !!s.failany,
     components: active.length,
     subcomponents: s.components.reduce((t, c) => t + (c.subcomponents || []).length, 0),
     remedialsubcomponents: s.components.reduce((t, c) => t + (c.remedial?.subcomponents || []).length, 0),
-    allocation: s.components.map(c => ({ code: c.code, name: c.name, fullmarks: c.fullmarks, subcomponents: (c.subcomponents || []).length, remedial: (c.remedial?.subcomponents || []).length, maxmarks: c.remedial?.maxmarks ?? null })),
+    allocation: s.components.map(c => ({ code: c.code, name: c.name, fullmarks: c.fullmarks, trackpass: !!c.trackpass, passmarks: c.passmarks ?? null, subcomponents: (c.subcomponents || []).length, remedial: (c.remedial?.subcomponents || []).length, maxmarks: c.remedial?.maxmarks ?? null })),
     courses: maps.length,
     semesters: Object.entries(bySemester).map(([semester, courses]) => ({ semester, courses })).sort((a, b) => a.semester.localeCompare(b.semester, undefined, { numeric: true })),
     programs: Object.values(byProgram).sort((a, b) => b.courses - a.courses || a.program.localeCompare(b.program)),
@@ -198,6 +208,15 @@ function aggregate(c, subs, set, entries, rows, missing) {
   return round2(sum);
 }
 
+// Pass, Fail, or Pending while a missing mark could still change a Fail. '' = pass marks are not used.
+const passState = (track, got, pass, missing) => (!track || pass == null ? '' : got >= pass ? 'Pass' : missing ? 'Pending' : 'Fail');
+// Overall result from the component results, the final marks and the structure's rule.
+function passResult(structure, components, final, missing) {
+  const overallresult = passState(structure.trackpass, final, structure.passmarks, missing), parts = components.filter(c => c.result);
+  const used = [...(overallresult ? [overallresult] : []), ...(structure.failany ? parts.map(c => c.result) : [])];
+  const result = !used.length ? '' : used.includes('Fail') ? 'Fail' : used.includes('Pending') ? 'Pending' : 'Pass';
+  return { passmarks: structure.trackpass ? structure.passmarks : null, overallresult, failany: !!structure.failany, result, failedin: [...parts.filter(c => c.result === 'Fail').map(compLabel), ...(overallresult === 'Fail' ? ['Overall'] : [])] };
+}
 // Aggregate one student's entries (by sub-component id) through the structure.
 // Remedial mode: a component where the student has remedial marks uses its remedial set, capped at the remedial max marks
 // when one is set (blank = the actual remedial marks); every other component keeps its regular marks.
@@ -208,7 +227,7 @@ function processStudent(structure, entries, mode = 'Regular') {
     if (!c.fullmarks && !(c.subcomponents || []).length) continue;
     const rem = c.remedial?.subcomponents || [];
     const useRemedial = mode === 'Remedial' && rem.length && rem.some(s => entries[String(s._id)]?.total != null);
-    let compObtained;
+    let compObtained; const before = missing.length;
     if (useRemedial) {
       const actual = aggregate(c, rem, 'Remedial', entries, subcomponents, missing), cap = c.remedial.maxmarks;
       compObtained = cap == null ? actual : round2(Math.min(actual, cap));
@@ -217,13 +236,15 @@ function processStudent(structure, entries, mode = 'Regular') {
       compObtained = aggregate(c, c.subcomponents || [], 'Regular', entries, subcomponents, missing);
       components.push({ code: c.code, name: c.name, obtained: compObtained, fullmarks: c.fullmarks, remedial: false });
     }
+    Object.assign(components[components.length - 1], { passmarks: c.trackpass ? c.passmarks : null, result: passState(c.trackpass, compObtained, c.passmarks, missing.length > before) });
     obtained += compObtained;
   }
   obtained = round2(obtained);
   const scaled = round2(structure.fullmarks ? (obtained / structure.fullmarks) * structure.scaledfullmarks : 0);
+  const final = structure.roundoff ? Math.round(scaled) : scaled;
   return {
     mode, subcomponents, components, obtained, fullmarks: structure.fullmarks, scaled, scaledfullmarks: structure.scaledfullmarks,
-    final: structure.roundoff ? Math.round(scaled) : scaled, roundoff: !!structure.roundoff, missing,
+    final, ...passResult(structure, components, final, missing.length > 0), roundoff: !!structure.roundoff, missing,
     status: missing.length ? 'Incomplete' : 'Complete'
   };
 }
@@ -248,5 +269,5 @@ function progress(a, students, entries) {
 module.exports = {
   COMPONENTS, CODES, text, round2, fail, escape, exact, isDate, todayIST, windowState, number,
   KINDS, MODES, kindOf, modeOf, compLabel, allSubs,
-  normaliseStructure, structureIssues, structureSummary, breakingEdits, findSub, entryValues, processStudent, rollStudents, progress
+  normaliseStructure, ruleStamp, passResult, structureIssues, structureSummary, breakingEdits, findSub, entryValues, processStudent, rollStudents, progress
 };

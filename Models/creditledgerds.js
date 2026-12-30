@@ -14,7 +14,7 @@ const schema = new mongoose.Schema({
   status: { type: T, enum: ['Available', 'Partly used', 'Utilized', 'On hold', 'Cancelled'], default: 'Available' }, holdreason: T,
   holds: { type: [hold], default: [] }, uses: { type: [use], default: [] }, rev: { type: Number, default: 0 },
   datepaid: { type: Date, required: true }, paymode: T, reference: T, chequenumber: T, paydetails: T, remarks: T,
-  source: { type: T, enum: ['Counter', 'QR code', 'Provisional fee', 'Upload', 'Program transfer', 'Scholarship', 'Exam form'], required: true }, sourceref: T,
+  source: { type: T, enum: ['Counter', 'QR code', 'Provisional fee', 'Upload', 'Program transfer', 'Scholarship', 'Exam form', 'Cheque'], required: true }, sourceref: T,
   transactionid: T, receiptno: T, collectedby: T, collectedbyname: T,
   cancelreason: T, cancelledby: T, cancelledat: Date, history: { type: Array, default: [] }
 }, { timestamps: true });

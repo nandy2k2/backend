@@ -150,7 +150,7 @@ route('post', '/structures', STRUCTURE_PAGES, async (req, res, a) => {
   res.json({ message: 'Structure created', structure: row.toObject() });
 });
 // Excel upload: one row for each sub-component. A page adds only its own kind, and a structure with any wrong row is left out.
-const UPLOAD_FIELDS = ['name', 'component', 'set', 'subcomponent', 'subfullmarks', 'scaledmarks', 'questions'];
+const UPLOAD_FIELDS = ['name', 'overallpassmarks', 'failinany', 'component', 'componentpassmarks', 'set', 'subcomponent', 'subfullmarks', 'scaledmarks', 'questions'];
 async function uploadedStructures(a, body) {
   const kind = pm.kindOf(body?.kind), rows = body?.rows; await needPage(a, kind);
   if (!Array.isArray(rows) || !rows.length || rows.some(r => !r || typeof r !== 'object' || Array.isArray(r))) fail('The file has no rows');
@@ -176,7 +176,7 @@ route('put', '/structures/:id', STRUCTURE_PAGES, async (req, res, a) => {
   const entered = new Set((await Promise.all([Entry, OwnEntry].map(M => M.distinct('subcomponentid', { colid: a.colid, structureid: before._id })))).flat().map(String));
   const problems = pm.breakingEdits(before, doc, entered);
   if (problems.length) fail(problems.join('; '));
-  await Structure.updateOne({ colid: a.colid, _id: before._id }, { $set: { ...doc, user: a.email } }, { runValidators: true });
+  await Structure.updateOne({ colid: a.colid, _id: before._id }, { $set: { ...doc, ...pm.ruleStamp(before, doc), user: a.email } }, { runValidators: true });
   res.json({ message: 'Structure saved', structure: await Structure.findOne({ colid: a.colid, _id: before._id }).lean() });
 });
 route('delete', '/structures/:id', STRUCTURE_PAGES, async (req, res, a) => {

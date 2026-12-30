@@ -5261,6 +5261,11 @@
   },
   {
     "group": "Settings",
+    "title": "Menu dummy data generator",
+    "path": "/settings-menu-dummy-data"
+  },
+  {
+    "group": "Settings",
     "title": "HeyGen configuration",
     "path": "/settings-heygen"
   }

@@ -8,8 +8,10 @@ const modeFilter = mode => (pm.modeOf(mode) === 'Remedial' ? { mode: 'Remedial' 
 const ResultOf = mode => (pm.modeOf(mode) === 'Remedial' ? RemedialResult : Result), numbered = r => r.examinerno != null, isExtra = r => r.purpose === 'Deviation';
 // Marks of one assignment: its own records when there are several examiners, otherwise the shared marks.
 const marksOf = r => (numbered(r) ? { Model: Own, filter: { colid: r.colid, assignmentid: r._id } } : { Model: Entry, filter: courseOf(r) });
+// Only students with attended Yes on the exam roll. A student without attendance who already has marks (entered before attendance was needed) stays, unless marked absent.
 async function studentsOf(r) {
-  const list = pm.rollStudents(await Roll.find(courseOf(r)).select('regno student').limit(5000).lean());
+  const roll = await Roll.find(courseOf(r)).select('regno student attended attendedmark').limit(5000).lean(), open = roll.filter(x => x.attended !== 'Yes' && x.attendedmark !== 'Absent'), have = new Set(open.length ? (await Promise.all([Entry, Own].map(M => M.distinct('regno', courseOf(r))))).flat() : []);
+  const list = pm.rollStudents(roll.filter(x => x.attended === 'Yes' || (x.attendedmark !== 'Absent' && have.has(x.regno))));
   if (!r.regnos?.length) return list; const only = new Set(r.regnos); return list.filter(s => only.has(s.regno));
 }
 const sameSubs = (a, b) => a.subcomponentids.some(id => b.subcomponentids.includes(id));
@@ -84,6 +86,8 @@ async function processCourses(actor, assigns, mode) {
     const byStudent = {}; for (const e of await Entry.find({ ...courseOf(r), structureid: s._id }).select('regno subcomponentid total').lean()) { byStudent[e.regno] = byStudent[e.regno] || {}; byStudent[e.regno][e.subcomponentid] = e; }
     // Remedial results are only for students with at least one remedial mark in this course.
     const remedialIds = new Set(pm.allSubs(s).filter(x => x.mode === 'Remedial').map(x => String(x.sub._id))), students = (await studentsOf({ ...r, regnos: null })).filter(st => pm.modeOf(mode) !== 'Remedial' || Object.keys(byStudent[st.regno] || {}).some(id => remedialIds.has(id)));
+    if (!students.length && pm.modeOf(mode) !== 'Remedial') { blocked.push(`${name}: no student has attendance Yes. Mark Exam attendance in Exam conduct dashboard`); continue; }
+    const away = (await Roll.find({ ...courseOf(r), attendedmark: 'Absent' }).select('regno').lean()).map(x => x.regno).filter(x => !students.some(st => st.regno === x)); if (away.length) await Model.deleteMany({ ...courseOf(r), regno: { $in: away } }); // a result made before the student was marked absent
     const ops = students.map(st => ({ updateOne: { filter: { ...courseOf(r), regno: st.regno }, upsert: true, update: { $set: { ...pm.processStudent(s, byStudent[st.regno] || {}, mode), regulation: r.regulation, program: r.program, semester: r.semester, course: r.course, exam: r.exam, structureid: s._id, structure: s.name, student: st.student, processedby: actor.email, processedat: new Date() } } } }));
     for (let i = 0; i < ops.length; i += 1000) await Model.bulkWrite(ops.slice(i, i + 1000), { ordered: false }); processed += ops.length;
   }

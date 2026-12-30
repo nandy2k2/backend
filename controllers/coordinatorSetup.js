@@ -92,7 +92,7 @@ function attach(router, { run, fail, oid, exact, uniq }, only = null) {
     const q = { colid: a.colid, structureid: before._id }, problems = pm.breakingEdits(before, doc, new Set((await Entry.distinct('subcomponentid', q)).map(String))), given = new Set((await Assign.distinct('subcomponentids', q)).map(String));
     for (const { sub } of pm.allSubs(before)) if (given.has(String(sub._id)) && !kept.has(String(sub._id))) problems.push(`${sub.name} is given to a teacher for marks entry and cannot be removed`);
     if (problems.length) throw fail([...new Set(problems)].join('. '), 409);
-    const r = await Structure.updateOne({ _id: before._id, colid: a.colid, updatedAt: before.updatedAt }, { $set: { ...doc, user: a.email } }, { runValidators: true }); if (!r.matchedCount) throw fail('Someone else changed this structure. Close and open it again', 409);
+    const r = await Structure.updateOne({ _id: before._id, colid: a.colid, updatedAt: before.updatedAt }, { $set: { ...doc, ...pm.ruleStamp(before, doc), user: a.email } }, { runValidators: true }); if (!r.matchedCount) throw fail('Someone else changed this structure. Close and open it again', 409);
     res.json({ id: String(before._id), message: `${doc.name} saved` });
   }));
   router.post('/setup/structures/delete', run(async (req, res, a) => { const s = await structureOf(a, req.body.id), maps = await guard(a, s); if (maps.length) throw fail(`${plural(maps.length, 'course')} use this structure. Remove them first`, 409); await Structure.deleteOne({ _id: s._id, colid: a.colid }); res.json({ message: `${s.name} deleted` }); }));
@@ -161,7 +161,7 @@ function attach(router, { run, fail, oid, exact, uniq }, only = null) {
     const [general, pharmacy, names] = await Promise.all([may(a, 'general'), may(a, 'pharmacy'), Structure.find({ colid: a.colid }).distinct('name')]); if (!general && !pharmacy) await need(a, 'general');
     const { drafts, errors } = S.structuresFromRows(uploaded(rows), names), allowed = drafts.filter(d => { const ok = d.doc.kind === 'general' ? general : pharmacy; if (!ok) d.rows.forEach(i => { errors[i] = `You cannot add ${d.doc.kind} structures`; }); return ok; }); return { drafts: allowed, errors };
   }
-  const row = (r, i, errors) => ({ ...Object.fromEntries(['name', 'kind', 'component', 'subcomponent', 'set', 'subfullmarks', 'scaledmarks', 'questions'].map(f => [f, text(r[f])])), rowNumber: r.rowNumber, error: errors[i] || '' });
+  const row = (r, i, errors) => ({ ...Object.fromEntries(['name', 'kind', 'overallpassmarks', 'failinany', 'component', 'componentpassmarks', 'subcomponent', 'set', 'subfullmarks', 'scaledmarks', 'questions'].map(f => [f, text(r[f])])), rowNumber: r.rowNumber, error: errors[i] || '' });
   router.post('/setup/structures/upload-check', run(async (req, res, a) => { const { errors } = await checkStructures(a, req.body.rows); res.json({ rows: req.body.rows.map((r, i) => row(r, i, errors)) }); }));
   router.post('/setup/structures/upload', run(async (req, res, a) => { const { drafts, errors } = await checkStructures(a, req.body.rows); for (const d of drafts) try { await Structure.create({ ...d.doc, colid: a.colid, user: a.email }); } catch (e) { d.rows.forEach(i => { errors[i] = e.code === 11000 ? 'This name already exists' : e.message; }); } res.json({ results: req.body.rows.map((r, i) => { const x = row(r, i, errors); return { ...x, status: x.error ? 'Failed' : 'Saved' }; }) }); }));
 

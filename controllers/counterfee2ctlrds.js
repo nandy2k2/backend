@@ -116,6 +116,12 @@ exports.postPayment = async (req, res) => {
     const pendingCheques = [];
     const mode = text(req.body.paymode) || "Cash";
     const isCheque = mode.toLowerCase() === "cheque";
+    // Fees dashboard admin asks for this check; the older counter screens keep their own rules.
+    if (isCheque && req.body.checkcheque) {
+      if (!/^\d{6,10}$/.test(text(req.body.chequenumber))) return res.status(400).json({ success: false, message: "Enter the cheque number (6 to 10 digits)" });
+      if (text(req.body.bankname).length < 2) return res.status(400).json({ success: false, message: "Enter the bank of the cheque" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text(req.body.chequedate)) || Number.isNaN(+new Date(text(req.body.chequedate)))) return res.status(400).json({ success: false, message: "Choose the cheque date" });
+    }
 
     for (const item of items) {
       const amountReceived = toNumber(item.amountreceived, 0);
@@ -187,6 +193,7 @@ exports.postPayment = async (req, res) => {
           referenceNumber: text(req.body.referenceNumber) || text(req.body.paydetails),
           chequenumber: text(req.body.chequenumber),
           paydetails: text(req.body.paydetails),
+          ...(req.body.checkcheque ? { bankname: text(req.body.bankname), chequedate: new Date(text(req.body.chequedate)) } : {}),
           remarks: text(req.body.remarks),
           status: "Pending",
           ...row,

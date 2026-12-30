@@ -180,6 +180,8 @@ async function cancelOne(actor, receiptid, reason, note) {
       changed.push(l._id); for (const i of r.items.filter(x => String(x.ledgerid) === p.id)) snapshots.push({ ...i, paiddate: r.paiddate, paymode: r.paymode, transactionid: r.transactionid, institution: l.institution || '' });
     }
     if (r.paymode === C.MODE) await C.giveBack(colid, r.transactionid, actor.email, session);
+    if (await require('../Models/chequefeespaymentds').exists({ colid, feereceiptid: r.transactionid, creditamount: { $gt: 0 } }).session(session)) throw fail('Part of this cheque went to the credit ledger, so this receipt cannot be cancelled. Use a fee refund instead.', 409);
+    await require('../Models/chequefeespaymentds').updateMany({ colid, feereceiptid: r.transactionid, status: 'Paid' }, { $set: { status: 'Pending' }, $unset: { feereceiptid: 1, chequerealizeddate: 1, realizedby: 1, realizedbyname: 1, realisedvia: 1, bankreference: 1, statementnote: 1, newledger: 1 }, $push: { chequehistory: { action: 'Fees receipt cancelled, waiting again', by: actor.email, byname: actor.name, remarks: reason, at } } }, { session });
     if (r.pdcid) await reopenPdc(colid, r, actor.email, session);
     await Audit.create([{ colid, receiptid: r._id, transactionid: r.transactionid, receiptno: r.receiptno, totalpaid: r.totalpaid, cancelreason: reason, cancelnote: note, cancelledby: actor.email, cancelledat: at, items: snapshots }], { session });
     return { number: r.receiptno || r.transactionid, student: r.student, amount: r.totalpaid };

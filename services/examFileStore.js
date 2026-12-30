@@ -20,6 +20,8 @@ async function put(colid, file, folder = 'exam-answer-files') {
   return { store: 's3', key, bucket: c.bucket, region: c.region };
 }
 async function get(row) {
+  // Files of Settings > Menu dummy data generator are not stored. A small PDF with the file name is made when one is opened.
+  if (row.store === 'dummy') return require('./menuDummyContent').filePdf(row.filename);
   if (row.store !== 's3') return Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data?.buffer || row.data || []);
   const c = await deps.config(row.colid);
   if (!usable(c)) throw fail('The AWS storage of this institution is not configured any more', 409);

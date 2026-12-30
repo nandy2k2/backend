@@ -115,10 +115,11 @@ async function ensure(colid, student, scope, match, structureid, actor, setup) {
 async function chequeReceipt(colid, transactionid) {
   const Cheque = require('../Models/chequefeespaymentds'), rows = text(transactionid) ? await Cheque.find({ colid, transactionid: text(transactionid) }).sort({ _id: 1 }).lean() : [];
   if (!rows.length) return null;
-  const f = rows[0], said = label => (new RegExp(`(?:^|;)\\s*${label}:\\s*([^;]+)`, 'i').exec(text(f.paydetails)) || [])[1]?.trim() || '', open = rows.filter(r => !/^(paid|cancelled|bounced|returned|rejected)$/i.test(text(r.status))), stopped = rows.every(r => /cancel|bounce|return|reject/i.test(text(r.status)));
+  const f = rows[0], open = rows.filter(r => !/^(paid|cancelled|bounced|returned|rejected)$/i.test(text(r.status))), stopped = rows.every(r => /cancel|bounce|return|reject/i.test(text(r.status)));
   if (stopped) throw fail(`This cheque is ${text(f.status).toLowerCase()}, so it has no receipt`, 409);
   const items = rows.map(r => ({ ...r, _id: undefined, paidamount: Number(r.chequeamount) || 0 }));
-  const receipt = { ...Object.fromEntries(['student', 'regno', 'email', 'phone', 'address', 'academicyear', 'admissionyear', 'program', 'programcode', 'semester', 'section', 'major', 'minor', 'regulation', 'institution', 'collectedbyname', 'collectedby', 'remarks', 'referenceNumber', 'chequenumber', 'paydetails'].map(k => [k, f[k] || ''])), transactionid: f.transactionid, receiptno: `CHQ-${f.transactionid}`, paiddate: f.originaldate, paymode: 'Cheque', bankname: said('Bank name'), chequedate: said('Cheque date'), totalpaid: C.money(items.reduce((t, i) => t + i.paidamount, 0)), items, pendingcheque: open.length > 0 };
+  const receipt = { ...Object.fromEntries(['student', 'regno', 'email', 'phone', 'address', 'academicyear', 'admissionyear', 'program', 'programcode', 'semester', 'section', 'major', 'minor', 'regulation', 'institution', 'collectedbyname', 'collectedby', 'remarks', 'referenceNumber', 'chequenumber', 'paydetails'].map(k => [k, f[k] || ''])), transactionid: f.transactionid, receiptno: `CHQ-${f.transactionid}`, paiddate: f.originaldate, paymode: 'Cheque', misctype: f.misctype || '', bankname: Cheque.bankOf(f), chequedate: Cheque.chequeDateOf(f)?.toISOString().slice(0, 10) || '', totalpaid: C.money(items.reduce((t, i) => t + i.paidamount, 0)), items, pendingcheque: open.length > 0 };
+  if (receipt.chequenumber && (!receipt.referenceNumber || receipt.referenceNumber === receipt.paydetails)) receipt.referenceNumber = receipt.chequenumber; // Older screens saved the bank details as the reference.
   return receipt;
 }
 // Cheques of one student that wait for realisation, one line per payment, so the receipt can be printed again.

@@ -34,6 +34,11 @@ const conductExamRollSchema = new mongoose.Schema({
   attendedby: { type: String, trim: true, default: "" },
   attendedat: { type: Date },
   ufm: { type: String, enum: ["", "Flagged", "Confirmed"], default: "" },
+  // Why the student was flagged. The full case with its approval is in conductexamunfairmeansds.
+  ufmreason: { type: String, trim: true, default: "" },
+  ufmdetails: { type: String, trim: true, default: "" },
+  ufmby: { type: String, trim: true, default: "" },
+  ufmat: { type: Date },
   attendance: { type: String, default: "" },
   attendancepercent: { type: Number, min: 0, max: 100 },
   eligibilityreason: { type: String, trim: true },

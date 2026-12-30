@@ -304,4 +304,4 @@ async function next(admin, id) {
   } catch (err) { console.error('Ayurveda dummy data:', title, err); set = { status: 'Failed', error: `${title}: ${err.message}` }; }
   return Run.findOneAndUpdate({ _id: run._id, colid }, { $set: { ...set, busyAt: null } }, { new: true }).lean();
 }
-module.exports = { steps, people, suggest, start, next, remove, logins, counts, call, academicYear };
+module.exports = { steps, people, suggest, start, next, remove, logins, counts, call, academicYear, ctx, accessOf, scopeOf, collections, addDays };

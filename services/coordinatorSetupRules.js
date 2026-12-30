@@ -54,17 +54,20 @@ function structuresFromRows(rows, existing = []) {
     if (taken.has(k)) { refuse(`${text(first.name)} already exists`); continue; }
     const kinds = new Set(list.map(({ r }) => key(r.kind) || 'general')); if (kinds.size > 1 || ![...kinds].every(x => ['general', 'pharmacy'].includes(x))) { refuse('Kind must be General or Pharmacy, the same on every row'); continue; }
     const kind = [...kinds][0], clash = ['fullmarks', 'scaledfullmarks'].find(f => new Set(list.map(({ r }) => text(r[f])).filter(Boolean)).size > 1); if (clash) { refuse('The marks of the structure differ between its rows'); continue; }
+    const mixed = [['overallpassmarks', 'The overall pass marks differ between the rows of the structure'], ['failinany', 'Fail In Any Component differs between the rows of the structure']].find(([f]) => new Set(list.map(({ r }) => key(r[f])).filter(Boolean)).size > 1); if (mixed) { refuse(mixed[1]); continue; }
+    if (list.some(({ r }) => text(r.failinany) && !/^(y|yes|n|no)$/i.test(text(r.failinany)))) { refuse('Fail In Any Component must be Yes or No'); continue; }
     const get = f => text((list.find(({ r }) => text(r[f])) || list[0]).r[f]), parts = new Map(); let bad = '';
     for (const { r } of list) {
       const c = text(r.component); if (!c) { bad = 'Enter the component'; break; } if (kind === 'pharmacy' && !['E', 'M', 'I', 'V'].includes(c.toUpperCase())) { bad = 'Pharmacy components are E, M, I and V'; break; }
-      const p = parts.get(key(c)) || { name: kind === 'pharmacy' ? c.toUpperCase() : c, ...(kind === 'pharmacy' ? { code: c.toUpperCase() } : {}), fullmarks: text(r.componentmarks), subcomponents: [], remedial: { maxmarks: '', subcomponents: [] } }; parts.set(key(c), p);
+      const p = parts.get(key(c)) || { name: kind === 'pharmacy' ? c.toUpperCase() : c, ...(kind === 'pharmacy' ? { code: c.toUpperCase() } : {}), fullmarks: text(r.componentmarks), trackpass: false, passmarks: '', subcomponents: [], remedial: { maxmarks: '', subcomponents: [] } }; parts.set(key(c), p);
       if (text(r.componentmarks) && p.fullmarks && text(r.componentmarks) !== p.fullmarks) { bad = `The marks of ${c} differ between its rows`; break; } p.fullmarks = p.fullmarks || text(r.componentmarks);
+      if (text(r.componentpassmarks)) { if (p.trackpass && p.passmarks !== text(r.componentpassmarks)) { bad = `The pass marks of ${c} differ between its rows`; break; } p.trackpass = true; p.passmarks = text(r.componentpassmarks); }
       if (text(r.remedialmaxmarks)) p.remedial.maxmarks = text(r.remedialmaxmarks);
       if (text(r.set) && !/^(regular|remedial)$/i.test(text(r.set))) { bad = 'Set must be Regular or Remedial'; break; }
       (/^remedial$/i.test(text(r.set)) ? p.remedial : p).subcomponents.push({ name: text(r.subcomponent), fullmarks: text(r.subfullmarks), scaledmarks: text(r.scaledmarks) || text(r.subfullmarks), questions: text(r.questions) || '1' });
     }
     if (bad) { refuse(bad); continue; }
-    try { const doc = pm.normaliseStructure({ name: get('name'), description: get('description'), fullmarks: get('fullmarks'), scaledfullmarks: get('scaledfullmarks') || get('fullmarks'), roundoff: /^y/i.test(get('roundoff')), components: [...parts.values()] }, kind); const issues = pm.structureIssues(doc); if (issues.length) refuse(issues.join('. ')); else { taken.add(k); drafts.push({ doc, rows: list.map(x => x.i) }); } } catch (e) { refuse(e.message); }
+    try { const doc = pm.normaliseStructure({ name: get('name'), description: get('description'), fullmarks: get('fullmarks'), scaledfullmarks: get('scaledfullmarks') || get('fullmarks'), roundoff: /^y/i.test(get('roundoff')), trackpass: !!get('overallpassmarks'), passmarks: get('overallpassmarks'), failany: /^y/i.test(get('failinany')), components: [...parts.values()] }, kind); const issues = pm.structureIssues(doc); if (issues.length) refuse(issues.join('. ')); else { taken.add(k); drafts.push({ doc, rows: list.map(x => x.i) }); } } catch (e) { refuse(e.message); }
   }
   return { drafts, errors };
 }

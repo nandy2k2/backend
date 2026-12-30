@@ -42,7 +42,7 @@ function buildRows(d, scope) {
   const linked = d.examCourses.filter(c => exams.has(key(c.examcode)) && showsIn(exams.get(key(c.examcode)), type, c.coursetype)), byCourse = group(linked, courseKey);
   // Each exam has its own form. An older form without an exam still serves the exams of its program that have none.
   const live = d.forms.filter(active), ownForms = group(live.filter(f => !key(f.examcode) && (f.examtype || 'Regular') === examtype), f => key(f.programcode)), forms = group(live.filter(f => key(f.examcode)), f => `${key(f.examcode)}|${key(f.programcode)}`), fees = new Map(d.fees.filter(active).sort((a, b) => (Number(a.regularfee) + Number(a.supplementaryfee) || 0) - (Number(b.regularfee) + Number(b.supplementaryfee) || 0)).map(f => [paperKey(f), f])), fill = group(d.fillups, f => `${key(f.examcode)}|${key(f.programcode)}`), fines = group(d.fines, f => `${key(f.examcode)}|${key(f.programcode)}`), dates = new Map(d.examDates.map(r => [`${key(r.examcode)}|${key(r.regulation)}`, r]));
-  const roll = new Map(); for (const x of d.rolls) { const o = roll.get(rollKey(x)) || { n: 0, seats: 0, codes: 0, barred: 0, checked: 0, date: '', slot: '' }; o.n += x.n; o.seats += x.seats || 0; o.codes += x.codes || 0; o.barred += x.barred || 0; o.checked += x.checked || 0; o.date ||= text(x.examdate); o.slot ||= text(x.examslot); roll.set(rollKey(x), o); }
+  const roll = new Map(); for (const x of d.rolls) { const o = roll.get(rollKey(x)) || { n: 0, seats: 0, codes: 0, barred: 0, checked: 0, present: 0, absent: 0, ufm: 0, date: '', slot: '' }; o.n += x.n; o.seats += x.seats || 0; o.codes += x.codes || 0; o.barred += x.barred || 0; o.checked += x.checked || 0; o.present += x.present || 0; o.absent += x.absent || 0; o.ufm += x.ufm || 0; o.date ||= text(x.examdate); o.slot ||= text(x.examslot); roll.set(rollKey(x), o); }
   const sent = new Map(d.submitted.map(r => [`${key(r.examcode)}|${key(r.programcode)}|${key(r.coursecode)}`, r.n])), failed = new Map(); for (const r of d.failed) { const k = `${classKey(r)}|${key(r.coursecode)}`; failed.set(k, (failed.get(k) || 0) + r.n); }
   const classes = r => d.classes.filter(c => classKey(c) === classKey(r) && (!key(c.regulation) || same(c.regulation, r.regulation))).reduce((n, c) => n + c.n, 0), sizes = new Map(), sizeOf = r => { const k = `${classKey(r)}|${key(r.regulation)}`; if (!sizes.has(k)) sizes.set(k, classes(r)); return sizes.get(k); };
   const rows = [], seen = new Set();
@@ -57,13 +57,15 @@ function buildRows(d, scope) {
     const ed = e && dates.get(`${key(e.examcode)}|${key(base.regulation)}`), fu = e && (fill.get(pk) || []).find(x => same(x.program, base.program)), rules = e ? (fines.get(pk) || []).filter(x => same(x.program, base.program)) : [], needLast = !skip.includes('form'), needFine = !skip.includes('fine') && needLast;
     const have = [!!(ed?.startdate && ed?.enddate), ...(needLast ? [!!fu?.lastdate] : []), ...(needFine ? [rules.length > 0] : [])];
     row.dates = { state: have.every(Boolean) ? 'done' : have.some(Boolean) ? 'part' : 'todo', start: iso(ed?.startdate), end: iso(ed?.enddate), last: iso(fu?.lastdate), needLast, needFine, fines: rules.map(x => ({ from: x.startdate, to: x.enddate, amount: x.amount, finetype: x.finetype, coursetype: x.coursetype })), paper: paper ? text(paper.examdate) : '' };
-    const onroll = (e && roll.get(rollKey({ ...base, examcode: e.examcode }))) || { n: 0, seats: 0, codes: 0, barred: 0, checked: 0 }, n = onroll.n;
+    const onroll = (e && roll.get(rollKey({ ...base, examcode: e.examcode }))) || { n: 0, seats: 0, codes: 0, barred: 0, checked: 0, present: 0, absent: 0, ufm: 0 }, n = onroll.n;
     row.roll = { state: n ? 'done' : 'todo', count: n, class: supplementary ? failing : sizeOf(base), forms: e ? sent.get(`${pk}|${key(base.coursecode)}`) || 0 : 0 };
     // Older exams can have the timetable only on the exam roll.
     const own = paper && (text(paper.examdate) || text(paper.examslot)), when = text(own ? paper.examdate : onroll.date), slot = text(own ? paper.examslot : onroll.slot), date = toDate(when), outside = !!(date && row.dates.start && (date < row.dates.start || date > row.dates.end)), given = (step, have) => ({ state: skip.includes(step) ? 'na' : n && n === onroll.barred ? 'done' : !have ? 'todo' : have >= n - onroll.barred ? 'done' : 'part', count: have });
     row.timetable = { state: skip.includes('timetable') ? 'na' : date && slot && !outside ? 'done' : when || slot ? 'part' : 'todo', date, slot, raw: date ? '' : when, outside }; row.seats = given('seats', onroll.seats); row.codes = given('codes', onroll.codes);
     // Everyone on the roll is eligible until someone decides otherwise, so this is shown but is no part of the percentage.
     row.admit = { state: !n || (!onroll.checked && !onroll.barred) ? 'todo' : onroll.checked >= n ? 'done' : 'part', count: n - onroll.barred, no: onroll.barred, checked: onroll.checked };
+    // The exam day: attendance Yes and No on the exam roll, and UFM flags. Also no part of the percentage.
+    row.day = { present: onroll.present, absent: onroll.absent, left: Math.max(0, n - onroll.present - onroll.absent), ufm: onroll.ufm };
     row.skip = skip; row.percent = percentOf([row], COURSE); rows.push(row);
   };
   for (const m of d.maps) {
@@ -128,9 +130,20 @@ const amountOf = v => { const t = text(v).replace(/,/g, ''); if (t === '') retur
 const NONE = /^(na|n\/a|none|nil|-|)$/i;
 // A Major or Minor course goes only to students of that subject, when the class uses these subjects at all.
 function studentsFor(row, users, { regnos } = {}) {
-  const left = { cancelled: 0, excluded: 0, subject: 0, noregno: 0 }, field = ['Major', 'Minor'].includes(row.category) ? row.category : '', out = [], seen = new Set();
+  const left = { cancelled: 0, excluded: 0, subject: 0, noregno: 0 }, skipped = [], leave = (u, why) => { left[why]++; skipped.push([key(u.regno) || String(u._id), why]); }, field = ['Major', 'Minor'].includes(row.category) ? row.category : '', out = [], seen = new Set();
   const mine = users.filter(u => classKey(u) === classKey(row) && (!key(u.regulation) || same(u.regulation, row.regulation))), uses = field && mine.some(u => same(u[field], row.subject));
-  for (const u of mine) { if (regnos && !regnos.has(key(u.regno))) continue; if (!key(u.regno) || !text(u.name)) { left.noregno++; continue; } if (u.cancelled || /^admission cancelled$/i.test(text(u.status1))) { left.cancelled++; continue; } if (/^yes$/i.test(text(u.excluded))) { left.excluded++; continue; } if (!regnos && uses && !NONE.test(text(u[field])) && !same(u[field], row.subject)) { left.subject++; continue; } if (!seen.has(key(u.regno))) { seen.add(key(u.regno)); out.push(u); } }
-  return { students: out, left };
+  for (const u of mine) { if (regnos && !regnos.has(key(u.regno))) continue; if (!key(u.regno) || !text(u.name)) { leave(u, 'noregno'); continue; } if (u.cancelled || /^admission cancelled$/i.test(text(u.status1))) { leave(u, 'cancelled'); continue; } if (/^yes$/i.test(text(u.excluded))) { leave(u, 'excluded'); continue; } if (!regnos && uses && !NONE.test(text(u[field])) && !same(u[field], row.subject)) { leave(u, 'subject'); continue; } if (!seen.has(key(u.regno))) { seen.add(key(u.regno)); out.push(u); } }
+  return { students: out, left, skipped };
 }
-module.exports = { TYPES, SESSIONS, EXAMTYPES, STEPS, SKIPS, same, active, numberOf, inSession, inType, showsIn, withOlder, semKey, rollKey, isPractical, classKey, courseKey, paperKey, group, iso, buildRows, percentOf, summary, planExams, toDate, show, cleanDates, orderErrors, amountOf, studentsFor };
+// A course can be in the course map once for each regulation, but a student sits it once in an exam. The lines of one course in one exam are joined here,
+// and each student is kept in one of them: the line of the student's own regulation, or the line most of the class belongs to when the student has none.
+function joinCourses(found) {
+  return [...group(found, x => rollKey({ ...x.row, examcode: x.row.exam.examcode })).values()].map(list => {
+    const own = x => x.students.filter(u => key(u.regulation) && same(u.regulation, x.row.regulation)).length, order = [...list].sort((a, b) => own(b) - own(a) || Number(b.row.inmap) - Number(a.row.inmap) || natural(b.row.regulation, a.row.regulation)), owner = new Map();
+    for (const x of order) for (const u of x.students) { const k = key(u.regno); if (!owner.has(k) || (key(u.regulation) && same(u.regulation, x.row.regulation))) owner.set(k, x); }
+    const mine = (x, l) => l.filter(u => owner.get(key(u.regno)) === x), lines = list.map(x => ({ ...x, students: mine(x, x.students), fresh: mine(x, x.fresh) })), skipped = new Map(list.flatMap(x => x.skipped).filter(([k]) => !owner.has(k))), left = {};
+    for (const why of skipped.values()) left[why] = (left[why] || 0) + 1;
+    return { row: order[0].row, lines, regulations: [...new Map(list.filter(x => key(x.row.regulation)).map(x => [key(x.row.regulation), x.row.regulation])).values()].sort(natural), students: owner.size, have: list[0].have, repeated: list[0].on.length - list[0].have.size, left };
+  });
+}
+module.exports = { TYPES, SESSIONS, EXAMTYPES, STEPS, SKIPS, same, active, numberOf, inSession, inType, showsIn, withOlder, semKey, rollKey, isPractical, classKey, courseKey, paperKey, group, iso, buildRows, percentOf, summary, planExams, toDate, show, cleanDates, orderErrors, amountOf, studentsFor, joinCourses };

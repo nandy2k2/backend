@@ -9,6 +9,12 @@ test('student values are taken from the masters in their spelling', () => {
   assert.match(M.check({ ...row, semester: '2' }, masters).errors.section, /Section master/); assert.match(M.check({ ...row, program: 'BA' }, masters).errors.program, /More than one/); assert.equal(M.check({ ...row, program: 'BA (BA1)', semester: '2' }, masters).value.program, 'BA');
   assert.match(M.check({ ...row, programcode: 'BA1' }, masters).errors.program, /not in Program master/); assert.deepEqual(M.check({ programcode: 'OLD', program: 'Old', regulation: 'R2026', semester: '7', section: 'Z' }, masters, ['regulation']).errors, {});
 });
+test('the year list always has the current year and 4 past years', () => {
+  const dec = new Date('2026-12-30T06:00:00Z'), all = ['2026-27', '2025-26', '2024-25', '2023-24', '2022-23'];
+  assert.deepEqual(M.yearList(['2026-27'], dec), all); assert.deepEqual(M.yearList([], dec), all); assert.deepEqual(M.yearList(['2027-28', '2018-19', 'NA'], dec), ['2027-28', ...all, '2018-19']);
+  assert.deepEqual(M.yearList(['2026-2027', '2024-2025'], dec), ['2026-2027', '2025-2026', '2024-2025', '2023-2024', '2022-2023']); assert.equal(M.yearList(['2026-27'], new Date('2027-05-31T06:00:00Z'))[0], '2026-27');
+  assert.equal(M.yearList(['2026-27'], new Date('2027-06-01T06:00:00Z'))[0], '2027-28'); assert.ok(M.yearList([], new Date('2099-12-30T06:00:00Z')).includes('2099-00'));
+});
 test('student upload refuses values outside the masters and the sample rows', () => {
   const run = rows => Umd.checkStudents(rows, [], { email: new Set(), regno: new Set() }, { colid: 1, email: 'x@x.in' }, masters);
   const [a, b, c, d] = run([row, { ...row, email: 'b@x.in', regno: 'R2', section: 'Z' }, { ...row, email: 'sample1@example.com', regno: 'R3' }, { ...row, email: 'd@x.in', regno: 'R4', section: '' }]);
