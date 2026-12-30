@@ -40,6 +40,15 @@ const AdmissionApplicationDynamicSchema = new mongoose.Schema({
   country_form: String,
   state_form: String,
   district_form: String,
+  // Diploma block
+  diploma_program: String,
+  diploma_university: String,
+  diploma_college: String,
+  diploma_year: String,
+  diploma_medium: String,
+  diploma_result_status: String,
+  diploma_score_type: String,
+  diploma_score: String,
   // Address block 2 and 3: permanent and correspondence address (city: block 3)
   permanent_address: String,
   permanent_country: String,

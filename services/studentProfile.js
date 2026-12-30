@@ -117,6 +117,7 @@ const APP = {
   'Correspondence address': ['correspondence_address', 'correspondence_city', 'correspondence_district', 'correspondence_state', 'correspondence_country', 'correspondence_pin'],
   'Class 10': ['board_10th', 'result_status_10th', 'marks_type_10th', 'marks_10', 'cgpa_10', 'tenthmarks'],
   'Class 12': ['board_12th', 'result_status_12th', 'marks_type_12th', 'marks_12', 'cgpa_12', 'twelvemarks', 'englishmarks', 'externaltheorymarks', 'twelvesubjects'],
+  'Diploma': ['diploma_program', 'diploma_university', 'diploma_college', 'diploma_year', 'diploma_medium', 'diploma_result_status', 'diploma_score_type', 'diploma_score'],
   'Undergraduate': ['University_UG', 'result_status_UG', 'marks_type_UG', 'marks_UG', 'cgpa_UG'], 'Postgraduate': ['University_PG', 'result_status_PG', 'marks_type_PG', 'marks_PG', 'cgpa_PG'],
   'Payment': ['applicationfeeamount', 'paymentstatus', 'paymentrefno', 'paidamount', 'paiddate', 'provisionalfeeamount', 'provisionalpaymentstatus', 'provisionalpaymentrefno', 'provisionalpaidamount', 'provisionalpaiddate']
 };

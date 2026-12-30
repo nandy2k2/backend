@@ -5,6 +5,7 @@ const { syncApplication } = require('../services/crm2ApplicationLead');
 const applicationFormMail = require('../services/applicationFormMail');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
 const addressBlock = require('../utils/admissionAddressBlock');
+const diplomaBlock = require('../utils/admissionDiplomaBlock');
 const AdmissionFormDocument = require('../Models/admissionformdocument');
 const documentRules = require('../utils/admissionDocuments');
 const AdmissionApplication = require('./../Models/admissionapplicationdynamic');
@@ -455,6 +456,7 @@ exports.createField = async (req, res) => {
     }
 
     if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid: cleanFormId(req.body.formid) }, req.body.type)) return res.status(400).json({ msg: addressBlock.TAKEN });
+    if (await diplomaBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid: cleanFormId(req.body.formid) }, req.body.type)) return res.status(400).json({ msg: diplomaBlock.TAKEN });
 
     const data = await AdmissionFormField.create({
       colid: Number(req.body.colid),
@@ -502,6 +504,7 @@ exports.bulkCreateFields = async (req, res) => {
 
       try {
         if (await addressBlock.blockTaken(AdmissionFormField, { colid, formid }, item.type || item.Type, { fieldname: { $ne: fieldname } })) throw new Error(addressBlock.TAKEN);
+        if (await diplomaBlock.blockTaken(AdmissionFormField, { colid, formid }, item.type || item.Type, { fieldname: { $ne: fieldname } })) throw new Error(diplomaBlock.TAKEN);
         await AdmissionFormField.findOneAndUpdate(
           { colid, formid, fieldname },
           {
@@ -538,6 +541,7 @@ exports.updateField = async (req, res) => {
       ? { $or: [{ formid }, { formid: { $exists: false } }] }
       : { formid };
     if (await addressBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid }, req.body.type, { _id: { $ne: req.body.id } })) return res.status(400).json({ msg: addressBlock.TAKEN });
+    if (await diplomaBlock.blockTaken(AdmissionFormField, { colid: Number(req.body.colid), formid }, req.body.type, { _id: { $ne: req.body.id } })) return res.status(400).json({ msg: diplomaBlock.TAKEN });
     const data = await AdmissionFormField.findOneAndUpdate(
       { _id: req.body.id, colid: Number(req.body.colid), ...formFilter },
       {
@@ -623,6 +627,7 @@ const applicationPayload = (body) => {
   state_form: body.state_form,
   district_form: body.district_form,
   ...addressBlock.addressFields(body),
+  ...diplomaBlock.diplomaFields(body),
   result_status_12th: twelveEducation.resultStatus,
   board_12th: twelveEducation.institution,
   marks_type_12th: twelveEducation.marksType,
@@ -845,6 +850,7 @@ ${JSON.stringify({
   ews: payload.ews,
   ph: payload.ph,
   minority: payload.minority,
+  diploma: diplomaBlock.diplomaFields(payload),
   class10: { resultstatus: payload.result_status_10th, board: payload.board_10th, markstype: payload.marks_type_10th, marks: payload.marks_10, cgpaorgrade: payload.cgpa_10 },
   class12: { resultstatus: payload.result_status_12th, board: payload.board_12th, markstype: payload.marks_type_12th, marks: payload.marks_12, cgpaorgrade: payload.cgpa_12 },
   ug: { resultstatus: payload.result_status_UG, university: payload.University_UG, markstype: payload.marks_type_UG, marks: payload.marks_UG, cgpaorgrade: payload.cgpa_UG },
@@ -1028,6 +1034,8 @@ exports.submitDraftApplication = async (req, res) => {
     if (birthProblem) return res.status(400).json({ msg: birthProblem });
     const addressProblem = req.body.smartform && await addressBlock.submittedAddressProblem(AdmissionFormField, payload, payload);
     if (addressProblem) return res.status(400).json({ msg: addressProblem });
+    const diplomaProblem = req.body.smartform && await diplomaBlock.submittedDiplomaProblem(AdmissionFormField, payload, payload);
+    if (diplomaProblem) return res.status(400).json({ msg: diplomaProblem });
     const documentProblem = req.body.smartform && await documentRules.missingDocuments(AdmissionFormDocument, payload, payload.documents);
     if (documentProblem) return res.status(400).json({ msg: documentProblem });
 

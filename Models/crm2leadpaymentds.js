@@ -22,9 +22,14 @@ const schema = new mongoose.Schema({
   gatewayref: String,
   // Lead portal program fees: the fee configuration items this payment covers (posted to the Student ledger when paid).
   source: String,
+  // Application / provisional admission fee of a chosen program (services/leadFeePay). feefor = the application, or lead:<id>|year|code before it is
+  // submitted. feekey is set while the fee is paid or its cheque is held, so a fee is taken once.
+  feekind: { type: String, enum: ['Application', 'Provisional'] }, feefor: String, feekey: String, bankname: String, chequedate: Date,
   items: { type: [{ _id: false, feeid: String, semester: String, feegroup: String, feeitem: String, feetype: String, feecategory: String, amount: Number, originalamount: Number, adjustreason: String, duedate: Date }], default: undefined },
   ledgerposted: Date, ledgererror: String,
   createdby: String, updatedby: String
 }, { timestamps: true });
 schema.index({ colid: 1, leadid: 1, createdAt: -1 });
+schema.index({ colid: 1, feekey: 1 }, { unique: true, partialFilterExpression: { feekey: { $type: 'string' } }, name: 'one_payment_per_fee' });
+schema.index({ colid: 1, feefor: 1, feekind: 1 }, { partialFilterExpression: { feefor: { $type: 'string' } } });
 module.exports = mongoose.models.crm2leadpaymentds || mongoose.model('crm2leadpaymentds', schema);

@@ -87,6 +87,10 @@ router.post('/save', wrap(async (req, res, context) => {
   Object.assign(data, addressBlock.addressFields(req.body));
   const addressProblem = req.body.submit && req.body.smartform && await addressBlock.submittedAddressProblem(require('../Models/admissionformfield'), current, { ...current.toObject?.(), ...data });
   if (addressProblem) throw new Error(addressProblem);
+  const diplomaBlock = require('../utils/admissionDiplomaBlock');
+  Object.assign(data, diplomaBlock.diplomaFields(req.body));
+  const diplomaProblem = req.body.submit && req.body.smartform && await diplomaBlock.submittedDiplomaProblem(require('../Models/admissionformfield'), current, { ...current.toObject?.(), ...data });
+  if (diplomaProblem) throw new Error(diplomaProblem);
   const documentProblem = req.body.submit && req.body.smartform && await require('../utils/admissionDocuments').missingDocuments(require('../Models/admissionformdocument'), current, data.documents ?? current.documents);
   if (documentProblem) throw new Error(documentProblem);
   if (req.body.submit && current.applicationstatus === 'Draft') data.applicationstatus = 'Applied';

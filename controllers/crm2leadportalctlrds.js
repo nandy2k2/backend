@@ -97,10 +97,15 @@ router.get('/payments', wrap(async (req, res) => {
   const data = [];
   for (const row of rows) {
     const p = await expire(row);
-    data.push({ _id: p._id, purpose: p.purpose, program: p.program, programcode: p.programcode, academicyear: p.academicyear, amount: p.amount, creditamount: p.creditamount || 0, mode: p.mode, method: p.method, status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, createdAt: p.createdAt, expiresAt: p.expiresAt, paytoken: p.status === 'Pending' && p.mode === 'Online' && p.token ? p.token : '',
+    data.push({ _id: p._id, purpose: p.purpose, program: p.program, programcode: p.programcode, academicyear: p.academicyear, amount: p.amount, creditamount: p.creditamount || 0, mode: p.mode, method: p.method, status: p.feekind && p.mode === 'Manual' && p.status === 'Pending' ? 'Being checked' : p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, createdAt: p.createdAt, expiresAt: p.expiresAt, paytoken: p.status === 'Pending' && p.mode === 'Online' && p.token ? p.token : '',
       items: (p.items || []).map(item => ({ semester: item.semester, feegroup: item.feegroup, feeitem: item.feeitem, amount: item.amount })) });
   }
   res.json({ success: true, data });
+}));
+router.post('/payments/:pid/receipt', wrap(async (req, res) => {
+  const row = /^[a-f0-9]{24}$/i.test(req.params.pid) && await Payment.findOne({ _id: req.params.pid, colid: req.portalLead.colid, leadid: req.portalLead._id }).lean();
+  if (!row) return res.status(404).json({ success: false, message: 'Payment not found' });
+  res.json({ success: true, data: await require('../services/leadFeePay').receiptOf(row) });
 }));
 // Program fees from fee configuration for one of the lead's programs interested (due, paid and upcoming items).
 router.get('/fees', wrap(async (req, res) => {

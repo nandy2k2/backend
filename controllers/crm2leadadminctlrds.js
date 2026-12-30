@@ -171,6 +171,17 @@ router.get('/lead/:id/payments', wrap(async (req, res) => {
   const data = await Promise.all(rows.map(expire));
   res.json({ success: true, data, applications, methods: METHODS, gateway: config ? { ready: true, environment: config.environment } : { ready: false } });
 }));
+// Application fee and provisional admission fee of the programs the candidate chose, shared with the application and the lead login.
+const Fee = () => require('../services/leadFeePay'), programLead = req => leadFor(req, 'programsinterested');
+router.get('/lead/:id/program-fees', wrap(async (req, res) => res.json({ success: true, ...(await Fee().overview(await programLead(req), req.query.check === '1')) })));
+router.post('/lead/:id/program-fees/record', wrap(async (req, res) => {
+  const data = await Fee().record(req.actor, await programLead(req), req.body);
+  res.json({ success: true, message: data.status === 'Paid' ? `${data.purpose} of ₹${data.amount.toLocaleString('en-IN')} recorded` : 'Cheque recorded. The fee is marked paid after the cheque is cleared.', data, receipt: await Fee().receiptOf(data) });
+}));
+router.post('/lead/:id/program-fees/link', wrap(async (req, res) => res.json({ success: true, message: 'QR code and link are ready', data: await Fee().link(req.actor, await programLead(req), req.body) })));
+router.post('/lead/:id/program-fees/receipt', wrap(async (req, res) => res.json({ success: true, data: await Fee().receiptFor(await programLead(req), req.body) })));
+router.post('/payments/:pid/receipt', wrap(async (req, res) => res.json({ success: true, data: await Fee().receiptOf(await paymentFor(req)) })));
+router.post('/payments/:pid/cheque', wrap(async (req, res) => { const data = await Fee().cheque(req.actor, await paymentFor(req), req.body); res.json({ success: true, message: data.status === 'Paid' ? 'Cheque cleared. The fee is marked paid.' : 'Cheque returned. The fee is to be paid again.', data }); }));
 async function paymentBase(req, lead) {
   const purpose = text(req.body.purpose);
   if (!purpose || purpose.length > 120) throw fail('Enter what the payment is for (up to 120 characters)');
@@ -205,14 +216,14 @@ router.post('/lead/:id/payments/link', wrap(async (req, res) => {
   res.json({ success: true, message: 'Payment link created', data: data.toObject() });
 }));
 router.post('/payments/:pid/cancel', wrap(async (req, res) => {
-  await paymentFor(req);
+  if (Fee().isHeld(await paymentFor(req))) throw fail('Use Cheque returned for a cheque');
   const done = await Payment.findOneAndUpdate({ _id: oid(req.params.pid), colid: req.colid, status: 'Pending' }, { $set: { status: 'Cancelled', updatedby: req.actor.email } }, { new: true }).lean();
   if (!done) throw fail('Only a pending payment can be cancelled');
   if (done.creditamount) await require('../services/creditLedger').release(done.colid, creditRef(done));
   res.json({ success: true, message: 'Payment link cancelled', data: done });
 }));
 router.post('/payments/:pid/check', wrap(async (req, res) => {
-  const data = await refresh(await expire(await paymentFor(req)));
+  const row = await expire(await paymentFor(req)), data = row.feekind && row.token ? await Fee().check(row) : await refresh(row);
   res.json({ success: true, data, message: data.status === 'Paid' ? 'Payment received' : `Payment is ${data.status.toLowerCase()}` });
 }));
 
@@ -230,11 +241,12 @@ const pub = fn => async (req, res) => {
 };
 const publicView = async p => {
   const ins = await Ins.findOne({ colid: p.colid }).select('institutionname logolink logo').lean().catch(() => null);
-  return { institution: ins?.institutionname || '', logo: ins?.logolink || ins?.logo || '', name: p.lead, purpose: p.purpose, program: p.program || '', amount: p.amount, creditamount: p.creditamount || 0,
+  return { feekind: p.feekind || '', institution: ins?.institutionname || '', logo: ins?.logolink || ins?.logo || '', name: p.lead, purpose: p.purpose, program: p.program || '', amount: p.amount, creditamount: p.creditamount || 0,
     items: (p.items || []).map(item => ({ semester: item.semester, feegroup: item.feegroup, feeitem: item.feeitem, amount: item.amount })), status: p.status, receiptno: p.status === 'Paid' ? p.receiptno : '', paiddate: p.paiddate, expiresAt: p.expiresAt };
 };
 publicRouter.get('/:token', pub(async (req, res) => res.json({ success: true, data: await publicView(req.payment) })));
 publicRouter.post('/:token/start', pub(async (req, res) => {
+  if (req.payment.feekind) throw fail('Choose how to pay on the payment page');
   let payment = await refresh(req.payment);
   if (payment.status !== 'Pending') return res.json({ success: true, data: await publicView(payment) });
   const origin = new URL(text(req.body.origin));
@@ -256,8 +268,9 @@ publicRouter.post('/:token/start', pub(async (req, res) => {
   res.json({ success: true, sessionid: data.payment_session_id, mode: config.environment });
 }));
 publicRouter.post('/:token/verify', pub(async (req, res) => {
-  const payment = await refresh(req.payment);
+  const payment = req.payment.feekind ? await Fee().check(req.payment) : await refresh(req.payment);
   res.json({ success: true, data: await publicView(payment) });
 }));
+publicRouter.post('/:token/receipt', pub(async (req, res) => res.json({ success: true, data: await Fee().receiptOf(req.payment) })));
 
 module.exports = { router, publicRouter, markPaid, gateway, expire, activeConfig };

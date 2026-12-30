@@ -20,7 +20,7 @@ test('required, half-filled and wrong PIN addresses are refused', () => {
 });
 test('draft save stores both addresses and submit checks the form that has the block', async t => {
   let created, blockType = 'addresspanel2'; t.mock.method(Application, 'exists', async () => null); t.mock.method(Application, 'create', async d => { created = d; return d; }); t.mock.method(Application, 'findOne', async () => null);
-  t.mock.method(Field, 'findOne', q => { assert.equal(q.colid, 30); assert.deepEqual(q.type.$in, A.TYPES); return { select: () => ({ lean: async () => ({ isrequired: 'Yes', type: blockType }) }) }; });
+  t.mock.method(Field, 'findOne', q => { assert.equal(q.colid, 30); if (q.type === 'diplomapanel') return { select: () => ({ lean: async () => null }) }; assert.deepEqual(q.type.$in, A.TYPES); return { select: () => ({ lean: async () => ({ isrequired: 'Yes', type: blockType }) }) }; });
   t.mock.method(require('../Models/admissionformdocument'), 'find', () => ({ sort: () => ({ lean: async () => [] }) }));
   const base = { colid: 30, formid: 'ug', email: 'n@x.in', phone: '9111111111', dateofbirth: '2000-01-01' };
   await call(C.saveDraftApplication, { ...base, ...perm, correspondence_same: 'Yes' }); assert.equal(created.permanent_state, 'Maharashtra'); assert.equal(created.correspondence_state, 'Maharashtra'); assert.equal(created.correspondence_same, 'Yes');
