@@ -18,6 +18,7 @@ const admissionYears = require('../utils/admissionYears');
 const setup = require('../services/crm2FormSetup');
 const formAi = require('../services/admissionFormAi');
 const formMail = require('../services/applicationFormMail');
+const applicationNumber = require('../services/applicationNumber');
 const { canOpen } = require('../services/crm2PageAccess');
 
 const PAGES = ['/crm2-admin-dashboard-2', '/dynamic-admission-form', '/crm2-program-form-mapping'];
@@ -132,11 +133,19 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
   res.json({ success: true, message: `${title} created from ${source.title}`, formid });
 }));
 
+// Application number format of the institution, used by every application form.
+router.get('/application-number', guard(async (req, res) => res.json({ success: true, data: await applicationNumber.read(req.colid) })));
+router.post('/application-number', guard(async (req, res) => res.json({ success: true, message: 'Application number settings saved', data: await applicationNumber.save(req.actor, req.body) })));
+
 // Automatic emails of a form: registration, submission, application fee and provisional admission fee.
 router.get('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, data: await formMail.read(req.colid, text(req.params.formid)) })));
-router.post('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, message: 'Email setup saved', data: await formMail.save(req.actor, text(req.params.formid), req.body) })));
-router.post('/forms/:formid/emails/:event/preview', guard(async (req, res) => res.json({ success: true, data: await formMail.sample(req.colid, text(req.params.formid), req.params.event, req.body) })));
+router.post('/forms/:formid/emails', guard(async (req, res) => res.json({ success: true, message: 'Email setup saved', data: await formMail.save(req.actor, text(req.params.formid), req.body, `${/https/i.test(req.get('x-forwarded-proto') || req.protocol) ? 'https' : 'http'}://${req.get('host')}`) })));
+router.post('/forms/:formid/emails/:event/preview', guard(async (req, res) => res.json({ success: true, data: await formMail.preview(req.colid, text(req.params.formid), req.params.event, req.body) })));
 router.post('/forms/:formid/emails/:event/test', guard(async (req, res) => res.json({ success: true, data: await formMail.test(req.actor, text(req.params.formid), req.params.event, req.body) })));
+// Images for the email editor, and how many emails were sent and opened (all forms, or one with ?formid=).
+const upload = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 1024 * 1024, files: 1 } }).single('image');
+router.post('/email-images', (req, res, next) => upload(req, res, e => (e ? res.status(400).json({ success: false, message: e.code === 'LIMIT_FILE_SIZE' ? 'Choose an image of at most 1 MB' : 'The image could not be read' }) : next())), guard(async (req, res) => res.json({ success: true, data: await formMail.addImage(req.actor, req.file) })));
+router.get('/email-analytics', guard(async (req, res) => res.json({ success: true, data: await formMail.analytics(req.colid, req.query) })));
 router.get('/forms/:formid/email-log', guard(async (req, res) => { const form = await formOf(req.colid, text(req.params.formid)); res.json({ success: true, ...await formMail.log(req.colid, form.formid) }); }));
 router.post('/forms/:formid/email-log/:id/resend', guard(async (req, res) => { const form = await formOf(req.colid, text(req.params.formid)); res.json({ success: true, data: await formMail.resend(req.actor, form.formid, req.params.id) }); }));
 

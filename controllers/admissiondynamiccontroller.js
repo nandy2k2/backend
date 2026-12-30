@@ -967,10 +967,7 @@ exports.saveDraftApplication = async (req, res) => {
     }
 
     const id = String(req.body.id || '').trim();
-    if (id) {
-      payload.applicationid = payload.applicationid || id;
-      payload.applicationnumber = payload.applicationnumber || id;
-    }
+    if (id) payload.applicationid = payload.applicationid || id;
     const duplicates = await duplicateFields(payload, id);
     if (duplicates.length) {
       return res.status(400).json(duplicateReply(duplicates));
@@ -982,6 +979,7 @@ exports.saveDraftApplication = async (req, res) => {
       if (current.applicationstatus !== 'Draft') {
         return res.status(400).json({ msg: 'Submitted application cannot be edited' });
       }
+      payload.applicationnumber = current.applicationnumber || id;
       // An earlier draft can still be saved; choosing another program needs one that is open.
       const yearClosed = req.body.smartform && current.academicyear !== payload.academicyear && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
       if (yearClosed) return res.status(400).json({ msg: yearClosed });
@@ -1004,7 +1002,7 @@ exports.saveDraftApplication = async (req, res) => {
     const generatedId = new mongoose.Types.ObjectId();
     payload._id = generatedId;
     payload.applicationid = payload.applicationid || String(generatedId);
-    payload.applicationnumber = payload.applicationnumber || String(generatedId);
+    payload.applicationnumber = String(generatedId);
     const data = await AdmissionApplication.create(payload);
     await syncApplication(data);
     applicationFormMail.queue('welcome', data);
@@ -1023,7 +1021,6 @@ exports.submitDraftApplication = async (req, res) => {
     });
     if (!req.body.id) return res.status(400).json({ msg: 'Application id is required' });
     payload.applicationid = payload.applicationid || String(req.body.id);
-    payload.applicationnumber = payload.applicationnumber || String(req.body.id);
     if (!payload.email || !payload.phone) {
       return res.status(400).json({ msg: 'Email and phone are required' });
     }
@@ -1049,6 +1046,7 @@ exports.submitDraftApplication = async (req, res) => {
     if (current.applicationstatus !== 'Draft') {
       return res.status(400).json({ msg: 'Only draft applications can be submitted from this page' });
     }
+    payload.applicationnumber = current.applicationnumber || String(req.body.id);
     const yearClosed = req.body.smartform && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
     if (yearClosed) return res.status(400).json({ msg: yearClosed });
 
@@ -1171,9 +1169,10 @@ exports.updateApplication = async (req, res) => {
     const payload = applicationPayload(req.body);
     if (req.body.id) {
       payload.applicationid = payload.applicationid || String(req.body.id);
-      payload.applicationnumber = payload.applicationnumber || String(req.body.id);
     }
     const before = await AdmissionApplication.findOne({ _id: req.body.id, colid: payload.colid });
+    // The saved number stays unless this edit sends another one.
+    if (!String(req.body.applicationnumber || req.body.applicationNumber || '').trim()) payload.applicationnumber = before?.applicationnumber || String(req.body.id || '');
     const duplicate = await AdmissionApplication.findOne({
       _id: { $ne: req.body.id },
       ...(before?.crmleadid ? { crmleadid: { $ne: before.crmleadid } } : {}),

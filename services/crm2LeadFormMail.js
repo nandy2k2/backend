@@ -65,12 +65,13 @@ const needsLogin = t => t.showcredentials || uses(t, 'username', 'password');
 function render(t, values) {
   const fill = (s, f) => s.replace(TOKEN, (_, k) => f(k.toLowerCase(), values[k.toLowerCase()] ?? ''));
   const link = /^https?:\/\//i.test(values.loginlink || '') ? values.loginlink : '';
-  const body = fill(esc(t.body), (k, v) => (k === 'loginlink' && link ? `<a href="${esc(link)}" style="color:#4f46e5;font-weight:600">${esc(link)}</a>` : esc(v))).replace(/\n/g, '<br>');
+  // bodyhtml: a message designed in the email editor, already cleaned and filled in.
+  const body = t.bodyhtml ?? fill(esc(t.body), (k, v) => (k === 'loginlink' && link ? `<a href="${esc(link)}" style="color:#4f46e5;font-weight:600">${esc(link)}</a>` : esc(v))).replace(/\n/g, '<br>');
   const row = (k, v) => `<tr><td style="padding:10px 16px;color:#64748b;width:34%">${k}</td><td style="padding:10px 16px;font-weight:700;font-family:Consolas,Menlo,monospace;word-break:break-all">${esc(v)}</td></tr>`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e2e8f0">
-<tr><td style="padding:24px 28px;background:linear-gradient(120deg,#2563eb,#4f46e5 55%,#7c3aed);background-color:#4f46e5;color:#fff;font-size:20px;font-weight:700">${esc(values.institution || values.form)}</td></tr>
+${t.header === false ? '' : `<tr><td style="padding:24px 28px;background:linear-gradient(120deg,#2563eb,#4f46e5 55%,#7c3aed);background-color:#4f46e5;color:#fff;font-size:20px;font-weight:700">${esc(values.institution || values.form)}</td></tr>`}
 <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6">${body}
 ${t.showcredentials ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;font-size:14px">${row('Username', values.username)}${row('Password', values.password)}</table>` : ''}
 ${t.showlogin && link ? `<div style="margin-top:22px"><a href="${esc(link)}" style="display:inline-block;padding:13px 26px;background:#4f46e5;color:#fff;text-decoration:none;border-radius:10px;font-weight:700">Log in</a></div>` : ''}

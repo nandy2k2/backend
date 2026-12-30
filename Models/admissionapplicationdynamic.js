@@ -165,4 +165,11 @@ AdmissionApplicationDynamicSchema.index({ colid: 1, phone: 1, academicyear: 1, p
 AdmissionApplicationDynamicSchema.index({ colid: 1, email: 1, crmleadid: 1 }, { unique: true, partialFilterExpression: { crmleadid: null } });
 AdmissionApplicationDynamicSchema.index({ colid: 1, phone: 1, crmleadid: 1 }, { unique: true, partialFilterExpression: { crmleadid: null } });
 
+AdmissionApplicationDynamicSchema.index({ colid: 1, applicationnumber: 1 });
+
+// A new application gets its number from the Application number setting, when that is switched on.
+const assignNumbers = rows => require('../services/applicationNumber').assign(rows);
+AdmissionApplicationDynamicSchema.pre('save', async function setApplicationNumber() { if (this.isNew) await assignNumbers([this]); });
+AdmissionApplicationDynamicSchema.pre('insertMany', function setApplicationNumbers(next, rows) { assignNumbers([].concat(rows || [])).then(() => next(), next); });
+
 module.exports = mongoose.model('admissionapplicationdynamic', AdmissionApplicationDynamicSchema);

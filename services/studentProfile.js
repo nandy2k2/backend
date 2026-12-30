@@ -206,4 +206,6 @@ async function profile(a, id) {
   const documents = [], at = new Map(); for (const d of [...(u.documents || []).map(x => doc('Student', x.name, x.url, { filename: x.filename, at: x.addedat, note: x.source })), ...[...applications, ...found.leads].filter(x => !x.other).flatMap(x => x.documents)]) { const old = d.url && at.get(d.url); if (old) { if (!old.from.includes(d.from)) old.from.push(d.from); continue; } const n = { ...d, from: [d.from] }; if (d.url) at.set(d.url, n); documents.push(n); }
   return { student: { ...cardOf(u), department: text(u.department), createdAt: when(u.createdAt) }, profile: [...groups(u, PROFILE), ...(extra.length ? [{ title: 'More details', facts: extra }] : [])], documents, leads: found.leads, applications, marks, publications, activities, mentoring, failed };
 }
-module.exports = { search, summary, profile, searchQuery, phoneKey, matchOf, valueOf, labelOf, mask, percent, examRow, link };
+// One application with the names of its fields, for the PDF attached to applicant emails.
+const applicationView = async app => (await applicationsOf(app.colid, { admissionapplicationid: String(app._id) }, []))[0] || null;
+module.exports = { applicationView, search, summary, profile, searchQuery, phoneKey, matchOf, valueOf, labelOf, mask, percent, examRow, link };

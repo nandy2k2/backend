@@ -7540,6 +7540,7 @@ require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
 app.use('/api/v2/student-fee-credit', require('./controllers/studentFeeCredit'));
 app.use('/api/v2/public/counter-fee-pay', require('./controllers/counterQrPayment').publicRouter);
+app.use('/api/v2/public/application-email', require('./controllers/applicationMailPublic'));
 app.use('/api/v2/public/applicant-fee', require('./controllers/admissionFees').publicRouter);
 app.use('/api/v2/crm2-campaigns', require('./controllers/crm2campaignctlrds'));
 app.use('/api/v2/crm2-lead-queries', require('./controllers/crm2leadqueryctlrds').staff);
