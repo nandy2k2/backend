@@ -24,6 +24,8 @@ function addressProblem(data, required, type) {
     const v = k => text(data[`${p}_${k}`]);
     if (!required && !keys.some(([k]) => v(k))) continue;
     for (const [k, l] of keys) if (!v(k)) return `${title}: ${l} is missing`;
+    // Block 3 lets the applicant type a place that is not in the list, so “Other” itself is not an answer.
+    if (type === 'addresspanel3') for (const k of ['country', 'state', 'district']) if (/^others?$/i.test(v(k)) || !/\p{L}/u.test(v(k))) return `${title}: type the ${k} name`;
     if (!pinOk(v('pin'), v('country'))) return `${title}: enter a valid PIN code`;
   }
   return '';

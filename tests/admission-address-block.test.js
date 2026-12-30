@@ -18,6 +18,12 @@ test('required, half-filled and wrong PIN addresses are refused', () => {
   assert.match(A.addressProblem({ ...both, correspondence_district: '' }, false), /Correspondence address: district/); assert.match(A.addressProblem({ ...both, permanent_pin: '4110' }, true), /valid PIN/);
   assert.equal(A.addressProblem({ ...both, permanent_country: 'Nepal', permanent_pin: '44600' }, true), '');
 });
+test('block 3: a place typed for Other is accepted, the word Other is not', () => {
+  const send = o => A.addressProblem(A.addressFields({ ...perm, permanent_city: 'Pokhara', correspondence_same: 'Yes', ...o }), true, 'addresspanel3');
+  assert.equal(send({ permanent_country: 'Nepal', permanent_state: 'Gandaki', permanent_district: 'Kaski', permanent_pin: '33700' }), ''); assert.equal(send({ permanent_state: 'नया राज्य' }), '');
+  assert.match(send({ permanent_country: 'Other' }), /type the country name/); assert.match(send({ permanent_district: 'others' }), /type the district name/); assert.match(send({ permanent_state: '123' }), /type the state name/);
+  assert.equal(A.addressProblem({ ...perm, permanent_country: 'Other' }, false, 'addresspanel2'), '', 'block 2 is as before');
+});
 test('draft save stores both addresses and submit checks the form that has the block', async t => {
   let created, blockType = 'addresspanel2'; t.mock.method(Application, 'exists', async () => null); t.mock.method(Application, 'create', async d => { created = d; return d; }); t.mock.method(Application, 'findOne', async () => null);
   t.mock.method(Field, 'findOne', q => { assert.equal(q.colid, 30); if (q.type === 'diplomapanel') return { select: () => ({ lean: async () => null }) }; assert.deepEqual(q.type.$in, A.TYPES); return { select: () => ({ lean: async () => ({ isrequired: 'Yes', type: blockType }) }) }; });

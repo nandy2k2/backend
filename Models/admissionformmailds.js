@@ -3,7 +3,9 @@ const mongoose = require('mongoose');
 // Kept apart from the form itself, because the form is read by the public application page.
 const event = { _id: false, on: { type: Boolean, default: false }, subject: String, body: String, showlogin: { type: Boolean, default: false }, showcredentials: { type: Boolean, default: false }, showapply: { type: Boolean, default: false },
   // html: the message as designed in the editor; body is then its plain text. A setup saved before the editor has body only.
-  html: String, header: { type: Boolean, default: true }, attachform: { type: Boolean, default: false }, attachreceipt: { type: Boolean, default: false } };
+  html: String, header: { type: Boolean, default: true }, attachform: { type: Boolean, default: false }, attachreceipt: { type: Boolean, default: false },
+  // Colours of the email (services/emailColours.js); null = the original look.
+  colours: { type: mongoose.Schema.Types.Mixed, default: null } };
 const setting = new mongoose.Schema({
   colid: { type: Number, required: true }, formid: { type: String, required: true },
   // Sender: 'legacy' = Email Configuration, 'smtp' = Email settings, '' = chosen automatically from Email Configuration.

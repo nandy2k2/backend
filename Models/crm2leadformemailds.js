@@ -6,6 +6,8 @@ const templateSchema = new mongoose.Schema({
   showcredentials: { type: Boolean, default: false }, showlogin: { type: Boolean, default: false }, active: { type: Boolean, default: true },
   // Sender: 'legacy' = Email Configuration, 'smtp' = Email settings, '' = chosen automatically from Email Configuration.
   mailtype: { type: String, enum: ['', 'legacy', 'smtp'], default: '' }, configid: { type: String, default: '' },
+  // Colours of the email (services/emailColours.js); null = the original look.
+  colours: { type: mongoose.Schema.Types.Mixed, default: null },
   appurl: String, createdby: String, updatedby: String
 }, { timestamps: true });
 templateSchema.index({ colid: 1, namekey: 1 }, { unique: true });
