@@ -4,15 +4,17 @@ const mongoose = require('mongoose');
 const { Schema } = mongoose, id = Schema.Types.ObjectId, colid = { type: Number, required: true };
 const model = (name, schema) => mongoose.models[name] || mongoose.model(name, schema);
 
-const line = new Schema({ item: String, group: String, kind: { type: String, enum: ['Fixed', 'Variable', 'Loss of pay', 'Statutory'] }, type: { type: String, enum: ['Earning', 'Deduction'] }, amount: Number, remarks: String }, { _id: false });
+const line = new Schema({ item: String, group: String, kind: { type: String, enum: ['Fixed', 'Variable', 'Loss of pay', 'Statutory', 'Adjustment'] }, type: { type: String, enum: ['Earning', 'Deduction'] }, amount: Number, remarks: String }, { _id: false });
 const share = new Schema({ item: String, group: String, amount: Number, remarks: String }, { _id: false });
+// A change made after processing: the original line stays, net is what it adds to (or takes from) the salary in hand.
+const adjustment = new Schema({ source: String, sourcetype: String, change: Number, net: Number, group: String, reason: String, user: String, at: Date, withpassword: Boolean }, { _id: false });
 const slip = new Schema({
   colid, empid: { type: String, required: true }, employee: String, department: String, designation: String,
   period: { type: String, required: true }, month: String, year: String, structure: String, structureid: String, duedate: String,
   unpaiddays: { type: Number, default: 0 }, days: Number, variable: { type: [line], default: [] }, lines: { type: [line], default: [] }, detail: Schema.Types.Mixed,
   gross: { type: Number, default: 0 }, deductions: { type: Number, default: 0 }, net: { type: Number, default: 0 },
   // CTC of the month = earnings - loss of pay + what the institution pays for the employee.
-  employer: { type: [share], default: [] }, ctc: Number,
+  employer: { type: [share], default: [] }, ctc: Number, adjustments: { type: [adjustment], default: [] },
   status: { type: String, enum: ['Draft', 'Processing', 'Processed'], default: 'Draft' }, claimedat: Date,
   paid: { type: Number, default: 0 }, paydate: { type: String, default: '' }, batchid: { type: String, default: '' }, processedby: String, processedat: Date, user: String
 }, { timestamps: true });
