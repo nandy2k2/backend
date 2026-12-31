@@ -3,7 +3,7 @@
 const mongoose = require('mongoose');
 const attempt = new mongoose.Schema({ gateway: String, ref: String, merchanttxnno: String, configid: String, sessionid: String, environment: String, at: Date }, { _id: false });
 const schema = new mongoose.Schema({
-  colid: { type: Number, required: true }, applicationid: { type: String, required: true }, applicationno: String,
+  colid: { type: Number, required: true }, applicationid: { type: String, required: true }, applicationno: String, regno: String, // regno: filled when the applicant is enrolled
   student: String, email: String, phone: String, academicyear: String, program: String, programcode: String,
   kind: { type: String, enum: ['Application', 'Provisional', 'Entrance'], required: true }, amount: { type: Number, required: true },
   status: { type: String, enum: ['Waiting', 'Paid', 'Review', 'Closed'], default: 'Waiting' }, posted: { type: Boolean, default: false },

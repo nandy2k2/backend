@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
   colid: { type: Number, required: true, index: true },
   leadid: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  regno: String, // filled when the lead is enrolled
   lead: String, leademail: String, leadphone: String, academicyear: String,
   applicationid: { type: mongoose.Schema.Types.ObjectId },
   program: String, programcode: String,

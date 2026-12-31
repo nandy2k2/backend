@@ -89,8 +89,10 @@ async function preview(colid, id) {
 
 /* ---------- give and cancel ---------- */
 const newNo = kind => `${kind === 'Scholarship' ? 'SCH' : 'CON'}-${today().replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-async function give(actor, ruleid, studentid, source, remarks = '') {
-  const colid = Number(actor.colid), rule = await oneRule(colid, ruleid); if (!rule.active) throw fail(`${rule.name} is turned off`);
+// rule: a saved rule, or one made for a single student by server code ({ _id, kind, name, academicyear, valuetype, value, feeitem, active }).
+const give = async (actor, ruleid, studentid, source, remarks) => grant(actor, await oneRule(Number(actor.colid), ruleid), studentid, source, remarks);
+async function grant(actor, rule, studentid, source, remarks = '') {
+  const colid = Number(actor.colid); if (!rule.active) throw fail(`${rule.name} is turned off`);
   if (!ID.test(text(studentid))) throw fail('Select a student'); const s = await User.findOne({ _id: studentid, colid, role: /^student$/i }).select(PERSON).lean(); if (!s) throw fail('Student not found', 404);
   if (!text(s.regno)) throw fail('This student has no registration number'); if (away(s)) throw fail('This student is inactive or their admission is cancelled'); if (!fits(rule, s)) throw fail(`${text(s.name)} does not match ${rule.name} (${why(rule)})`);
   const livekey = `${rule._id}:${s._id}`; if (await Award.exists({ livekey })) throw fail(`${text(s.name)} already has ${rule.name}`, 409);
@@ -139,6 +141,11 @@ async function closed(colid, q, actor, reason, session) {
 async function forNew(colid, s, at) {
   const who = { ...s, ...Object.fromEntries(['academicyear', 'programcode', 'semester'].map(k => [k, text(at[k])])) }, list = (await Rule.find({ colid, active: true, autonew: true, academicyear: exact(who.academicyear) }).sort({ kind: -1, name: 1 }).lean()).filter(r => fits(r, who));
   return list.map(r => ({ _id: String(r._id), kind: r.kind, name: r.name, who: why(r), valuetype: r.valuetype, value: r.value, feeitem: r.feeitem }));
+}
+// Every active rule that fits a new student, so staff can also choose the ones that are not suggested automatically.
+async function matching(colid, s, at) {
+  const who = { ...s, ...Object.fromEntries(['academicyear', 'programcode', 'semester'].map(k => [k, text(at[k])])) };
+  return (await Rule.find({ colid, active: true, academicyear: exact(who.academicyear) }).sort({ kind: -1, name: 1 }).lean()).filter(r => fits(r, who)).map(r => ({ _id: String(r._id), kind: r.kind, name: r.name, who: why(r), valuetype: r.valuetype, value: r.value, feeitem: r.feeitem, auto: r.autonew }));
 }
 // ids: the chosen rules, or 'all'. A problem here never undoes the admission.
 async function giveNew(actor, colid, admitted, ids) {
@@ -204,4 +211,4 @@ async function checkAwards(colid, kind, input) {
 async function uploadAwards(actor, kind, input) {
   const out = []; for (const { data, ...r } of await checkAwards(Number(actor.colid), kind, input)) { if (r.error) { out.push({ ...r, status: 'Not saved' }); continue; } try { await give(actor, data.ruleid, data.studentid, 'Excel', r.remarks); out.push({ ...r, status: 'Saved' }); } catch (e) { if (!e.status) console.error('Award upload', e.message); out.push({ ...r, status: 'Not saved', error: e.status ? e.message : 'Could not be saved' }); } } return out;
 }
-module.exports = { KINDS, FIELDS, kindOf, fits, worth, saveRule, deleteRule, rules, options, count, preview, give, giveMany, cancel, closed, forNew, giveNew, letterFor, saveLetter, letters, forStudent, summary, checkRules, uploadRules, checkAwards, uploadAwards };
+module.exports = { KINDS, FIELDS, kindOf, fits, worth, saveRule, deleteRule, rules, options, count, preview, give, grant, matching, giveMany, cancel, closed, forNew, giveNew, letterFor, saveLetter, letters, forStudent, summary, checkRules, uploadRules, checkAwards, uploadAwards };

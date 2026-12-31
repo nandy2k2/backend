@@ -7535,6 +7535,7 @@ app.use('/api/v2/crm2-admin', require('./controllers/crm2admindashboard'));
 app.use('/api/v2/crm2-lead-admin', require('./controllers/crm2leadadminctlrds').router);
 app.use('/api/v2/crm2-doc-approval', require('./controllers/crm2docapprovalctlrds'));
 app.use('/api/v2/crm2-form-setup', require('./controllers/crm2formsetupctlrds'));
+app.use('/api/v2/crm2-enrollment', require('./controllers/crm2Enrollment'));
 app.use('/api/v2/crm2-admission-office', require('./controllers/crm2admissionofficectlrds'));
 require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);

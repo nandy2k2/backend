@@ -21,9 +21,10 @@ async function call(router, actor, method, path, body = {}, query = {}) {
 const routers = { desk: () => require('../controllers/onboardingDesk'), system: () => require('../controllers/menuSystem'), onboard: () => require('../controllers/onboarding') };
 // How the exam steps see this run: the same program, five students and three teachers, with their own data.
 const examRun = run => ({ _id: run._id, colid: run.colid, tag: run.tag, program: run.program, students: run.students, staff: run.staff, data: run.exam, result: null });
-function ctx(run, admin) {
-  const { colid, tag, students: s, staff } = run, scope = { academicyear: run.data.academicyear, programcode: run.program.programcode, semester: SEM }, office = { ...admin, colid }, teacher = i => ({ _id: staff[i]._id, name: staff[i].name, email: staff[i].email, role: 'Faculty', colid }), bind = name => (path, body, actor = office) => call(routers[name](), actor, 'post', path, body);
-  const desk = bind('desk'); return { run, colid, tag, d: run.data, s, staff, scope, office, teacher, desk, system: bind('system'), onboard: bind('onboard'), form: (path, details, actor) => desk(path, { details: JSON.stringify(details) }, actor), read: (path, query, actor = office) => call(routers.desk(), actor, 'get', path, {}, query), code: k => `${tag}-${k}`, by: { user: office.email, username: office.name || office.email } };
+// check stops an aborted step before its next save.
+function ctx(run, admin, check = () => {}) {
+  const { colid, tag, students: s, staff } = run, scope = { academicyear: run.data.academicyear, programcode: run.program.programcode, semester: SEM }, office = { ...admin, colid }, teacher = i => ({ _id: staff[i]._id, name: staff[i].name, email: staff[i].email, role: 'Faculty', colid }), bind = name => (path, body, actor = office) => { check(); return call(routers[name](), actor, 'post', path, body); };
+  const desk = bind('desk'); return { check, run, colid, tag, d: run.data, s, staff, scope, office, teacher, desk, system: bind('system'), onboard: bind('onboard'), form: (path, details, actor) => desk(path, { details: JSON.stringify(details) }, actor), read: (path, query, actor = office) => call(routers.desk(), actor, 'get', path, {}, query), code: k => `${tag}-${k}`, by: { user: office.email, username: office.name || office.email } };
 }
 const file = name => ({ filename: name, mime: 'application/pdf', size: 1400, store: 'dummy' });
 const person = (c, name, more) => ({ colid: c.colid, name, user: c.office.email, addedby: c.office.email, password: crypto.randomBytes(9).toString('base64url'), status: 1, status1: 'Active', comments: `${c.tag} dummy data`, ...more });
@@ -40,7 +41,7 @@ const steps = [
     const students = await User.insertMany(T.STUDENTS.map(([name, gender], i) => person(c, name, { role: 'Student', gender, email: mail(tag, `student${i + 1}`), phone: mobile(i + 11), regno: `${tag}-00${i + 1}`, ...run.program, department: `${tag} Ayurveda`, academicyear: year, admissionyear: year, semester: SEM, section: SECTION, regulation: `${tag} Regulation`, quota: 'Regular', category: 'General', fathername: `Father of ${name}`, address: '12 Dummy Street', city: 'Pune', state: 'Maharashtra', country: 'India' })));
     run.staff = staff.map(u => ({ _id: String(u._id), name: u.name, email: u.email, role: u.role })); run.students = students.map(u => ({ studentid: String(u._id), regno: u.regno, name: u.name })); return '1 program, 5 students and 3 teachers created';
   }],
-  ...X.steps.map(([title, pages], i) => [i ? title : 'Five subjects', i ? pages : 'Regulation course map', async c => { const r = examRun(c.run), message = await X.steps[i][2](X.ctx(r, c.office)); c.run.exam = r.data; if (r.result) c.d.exam = r.result; return i ? message : '5 subjects created'; }]),
+  ...X.steps.map(([title, pages], i) => [i ? title : 'Five subjects', i ? pages : 'Regulation course map', async c => { const r = examRun(c.run), e = X.ctx(r, c.office), stop = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, (...a) => { c.check(); return f(...a); }])), message = await X.steps[i][2]({ ...e, office: stop(e.office), by: n => stop(e.by(n)) }); c.run.exam = r.data; if (r.result) c.d.exam = r.result; return i ? message : '5 subjects created'; }]),
 
   ['Menu Master: classes, syllabus and subjects', 'Class entry, Subject Entry, Teacher Subject, Syllabus entry new, Practical batch new, Exam duty', async c => {
     const { colid, d, run, tag } = c, courses = await M('regulationcoursemapds').find({ colid, programcode: run.program.programcode }).lean();
@@ -187,14 +188,24 @@ async function resultOf(run) {
   const exam = new Map((run.data.exam?.counts || []).map(x => [x.label, x.count])), page = get => ([title, path, k]) => ({ page: title, path, count: get(k, path) || 0, personal: PERSONAL.has(path) });
   return { counts, examrecords: [...exam.values()].reduce((a, b) => a + b, 0), marksheets: run.data.exam?.marksheets || [], groups: [...PAGES.map(([group, pages]) => ({ group, pages: pages.map(page((k, path) => (k === 'r' ? run.data.reports[path] : n.get(k)))) })), ...examGroups.map(([group, pages]) => ({ group, pages: pages.map(page(k => exam.get(k))) }))] };
 }
-async function remove(run) {
+// Every collection a step can write to, each once, with the filter that finds only the dummy records. Records that belong to an exam or a leave come before it.
+async function tracked(run) {
+  const { colid, tag } = run, mine = examRun(run), out = new Map(), apps = await M('hrleaveapplicationds').find({ colid, employeeemail: new RegExp(`^${tag}\\.`, 'i') }).distinct('_id');
+  const add = (Model, where) => { const name = Model.collection.name, t = out.get(name); if (t) t.where = { $or: [...(t.where.$or || [t.where]), where] }; else out.set(name, { name, Model, where, binary: Model.schema.path('data')?.instance === 'Buffer' }); };
+  add(M('hrleaveclassplands'), { colid, leaveapplicationid: { $in: apps } }); for (const [, Model, where] of X.collections(mine, ...await X.scopeOf(mine))) add(Model, where);
+  add(M('ayurvedaexamds'), { colid, title: { $in: [`${tag} Completed exam`, `${tag} Practice exam`] } }); add(M('programmasterds'), { colid, course_code: run.program.programcode });
+  for (const [, , Model, where] of collections(run)) add(Model, where); return [...out.values()];
+}
+// Deletes the dummy records but keeps the run, so that it can start again from step 1.
+async function wipe(run) {
   const { colid, tag } = run; let deleted = 0; if (!/^DEMO\d{4}$/.test(tag)) throw fail('This set cannot be deleted'); const Plan = M('hrleaveclassplands'), apps = await M('hrleaveapplicationds').find({ colid, employeeemail: new RegExp(`^${tag}\\.`, 'i') }).distinct('_id');
   if (apps.length) deleted += (await Plan.deleteMany({ colid, leaveapplicationid: { $in: apps } })).deletedCount;
   deleted += await X.remove(examRun(run)); for (const [, , Model, where] of collections(run)) deleted += (await Model.deleteMany(where)).deletedCount;
   // Semesters added to the master stay if somebody has started to use them.
-  for (const semester of run.data.semesters || []) if (!await User.exists({ colid, semester }) && !await M('regulationcoursemapds').exists({ colid, semester })) deleted += (await M('semestermasterds').deleteMany({ colid, semester, description: `${tag} dummy data` })).deletedCount;
-  await Run.deleteOne({ _id: run._id, colid }); return deleted;
+  for (const semester of await M('semestermasterds').find({ colid, description: `${tag} dummy data` }).distinct('semester')) if (!await User.exists({ colid, semester }) && !await M('regulationcoursemapds').exists({ colid, semester })) deleted += (await M('semestermasterds').deleteMany({ colid, semester, description: `${tag} dummy data` })).deletedCount;
+  return deleted;
 }
+async function remove(run) { const deleted = await wipe(run); await Run.deleteOne({ _id: run._id, colid: run.colid }); return deleted; }
 
 // ---------- Logins of the dummy people. Only accounts made by this run are ever shown with a password. ----------
 const TASKS = [
@@ -213,12 +224,4 @@ async function start(admin) {
   if (!tag) throw fail('A free code could not be found. Try again.', 409); await Run.init();
   try { return (await Run.create({ colid, tag, program: { program: PROGRAM, programcode: `${tag}-BAMS` }, createdBy: admin.email })).toObject(); } catch (e) { throw e.code === 11000 ? fail(busy, 409) : e; }
 }
-async function next(admin, id) {
-  const { colid } = admin, run = await Run.findOneAndUpdate({ _id: id, colid, status: 'Running', busyAt: null }, { $set: { busyAt: new Date() } }, { new: true }).lean();
-  if (!run) { const now = await Run.findOne({ _id: id, colid }).lean(); if (!now) throw fail('This dummy data was deleted', 404); if (now.status === 'Running') throw fail('A step is already running. Wait a moment.', 409); return now; }
-  const [title, , work] = steps[run.step], began = Date.now(); let set;
-  try { const message = await work(ctx(run, admin)), done = [...run.done, { title, message, ms: Date.now() - began }], last = done.length === steps.length; set = { data: run.data, exam: run.exam, students: run.students, staff: run.staff, done, step: done.length, ...(last ? { status: 'Completed', result: run.result, finishedAt: new Date() } : {}) }; }
-  catch (e) { console.error('Menu dummy data:', title, e); set = { status: 'Failed', error: `${title}: ${e.message}` }; }
-  return Run.findOneAndUpdate({ _id: run._id, colid }, { $set: { ...set, busyAt: null } }, { new: true }).lean();
-}
-module.exports = { steps, start, next, remove, logins, collections, PAGES, examGroups, TASKS };
+module.exports = { fail, steps, ctx, tracked, wipe, start, remove, logins, collections, PAGES, examGroups, TASKS };

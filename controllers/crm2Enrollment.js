@@ -1,0 +1,25 @@
+// CRM 2 Admin Dashboard 2 > Enrollment (/api/v2/crm2-enrollment). The institution and the person always come from the login token.
+const router = require('express').Router(), S = require('../services/staffGuard'), E = require('../services/crm2Enrollment'), Regno = require('../services/enrollRegno'), Letter = require('../services/enrollLetter');
+const { run, guard, rowsOf, idsOf } = S;
+router.use(guard(() => ['/crm2-admin-dashboard-2']), (req, res, next) => (/^(agent|publisher)$/i.test(req.actor.role) ? res.status(403).json({ message: 'Enrollment is for staff only' }) : next()));
+const get = (p, fn) => router.get(p, run(fn)), post = (p, fn) => router.post(p, run(fn));
+get('/summary', (req, a) => E.summary(a.colid));
+get('/regno', (req, a) => Regno.list(a.colid));
+post('/regno/save', (req, a) => Regno.save(a, req.body));
+post('/regno/delete', (req, a) => Regno.remove(a.colid, idsOf(req.body?.ids)));
+post('/regno/upload-check', async (req, a) => ({ rows: await Regno.checkRows(a.colid, rowsOf(req.body?.rows)) }));
+post('/regno/upload', async (req, a) => ({ results: await Regno.upload(a, rowsOf(req.body?.rows)) }));
+get('/options', async (req, a) => ({ ...await E.masters(a.colid), filters: E.FILTERS }));
+get('/leads', (req, a) => E.search(a.colid, req.query));
+get('/leads/:id', (req, a) => E.open(a.colid, req.params.id, req.query.applicationid));
+post('/leads/:id/preview', (req, a) => E.preview(a.colid, req.params.id, req.body));
+post('/leads/:id/enroll', (req, a) => E.enroll(a, req.params.id, req.body));
+post('/upload-check', async (req, a) => ({ rows: await E.checkRows(a.colid, rowsOf(req.body?.rows)) }));
+post('/upload-row', (req, a) => E.uploadRow(a, req.body?.row));
+get('/enrolled', (req, a) => E.enrolled(a.colid, req.query));
+post('/enrolled/:id/retry', async (req, a) => ({ enrollment: await E.retry(a, req.params.id) }));
+get('/letters', (req, a) => Letter.list(a.colid));
+post('/letters/save', (req, a) => Letter.save(a, req.body));
+post('/letters/delete', (req, a) => Letter.remove(a.colid, req.body?.id));
+post('/letters/print', (req, a) => Letter.letters(a.colid, idsOf(req.body?.ids)));
+module.exports = router;
