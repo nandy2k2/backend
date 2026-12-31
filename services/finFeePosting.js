@@ -19,12 +19,12 @@ function selectMap(row, maps) {
   return maps.filter(m => m.active !== 'No' && (!m.feecategory || low(m.feecategory) === low(row.feecategory)) && (!m.feeitem || low(m.feeitem) === low(row.feeitem))).sort((a, b) => rank(b) - rank(a))[0];
 }
 // Pure: what still has to be posted for one fee. row is null when the fee was deleted from the student ledger.
-function movesOf(row, state, map, modes, range) {
+function movesOf(row, state, map, modes, range, fields = FIELDS) {
   const out = { moves: [], outside: 0, problem: '', unmapped: false }, now = { charged: 0, concession: 0, paid: 0, refunded: 0 };
   if (row) { try { const a = plan.amounts(row); Object.assign(now, { charged: a.amount, concession: a.concession, paid: a.paid, refunded: a.refunded }); } catch (e) { out.problem = e.message; return out; } }
   out.now = now;
   const source = { charged: row?.classdate, concession: row?.classdate, paid: row?.paiddate, refunded: row?.refunddate };
-  for (const field of FIELDS) {
+  for (const field of fields) {
     const prev = state?.[field] || 0, next = now[field]; if (prev === next) continue;
     const grows = Math.abs(next) > Math.abs(prev) && prev * next >= 0, date = grows ? day(source[field]) : range.correct;
     if (!date) { out.problem = `${LABEL[field]}: the fee has no ${field === 'paid' ? 'paid' : field === 'refunded' ? 'refund' : 'fee'} date`; continue; }
@@ -92,25 +92,29 @@ async function post(actor, b = {}, scope = {}) {
   const colid = Number(actor.colid), range = rangeOf(b);
   return locked(actor, async hold => {
     const c = await compute(colid, range, scope); if (c.token !== text(b.token)) throw fail('The fees changed after you checked them. Check again before posting.', 409);
-    if (!c.moves.length) throw fail('There is nothing new to post for these dates');
+    return write(actor, range, c, hold, scope);
+  });
+}
+// Posts the computed vouchers; also used by Fees dashboard admin > Ledger mapping (which sets v.type, v.narration and scope.source).
+async function write(actor, range, c, hold, scope = {}) {
+    const colid = Number(actor.colid); if (!c.moves.length) throw fail('There is nothing new to post for these dates');
     const run = crypto.randomUUID(); let made = 0;
     try {
       for (const v of c.vouchers) {
         const total = v.moves.reduce((t, m) => t + m.amount, 0), lines = linesOf(v.moves); let voucher = null;
-        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: typeOf(v.field, total), date: v.date, reference: '', narration: `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = scope.number ? scope.number(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
+        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: v.type || typeOf(v.field, total), date: v.date, reference: '', narration: v.narration || `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = scope.number ? scope.number(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
         await tx(async session => {
           await hold(session); const row = voucher && await addVoucher(actor, voucher, session, 'Fee posting');
-          const r = await State.bulkWrite(v.moves.map(m => ({ updateOne: { filter: { colid, ledgerid: m.ledgerid, ...(m.prev ? { [m.field]: m.prev } : { [m.field]: { $in: [0, null] } }) }, update: { $set: { [m.field]: m.next, acc: m.acc, feecategory: m.feecategory, feeitem: m.feeitem, program: m.program, ...(m.bank ? { bank: m.bank } : {}) } }, upsert: !m.prev } })), { session });
+          const r = await State.bulkWrite(v.moves.map(m => ({ updateOne: { filter: { colid, ledgerid: m.ledgerid, ...(m.prev ? { [m.field]: m.prev } : { [m.field]: { $in: [0, null] } }) }, update: { $set: { [m.field]: m.next, acc: m.acc, feecategory: m.feecategory, feeitem: m.feeitem, program: m.program, ...(m.programcode ? { programcode: m.programcode } : {}), ...(m.bank ? { bank: m.bank } : {}) } }, upsert: !m.prev } })), { session });
           if (r.matchedCount + r.upsertedCount !== v.moves.length) throw fail('The fees changed while posting. Check again.', 409);
-          await Batch.create([{ colid, run, from: range.from, to: range.to, date: v.date, field: v.field, voucherid: row ? String(row._id) : '', voucherno: voucher?.voucherno || '', vouchertype: voucher?.vouchertype || '', amount: rs(total), actor: actorName(actor), items: v.moves.map(m => ({ ledgerid: m.ledgerid, prev: m.prev, next: m.next, prevbank: m.prevbank })) }], { session });
+          await Batch.create([{ colid, run, ...(scope.source ? { source: scope.source } : {}), from: range.from, to: range.to, date: v.date, field: v.field, voucherid: row ? String(row._id) : '', voucherno: voucher?.voucherno || '', vouchertype: voucher?.vouchertype || '', amount: rs(total), actor: actorName(actor), items: v.moves.map(m => ({ ledgerid: m.ledgerid, prev: m.prev, next: m.next, prevbank: m.prevbank })) }], { session });
         }); if (voucher) made++;
       }
     } catch (e) { if (made) throw fail(`${made} vouchers were posted before this problem: ${e.message} Check again to post the rest.`, e.status || 500); throw e; }
     return { run, vouchers: made, fees: c.moves.length };
-  });
 }
 async function runs(colid) {
-  const rows = await Batch.aggregate([{ $match: { colid } }, { $sort: { createdAt: 1 } }, { $project: { items: { $size: '$items' }, run: 1, from: 1, to: 1, date: 1, field: 1, voucherno: 1, voucherid: 1, vouchertype: 1, amount: 1, actor: 1, undone: 1, undoneby: 1, createdAt: 1 } }, { $group: { _id: '$run', at: { $min: '$createdAt' }, from: { $first: '$from' }, to: { $first: '$to' }, actor: { $first: '$actor' }, open: { $sum: { $cond: ['$undone', 0, 1] } }, fees: { $sum: '$items' }, undoneby: { $max: '$undoneby' }, vouchers: { $push: { date: '$date', field: '$field', voucherno: '$voucherno', voucherid: '$voucherid', vouchertype: '$vouchertype', amount: '$amount', undone: '$undone', fees: '$items' } } } }, { $sort: { at: -1 } }, { $limit: 100 }], { allowDiskUse: true });
+  const rows = await Batch.aggregate([{ $match: { colid } }, { $sort: { createdAt: 1 } }, { $project: { items: { $size: '$items' }, run: 1, source: 1, from: 1, to: 1, date: 1, field: 1, voucherno: 1, voucherid: 1, vouchertype: 1, amount: 1, actor: 1, undone: 1, undoneby: 1, createdAt: 1 } }, { $group: { _id: '$run', at: { $min: '$createdAt' }, source: { $first: '$source' }, from: { $first: '$from' }, to: { $first: '$to' }, actor: { $first: '$actor' }, open: { $sum: { $cond: ['$undone', 0, 1] } }, fees: { $sum: '$items' }, undoneby: { $max: '$undoneby' }, vouchers: { $push: { date: '$date', field: '$field', voucherno: '$voucherno', voucherid: '$voucherid', vouchertype: '$vouchertype', amount: '$amount', undone: '$undone', fees: '$items' } } } }, { $sort: { at: -1 } }, { $limit: 100 }], { allowDiskUse: true });
   const latest = rows.find(r => r.open); return rows.map(r => ({ ...r, canundo: r === latest }));
 }
 // Only the latest posting can be undone, so that the remembered amounts always go back one step.
@@ -146,4 +150,4 @@ async function overview(colid) {
   const p = posted[0] || {}, l = refunded[0] || {}, st = Object.fromEntries(states.map(s => [s._id, s]));
   return { maps, modes, fees: l.fees || 0, postedfees: p.fees || 0, paid: l.paid || 0, postedpaid: rs(p.paid || 0), refunded: l.refunded || 0, postedrefunded: rs(p.refunded || 0), lastto: last?.to || '', waiting: (st.Submitted?.count || 0) + (st['In Review']?.count || 0), topay: st.Approved?.count || 0, topayamount: st.Approved?.amount || 0, refundspaid: st.Paid?.count || 0 };
 }
-module.exports = { lists, selectMap, movesOf, linesOf, typeOf, preview, post, runs, undo, refunds, overview };
+module.exports = { day, rangeOf, locked, write, lists, selectMap, movesOf, linesOf, typeOf, preview, post, runs, undo, refunds, overview };

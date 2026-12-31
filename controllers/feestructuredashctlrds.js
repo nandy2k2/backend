@@ -57,6 +57,7 @@ router.use('/awards', require('./feeAwards'));
 router.use('/admission-fees', require('./admissionFees').staff);
 router.use('/advanced', require('./feeStructureAdvanced'));
 router.use('/dropdowns', require('./feeDropdowns'));
+router.use('/ledger-mapping', require('./feeLedgerMapping'));
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.
