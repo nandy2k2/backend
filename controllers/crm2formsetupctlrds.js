@@ -145,7 +145,7 @@ router.post('/application-number', guard(async (req, res) => res.json({ success:
 
 // Colours of the filled form PDF and the fee receipt PDF that go with the emails of every form.
 router.get('/pdf-colours', guard(async (req, res) => res.json({ success: true, data: await pdfColours.read(req.colid) })));
-router.post('/pdf-colours', guard(async (req, res) => res.json({ success: true, message: 'PDF colours saved', data: await pdfColours.save(req.actor, req.body) })));
+router.post('/pdf-colours', guard(async (req, res) => res.json({ success: true, message: 'Form and receipt design saved', data: await pdfColours.save(req.actor, req.body) })));
 router.post('/pdf-colours/preview', guard(async (req, res) => res.json({ success: true, data: await pdfColours.preview(req.colid, req.body) })));
 
 // Automatic emails of a form: registration, submission, application fee, provisional admission fee and entrance test fee.

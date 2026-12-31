@@ -113,7 +113,7 @@ async function filesOf(e, id, app, view) {
   const files = [], problems = [], add = async (label, make) => { try { files.push({ contentType: 'application/pdf', ...await make() }); } catch (x) { problems.push(`${label} not attached: ${text(x.message).slice(0, 120)}`); console.warn('Application form email', label, x.message); } };
   const no = part(app.applicationnumber || app._id);
   if (e.attachform && ATTACH[id].includes('form')) await add('Application form', async () => { const v = view || await require('./studentProfile').applicationView(app); if (!v) throw Error('the application was not found'); return { filename: `Application-form-${no}.pdf`, content: await Pdf.form(v, await Institution.findOne({ colid: app.colid }).select('institutionname address logolink').lean(), await require('./applicationPdfColours').of(app.colid)) }; });
-  if (e.attachreceipt && ATTACH[id].includes('receipt')) await add('Fee receipt', async () => { const r = await require('./applicantFeePay').receipt({ kind: PAID[id][0], load: async () => app }); return { filename: `${PAID[id][1]}-receipt-${no}.pdf`, content: await Pdf.receipt(r, await require('./applicationPdfColours').of(app.colid, 'receipt')) }; });
+  if (e.attachreceipt && ATTACH[id].includes('receipt')) await add('Fee receipt', async () => { const r = await require('./applicantFeePay').receipt({ kind: PAID[id][0], load: async () => app }); return { filename: `${PAID[id][1]}-receipt-${no}.pdf`, content: await Pdf.receipt(r, ...await require('./applicationPdfColours').receiptLook(app.colid)) }; });
   return { files, note: problems.join('. ') };
 }
 async function deliver(entry, set, app) {

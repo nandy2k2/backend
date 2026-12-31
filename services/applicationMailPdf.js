@@ -10,6 +10,8 @@ const nice = v => (/^\d{4}-\d{2}-\d{2}T/.test(text(v)) ? dated(v) : v), INK = '#
 // Colours of the application form and of the fee receipt. An institution can choose its own (applicationPdfColours.js).
 const COLOURS = { institution: INK, accent: '#4338ca', section: '#4338ca', sectiontext: '#ffffff', table: SOFT, tabletext: '#ffffff', label: SOFT, value: INK };
 const RECEIPT = { institution: INK, accent: '#0f766e', table: '#0f766e', tabletext: '#ffffff', total: INK, label: SOFT, value: INK };
+// Logo, header and footer of the receipt (Form and receipt design). Sizes are the largest width and height of the logo.
+const LAYOUT = { logo: 'institution', logolink: '', position: 'left', size: 'medium', showname: true, header: '', footer: '' }, SIZES = { small: [60, 36], medium: [90, 52], large: [150, 86] };
 const deps = {
   // PNG or JPG logo of the institution. Without one, or when it cannot be read quickly, the PDF has the name only.
   async logo(url) {
@@ -19,23 +21,35 @@ const deps = {
   }
 };
 const picture = b => (b && (b.subarray(0, 4).toString('hex') === '89504e47' || b.subarray(0, 3).toString('hex') === 'ffd8ff') ? b : null);
-function make(draw, title, soft = SOFT) {
+function make(draw, title, soft = SOFT, footer = '') {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 42, bottom: 48, left: L, right: L }, bufferPages: true, info: { Title: safe(title) } }), parts = [];
     doc.on('data', b => parts.push(b)).on('end', () => resolve(Buffer.concat(parts))).on('error', reject);
     try {
+      // The footer is on every page, so the space for it is kept free.
+      const foot = safe(footer), fh = foot ? doc.font('Helvetica').fontSize(8.5).heightOfString(foot, { width: W, align: 'center' }) + 12 : 0; doc.limit = 780 - fh; if (fh) { doc.options.margins = { ...doc.page.margins, bottom: 62 + fh }; doc.page.margins.bottom = 62 + fh; }
       draw(doc); const n = doc.bufferedPageRange().count;
-      for (let i = 0; i < n; i++) { doc.switchToPage(i); const m = doc.page.margins.bottom; doc.page.margins.bottom = 0; doc.font('Helvetica').fontSize(8).fillColor(soft).text(`Page ${i + 1} of ${n}`, L, 808, { width: W, align: 'right', lineBreak: false }); doc.page.margins.bottom = m; }
+      for (let i = 0; i < n; i++) { doc.switchToPage(i); const m = doc.page.margins.bottom; doc.page.margins.bottom = 0; if (foot) { const y = 802 - fh; doc.moveTo(L, y).lineTo(L + W, y).lineWidth(0.5).stroke('#cbd5e1'); doc.font('Helvetica').fontSize(8.5).fillColor(soft).text(foot, L, y + 6, { width: W, align: 'center' }); } doc.font('Helvetica').fontSize(8).fillColor(soft).text(`Page ${i + 1} of ${n}`, L, 808, { width: W, align: 'right', lineBreak: false }); doc.page.margins.bottom = m; }
       doc.end();
     } catch (e) { reject(e); }
   });
 }
-const room = (doc, h) => { if (doc.y + h > 780) { doc.addPage(); return true; } return false; };
+const room = (doc, h) => { if (doc.y + h > (doc.limit || 780)) { doc.addPage(); return true; } return false; };
 function head(doc, inst, logo, color, ink = INK, soft = SOFT) {
   let x = L; if (logo) try { doc.image(logo, L, 40, { fit: [90, 52] }); x = L + 104; } catch { /* unreadable image */ }
   doc.font('Helvetica-Bold').fontSize(16).fillColor(ink).text(safe(inst?.institutionname) || 'Admissions', x, 44, { width: L + W - x });
   if (text(inst?.address)) doc.font('Helvetica').fontSize(9).fillColor(soft).text(safe(inst.address), x, doc.y + 2, { width: L + W - x });
   const y = Math.max(doc.y, logo ? 94 : 0) + 8; doc.moveTo(L, y).lineTo(L + W, y).lineWidth(2.5).stroke(color); doc.x = L; doc.y = y + 12;
+}
+// The head of the receipt: the logo on the left or right with the name beside it, or in the middle with the name under it.
+function receiptHead(doc, inst, logo, k, lay) {
+  const [w, h] = SIZES[lay.size] || SIZES.medium, mid = lay.position === 'center', right = lay.position === 'right'; let bottom = 0;
+  if (logo) try { const im = doc.openImage(logo); doc.image(logo, mid ? L + (W - w) / 2 : right ? L + W - w : L, 40, { fit: [w, h], align: mid ? 'center' : right ? 'right' : 'left', valign: 'top' }); bottom = 40 + im.height * Math.min(w / im.width, h / im.height); } catch { bottom = 0; }
+  const beside = bottom && !mid ? w + 14 : 0, x = L + (right ? 0 : beside), o = { width: W - beside, align: mid ? 'center' : 'left' }; doc.y = mid && bottom ? bottom + 8 : 44; doc.x = x;
+  // Without a logo the name is always printed, so a receipt never goes out without a sender.
+  if (lay.showname || !bottom) { doc.font('Helvetica-Bold').fontSize(16).fillColor(k.institution).text(safe(inst?.institutionname) || 'Admissions', x, doc.y, o); if (text(inst?.address)) doc.font('Helvetica').fontSize(9).fillColor(k.label).text(safe(inst.address), x, doc.y + 2, o); }
+  if (text(lay.header)) doc.font('Helvetica').fontSize(9).fillColor(k.value).text(safe(lay.header), x, doc.y + 3, o);
+  const y = Math.max(doc.y, bottom) + 8; doc.moveTo(L, y).lineTo(L + W, y).lineWidth(2.5).stroke(k.accent); doc.x = L; doc.y = y + 12;
 }
 const logoOf = async inst => picture(await Promise.resolve(deps.logo(text(inst?.logolink))).catch(() => null));
 // Label and value, two on a line; a long value takes the whole line.
@@ -67,11 +81,11 @@ async function form(view, inst, colours) {
   }, `Application form ${view.number}`, c.label);
 }
 const TYPES = new Map(COLUMNS.counter.map(c => [c[0], c[2]])), ORIGINAL = [['sl', '#'], ['feeitem', 'Fee item'], ['amount', 'Amount (₹)'], ['previousbalance', 'Balance before (₹)'], ['paidamount', 'Paid (₹)'], ['newbalance', 'Balance now (₹)']];
-async function receipt({ receipt: r, institution, note, settings }, colours) {
-  const logo = await logoOf(institution), k = { ...RECEIPT, ...colours }, saved = settings?.counter, list = (saved?.length ? saved.filter(c => c.show && TYPES.has(c.key)) : ORIGINAL.map(([key, label]) => ({ key, label }))).map(c => ({ ...c, type: TYPES.get(c.key) }));
+async function receipt({ receipt: r, institution, note, settings }, colours, layout) {
+  const lay = { ...LAYOUT, ...layout }, logo = lay.logo === 'none' ? null : await logoOf(lay.logo === 'link' ? { logolink: lay.logolink } : institution), k = { ...RECEIPT, ...colours }, saved = settings?.counter, list = (saved?.length ? saved.filter(c => c.show && TYPES.has(c.key)) : ORIGINAL.map(([key, label]) => ({ key, label }))).map(c => ({ ...c, type: TYPES.get(c.key) }));
   const cell = (c, x, i) => (c.type === 'index' ? String(i + 1) : c.type === 'money' ? money(x[c.key]) : c.type === 'date' ? dated(x[c.key]) : text(x[c.key]));
   return make(doc => {
-    head(doc, institution, logo, k.accent, k.institution, k.label); doc.font('Helvetica-Bold').fontSize(14).fillColor(k.accent).text(safe(r.heading || 'Fee receipt').toUpperCase(), { width: W }); doc.moveDown(0.4);
+    receiptHead(doc, institution, logo, k, lay); doc.font('Helvetica-Bold').fontSize(14).fillColor(k.accent).text(safe(r.heading || 'Fee receipt').toUpperCase(), { width: W }); doc.moveDown(0.4);
     facts(doc, [['Receipt number', r.receiptno], ['Date', dated(r.paiddate)], ['Applicant', r.student], ['Application number', r.applicationno], ['Program', [r.program, r.programcode && r.programcode !== r.program && `(${r.programcode})`].filter(Boolean).join(' ')], ['Academic year', r.academicyear], ...(settings?.admissionyear ? [[settings.admissionyear, r.admissionyear]] : [])], k.label, k.value); doc.moveDown(0.5);
     if (list.length) grid(doc, list.map(c => ({ label: c.label, num: c.type === 'money' || c.type === 'number', w: c.type === 'index' ? 0.5 : c.key === 'feeitem' ? 2 : 1.3 })), (r.items || []).map((x, i) => list.map(c => cell(c, x, i))), k.table, { headink: k.tabletext, textink: k.value });
     room(doc, 90); doc.moveDown(0.8); doc.font('Helvetica-Bold').fontSize(12).fillColor(k.total).text(safe(`Total paid: ₹${money(r.totalpaid)}`), L, doc.y, { width: W, align: 'right' }); doc.moveDown(0.6);
@@ -79,6 +93,6 @@ async function receipt({ receipt: r, institution, note, settings }, colours) {
     if (text(note)) { doc.moveDown(0.5); doc.font('Helvetica').fontSize(9).fillColor(k.label).text(safe(note), L, doc.y, { width: W }); }
     if (text(settings?.terms?.text)) { doc.moveDown(0.8); if (settings.terms.title) doc.font('Helvetica-Bold').fontSize(9).fillColor(k.value).text(safe(settings.terms.title), L, doc.y, { width: W }); doc.font('Helvetica').fontSize(8.5).fillColor(k.label).text(safe(settings.terms.text), L, doc.y + 2, { width: W }); }
     doc.moveDown(1.5); room(doc, 20); doc.font('Helvetica').fontSize(8.5).fillColor(k.label).text('Computer generated receipt', L, doc.y, { width: W });
-  }, `Receipt ${r.receiptno}`, k.label);
+  }, `Receipt ${r.receiptno}`, k.label, lay.footer);
 }
-module.exports = { COLOURS, RECEIPT, form, receipt, safe, deps };
+module.exports = { COLOURS, RECEIPT, LAYOUT, SIZES, logoOf, form, receipt, safe, deps };
