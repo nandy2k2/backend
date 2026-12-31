@@ -4,7 +4,7 @@
 const crypto = require('node:crypto');
 const { Form, File, Entry, Log } = require('../Models/crm2readyformds'), { Image } = require('../Models/admissionformmailds');
 const { Lead, masterModels } = require('../Models/crm2ds'), Program = require('../Models/mprograms'), Address = require('../Models/admissionaddressconfiguration'), Institution = require('../Models/institutions');
-const Mail = require('./crm2LeadFormMail'), Editor = require('./applicationFormMail'), H = require('./emailHtml'), Link = require('./crm2ApplicationLead');
+const Mail = require('./crm2LeadFormMail'), Editor = require('./applicationFormMail'), H = require('./emailHtml'), Colours = require('./readyFormColours'), Link = require('./crm2ApplicationLead');
 const { deps } = require('./crm2DocApprovalMail'), { recordDuplicate } = require('./crm2LeadHistory');
 const text = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''), low = v => text(v).toLowerCase(), one = v => text(v).replace(/\s+/g, ' ');
 const fail = (message, errors, status = 400) => Object.assign(Error(message), { status, ...(errors ? { errors } : {}) });
@@ -58,8 +58,9 @@ async function save(actor, b, origin) {
   const colid = actor.colid, id = text(b?.id); if (id && !isId(id)) throw fail('Form not found', null, 404);
   const old = id ? await Form.findOne({ _id: id, colid }).lean() : null; if (id && !old) throw fail('This form was deleted. Close and open the list again.', null, 404);
   const [{ f, errors }, mail] = await Promise.all([check(colid, b, { id }), cleanEmail(colid, b?.email)]); if (Object.keys(mail.errors).length) errors.email = mail.errors;
-  const first = Object.entries(errors)[0]; if (first) throw fail(first[0] === 'email' ? `Email: ${Object.values(first[1])[0]}` : first[1], errors);
-  const set = { ...f, titlekey: low(f.title), email: mail.email, ...site(origin), updatedby: actor.email }; let row;
+  const paint = Colours.clean(b?.colours); if (paint.errors) errors.colours = paint.errors;
+  const first = Object.entries(errors)[0]; if (first) throw fail(first[0] === 'colours' ? `Colours: ${Colours.problem(first[1])}` : first[0] === 'email' ? `Email: ${Object.values(first[1])[0]}` : first[1], errors);
+  const set = { ...f, titlekey: low(f.title), colours: paint.colours, email: mail.email, ...site(origin), updatedby: actor.email }; let row;
   try { row = old ? await Form.findOneAndUpdate({ _id: id, colid }, { $set: set }, { new: true }).lean() : (await Form.create({ ...set, colid, key: crypto.randomBytes(16).toString('hex'), createdby: actor.email })).toObject(); }
   catch (e) { if (e.code === 11000) throw fail('Another predesigned form has this title', { title: 'Another predesigned form has this title' }, 409); throw e; }
   if (!row) throw fail('This form was deleted. Close and open the list again.', null, 404);
@@ -163,7 +164,7 @@ const emails = async (colid, id) => ({ rows: await Log.find({ colid, formid: awa
 const openForm = async key => (/^[a-f\d]{32}$/.test(text(key)) ? Form.findOne({ key, active: true }).lean() : null);
 async function view(form) {
   const [programs, places, inst] = await Promise.all([programsOf(form.colid, form.academicyear), placesOf(form.colid), Institution.findOne({ colid: form.colid }).select('institutionname logolink').lean()]);
-  return { title: form.title, heading: form.heading || '', academicyear: form.academicyear, institution: { institutionname: text(inst?.institutionname), logolink: text(inst?.logolink) }, programs, places };
+  return { title: form.title, heading: form.heading || '', academicyear: form.academicyear, colours: form.colours || null, institution: { institutionname: text(inst?.institutionname), logolink: text(inst?.logolink) }, programs, places };
 }
 // A place from the master gets the master's spelling. A typed one (after “Other”) is kept as typed.
 function placeOf(b, rows, errors) {

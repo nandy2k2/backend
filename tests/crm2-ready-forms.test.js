@@ -70,3 +70,9 @@ test('the public address needs no login; staff addresses do; the CAPTCHA is chec
   const p = { ...person, email: 'web@x.in', phone: '9000000003', captchaid: view.captcha.id }; assert.ok((await (await post(`/public/${form.key}`, { ...p, name: '' })).json()).errors.name); // the sum is still valid
   const sum = view.captcha.question.split('+').reduce((a, x) => a + Number(x), 0), ok = await post(`/public/${form.key}`, { ...p, captchaanswer: String(sum) }); assert.equal(ok.status, 200); assert.ok((await (await post(`/public/${form.key}`, { ...p, captchaanswer: String(sum) })).json()).errors.captcha);
 });
+
+test('form colours match the screen rules and are saved, copied to the page and checked', { skip }, async () => {
+  const K = require('../services/readyFormColours'), dark = { heading: '#1E1B4B', headingend: '4338ca', headingtext: '#fff', page: '#0f172a', card: '#1e293b', text: '#f1f5f9', button: '#a5b4fc', buttontext: '#0f172a' }, front = require('fs').readFileSync(require('path').resolve(__dirname, '../../ep3-main/src/pages/readyFormColours.js'), 'utf8'); for (const [k, name] of Object.entries(K.NAMES)) assert(front.includes(`['${k}', '${name}']`), k);
+  assert.deepEqual(K.clean(K.ORIGINAL), { colours: null, errors: null }); assert.deepEqual(Object.keys(K.clean({ ...K.ORIGINAL, text: '#eee', page: 'red' }).errors).sort(), ['page', 'text']);
+  const { _id } = await R.save(actor, { ...base, title: 'Colour form', colours: dark, email: R.startEmail() }), row = await Form.findById(_id).lean(); assert.equal(row.colours.headingend, '#4338ca'); assert.equal((await R.view(row)).colours.card, '#1e293b'); assert.ok((await errorsOf(R.save(actor, { ...base, title: 'Bad colours', colours: { ...dark, text: '#000' }, email: R.startEmail() }))).colours.text);
+});

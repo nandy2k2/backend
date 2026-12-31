@@ -31,29 +31,38 @@ function groupOf(name, deduction) {
   if (deduction) return /\b(pf|epf|esi|esic|tds|pt|p\.?tax|gratuity|nps)\b|provident|professional tax|income tax/.test(t) ? 'Statutory deductions' : /loan|advance|recovery/.test(t) ? 'Recoveries' : 'Other deductions';
   return isBasic(t) ? 'Basic pay' : /arrear/.test(t) ? 'Arrears' : /bonus|incentive|overtime|award/.test(t) ? 'Bonus and incentives' : 'Allowances';
 }
-const GROUPS = ['Basic pay', 'Allowances', 'Arrears', 'Bonus and incentives', 'Reimbursements', 'Statutory deductions', 'Recoveries', 'Loss of pay', 'Other deductions'];
+const GROUPS = ['Basic pay', 'Allowances', 'Arrears', 'Bonus and incentives', 'Reimbursements', 'Statutory deductions', 'Recoveries', 'Loss of pay', 'Other deductions', 'Employer contributions'];
 // One shape for a component, whichever screen wrote it.
 const component = r => { const d = isDeduction(r); return { item: text(r.component), type: d ? 'Deduction' : 'Earning', amount: round(Math.abs(Number(r.amount) || 0)), group: text(r.paygroup) || groupOf(r.component, d), percent: Number(r.percent) > 0 ? Number(r.percent) : 0 }; };
 const totals = list => { const gross = sum(list.filter(c => c.type === 'Earning'), c => c.amount), deductions = sum(list.filter(c => c.type === 'Deduction'), c => c.amount); return { gross, deductions, net: round(gross - deductions) }; };
+// An employer contribution (employer PF, gratuity, insurance) is part of CTC, but it is neither paid in hand nor deducted.
+const isShare = c => c.type === 'Employer', shareSum = list => sum(list, c => c.amount);
+const ctcOf = list => { const employer = shareSum(list.filter(isShare)); return { employer, ctc: round(totals(list).gross + employer) }; };
 // Works out every "% of Basic" amount again; basic is optional and replaces the structure's own Basic.
 function withBasic(list, basic) {
   const own = list.find(c => isBasic(c.item)), base = basic === undefined || basic === null || basic === '' ? own?.amount || 0 : Number(basic);
   return list.map(c => ({ ...c, amount: c === own ? round(base) : c.percent ? round(base * c.percent / 100) : c.amount }));
 }
 const typeOf = v => (/^(credit|earning|earnings|allowance|\+)$/i.test(text(v)) ? 'Earning' : /^(deduction|deductions|debit|-)$/i.test(text(v)) ? 'Deduction' : '');
-function cleanComponents(input) {
+const partOf = v => typeOf(v) || (/^(employer|employer contribution|employer contributions|ctc only|part of ctc only)$/i.test(text(v)) ? 'Employer' : '');
+// Checks each row on its own. cleanComponents below also checks the whole salary.
+function cleanItems(input) {
   const rows = Array.isArray(input) ? input : [], errors = {}, seen = new Set(), out = [];
   if (!rows.length) errors.components = 'Add at least one salary component';
   if (rows.length > 60) errors.components = 'A structure can have at most 60 components';
   rows.slice(0, 60).forEach((r, i) => {
-    const item = text(r?.item).slice(0, 80), type = typeOf(r?.type), percent = text(r?.percent) === '' || Number(r.percent) === 0 ? 0 : num(r.percent), amount = percent ? 0 : num(r?.amount), at = (f, m) => { errors[`${i}.${f}`] = m; };
+    const item = text(r?.item).slice(0, 80), type = partOf(r?.type), percent = text(r?.percent) === '' || Number(r.percent) === 0 ? 0 : num(r.percent), amount = percent ? 0 : num(r?.amount), at = (f, m) => { errors[`${i}.${f}`] = m; };
     if (!item) at('item', 'Enter the component'); else if (seen.has(key(item))) at('item', 'This component is already in the list');
     seen.add(key(item));
-    if (!type) at('type', 'Choose Earning or Deduction');
+    if (!type) at('type', 'Choose Earning, Deduction or Employer contribution');
     if (percent) { if (!(percent > 0 && percent <= 200)) at('percent', 'Enter 0.01 to 200'); if (isBasic(item)) at('percent', 'Basic needs an amount'); } else if (!(amount >= 0 && amount <= MAX)) at('amount', 'Enter the amount');
-    if (isBasic(item) && type === 'Deduction') at('type', 'Basic must be an earning');
-    out.push({ item, type: type || 'Earning', percent: percent || 0, amount: round(amount || 0), group: text(r?.group).slice(0, 60) || groupOf(item, type === 'Deduction') });
+    if (isBasic(item) && type && type !== 'Earning') at('type', 'Basic must be an earning');
+    out.push({ item, type: type || 'Earning', percent: percent || 0, amount: round(amount || 0), group: text(r?.group).slice(0, 60) || (type === 'Employer' ? 'Employer contributions' : groupOf(item, type === 'Deduction')) });
   });
+  return { out, errors };
+}
+function cleanComponents(input) {
+  const { out, errors } = cleanItems(input);
   if (out.some(c => c.percent) && !out.some(c => isBasic(c.item) && c.amount > 0)) errors.components = errors.components || 'Add a Basic component with an amount, because other components are a % of Basic';
   if (out.filter(c => isBasic(c.item)).length > 1) errors.components = errors.components || 'Only one Basic component is allowed';
   const components = withBasic(out), t = totals(components);
@@ -67,6 +76,8 @@ function cleanStructure(b, others = []) {
 }
 
 /* ---------- which structure applies in a month ---------- */
+// Changes some components of a person's salary and keeps the others.
+function mergeComponents(now, items) { const add = new Map(items.map(c => [key(c.item), c])), out = now.map(c => { const n = add.get(key(c.item)); add.delete(key(c.item)); return n || c; }); return [...out, ...add.values()]; }
 const live = r => !/^(archived|scheduled|inactive)$/i.test(text(r.level));
 const stamp = r => String(r._id || '');
 function structureFor(rows, end) {
@@ -84,7 +95,7 @@ function structureFor(rows, end) {
 
 /* ---------- monthly salary ---------- */
 function cleanVariable(input, fixed = []) {
-  const errors = {}, used = new Set(fixed.filter(c => c.amount > 0).map(c => key(c.item))), seen = new Set(), out = [];
+  const errors = {}, used = new Set(fixed.filter(c => c.amount > 0 && !isShare(c)).map(c => key(c.item))), seen = new Set(), out = [];
   if (input !== undefined && !Array.isArray(input)) errors.variable = 'Invalid variable salary';
   (Array.isArray(input) ? input : []).slice(0, 40).forEach((r, i) => {
     const item = text(r?.item).slice(0, 80), type = typeOf(r?.type), amount = num(r?.amount), at = (f, m) => { errors[`${i}.${f}`] = m; };
@@ -98,12 +109,15 @@ function cleanVariable(input, fixed = []) {
   return { list: out, errors };
 }
 const unpaidOf = (v, days) => { const n = text(v) === '' ? 0 : num(v); return n >= 0 && n <= days && Number.isInteger(n * 2) ? n : null; };
+const monthCtc = (gross, lossofpay, employer) => round(gross - (lossofpay || 0) + shareSum(employer));
 function compute(fixed, { variable = [], unpaiddays = 0, days, statutory = [] }) {
-  const lines = fixed.filter(c => c.amount > 0).map(c => ({ item: c.item, group: c.group, kind: 'Fixed', type: c.type, amount: c.amount, remarks: '' })), earn = sum(lines.filter(l => l.type === 'Earning'), l => l.amount);
+  const lines = fixed.filter(c => c.amount > 0 && !isShare(c)).map(c => ({ item: c.item, group: c.group, kind: 'Fixed', type: c.type, amount: c.amount, remarks: '' })), earn = sum(lines.filter(l => l.type === 'Earning'), l => l.amount);
   if (unpaiddays > 0) lines.push({ item: 'Loss of pay', group: 'Loss of pay', kind: 'Loss of pay', type: 'Deduction', amount: round(earn * unpaiddays / days), remarks: `${unpaiddays} of ${days} days` });
   lines.push(...variable.map(v => ({ item: v.item, group: v.group, kind: 'Variable', type: v.type, amount: round(v.amount), remarks: v.remarks || '' })), ...statutory);
+  // A contribution that is a % of Basic becomes less with loss of pay. A fixed amount, such as insurance, does not.
+  const employer = fixed.filter(c => isShare(c) && c.amount > 0).map(c => ({ item: c.item, group: c.group, amount: c.percent && unpaiddays > 0 ? round(c.amount * (days - unpaiddays) / days) : c.amount, remarks: '' }));
   const t = totals(lines), amount = k => sum(lines.filter(k), l => l.amount);
-  return { lines, ...t, fixedearnings: earn, fixeddeductions: amount(l => l.kind === 'Fixed' && l.type === 'Deduction'), variableearnings: amount(l => l.kind === 'Variable' && l.type === 'Earning'), variabledeductions: amount(l => l.kind === 'Variable' && l.type === 'Deduction'), lossofpay: amount(l => l.kind === 'Loss of pay'), statutorydeductions: amount(l => l.kind === 'Statutory') };
+  return { lines, ...t, employer, ctc: monthCtc(t.gross, amount(l => l.kind === 'Loss of pay'), employer), fixedearnings: earn, fixeddeductions: amount(l => l.kind === 'Fixed' && l.type === 'Deduction'), variableearnings: amount(l => l.kind === 'Variable' && l.type === 'Earning'), variabledeductions: amount(l => l.kind === 'Variable' && l.type === 'Deduction'), lossofpay: amount(l => l.kind === 'Loss of pay'), statutorydeductions: amount(l => l.kind === 'Statutory') };
 }
 
 /* ---------- ledger ---------- */
@@ -177,4 +191,4 @@ function bankFile(batch) {
   const d = f.delimiter, out = v => (f.filetype === 'csv' ? (/[",\r\n]/.test(v) || v.includes(d) ? `"${v.replace(/"/g, '""')}"` : v) : v.split(d).join(' '));
   return { filename, filetype: f.filetype, text: `${aoa.map(r => r.map(out).join(d)).join('\r\n')}\r\n` };
 }
-module.exports = { text, key, round, num, sum, MONTHS, GROUPS, FIELDS, DATEFORMATS, PRESETS, today, dayOf, periodOf, isDeduction, isBasic, groupOf, component, totals, withBasic, typeOf, cleanComponents, cleanStructure, live, structureFor, cleanVariable, unpaidOf, compute, signed, allocate, cleanEntry, cleanAccount, cleanFormat, bankDate, bankRows, bankFile };
+module.exports = { text, key, round, num, sum, MONTHS, GROUPS, FIELDS, DATEFORMATS, PRESETS, today, dayOf, periodOf, isDeduction, isBasic, groupOf, component, totals, ctcOf, monthCtc, withBasic, typeOf, cleanItems, cleanComponents, mergeComponents, cleanStructure, live, structureFor, cleanVariable, unpaidOf, compute, signed, allocate, cleanEntry, cleanAccount, cleanFormat, bankDate, bankRows, bankFile };

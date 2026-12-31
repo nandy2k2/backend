@@ -9,6 +9,8 @@ const AdmissionDynamicFormSchema = new mongoose.Schema({
   // Years offered on the first step (utils/admissionYears.js); empty means only its fallback year.
   academicyears: { type: [String], default: undefined },
   defaultacademicyear: String,
+  // Programs on the first step: All, or Linked = only those assigned to the form (utils/admissionFormPrograms.js).
+  programchoice: { type: String, enum: ['All', 'Linked'] },
   isactive: {
     type: String,
     default: 'Yes'

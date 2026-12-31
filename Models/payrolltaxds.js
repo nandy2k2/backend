@@ -5,7 +5,7 @@ const model = (name, schema) => mongoose.models[name] || mongoose.model(name, sc
 
 const settings = new Schema({ colid: { type: Number, required: true, unique: true }, values: Schema.Types.Mixed, user: String }, { timestamps: true });
 // opening holds what was paid earlier in that tax year outside Payroll dashboard 2.
-const person = new Schema({ colid, empid, pan: str, uan: str, pfnumber: str, esinumber: str, dob: str, pf: { type: String, default: 'Auto' }, pfbasis: str, eps: { type: String, default: 'Auto' }, vpf: { type: Number, default: 0 }, esi: { type: String, default: 'Auto' }, disability: { type: Boolean, default: false }, openings: { type: Schema.Types.Mixed, default: {} }, user: String }, { timestamps: true, minimize: false });
+const person = new Schema({ colid, empid, pan: str, uan: str, pfnumber: str, esinumber: str, dob: str, pf: { type: String, default: 'Auto' }, pfbasis: str, eps: { type: String, default: 'Auto' }, vpf: { type: Number, default: 0 }, esi: { type: String, default: 'Auto' }, pt: { type: String, default: 'Auto' }, disability: { type: Boolean, default: false }, openings: { type: Schema.Types.Mixed, default: {} }, user: String }, { timestamps: true, minimize: false });
 person.index({ colid: 1, empid: 1 }, { unique: true });
 const declaration = new Schema({
   colid, empid, employee: String, taxyear: { type: String, required: true }, status: { type: String, enum: ['Draft', 'Submitted', 'Approved', 'Sent back'], default: 'Draft' },
@@ -16,9 +16,9 @@ declaration.index({ colid: 1, empid: 1, taxyear: 1 }, { unique: true });
 const proof = new Schema({ colid, empid, taxyear: String, head: String, name: String, mime: String, size: Number, store: String, key: String, bucket: String, region: String, data: Buffer, user: String }, { timestamps: true });
 proof.index({ colid: 1, empid: 1, taxyear: 1 });
 
-// One row for each employee, month and kind: this is the TDS, PF or ESI ledger. Amounts are positive.
+// One row for each employee, month and kind: this is the TDS, PF, ESI or professional tax (PT) ledger. Amounts are positive.
 const entry = new Schema({
-  colid, kind: { type: String, enum: ['TDS', 'PF', 'ESI'], required: true }, empid, employee: String, department: String, designation: String, period: { type: String, required: true }, taxyear: String, slipid: { type: id, required: true }, date: String,
+  colid, kind: { type: String, enum: ['TDS', 'PF', 'ESI', 'PT'], required: true }, empid, employee: String, department: String, designation: String, period: { type: String, required: true }, taxyear: String, slipid: { type: id, required: true }, date: String,
   wages: Number, share: { type: Number, default: 0 }, employer: { type: Number, default: 0 }, total: { type: Number, required: true }, detail: Schema.Types.Mixed, duedate: String, challanid: { type: String, default: '' }, user: String
 }, { timestamps: true });
 entry.index({ colid: 1, kind: 1, slipid: 1 }, { unique: true });

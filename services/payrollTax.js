@@ -1,5 +1,5 @@
-// Payroll dashboard 2: income tax (old and new regime), PF, ESI and the filing documents. No database access here.
-const R = require('./payrollRules');
+// Payroll dashboard 2: income tax (old and new regime), PF, ESI, professional tax and the filing documents. No database access here.
+const R = require('./payrollRules'), P = require('./professionalTax');
 const { text, key, round, num, sum } = R;
 const rupee = n => Math.round(round(n)), up = n => Math.ceil(Number((Number(n) || 0).toFixed(4)));
 
@@ -8,10 +8,10 @@ const name = v => key(v).replace(/[._]/g, '');
 const isTds = v => /\btds\b|income ?tax/.test(name(v));
 const isEsi = v => /\besic?\b|employees?'? state insurance/.test(name(v)) && !/employer/.test(name(v));
 const isPf = v => /\be?pf\b|provident fund/.test(name(v)) && !/vpf|voluntary|loan|advance|employer|arrear/.test(name(v));
-const isPt = v => /professional tax|profession tax|\bp ?tax\b|^pt$/.test(name(v));
+const { isPt } = P;
 const isHra = v => /\bhra\b|house rent/.test(name(v));
 const isDa = v => /dearness|^da\b|retaining/.test(name(v));
-const kindOf = v => (isTds(v) ? 'TDS' : isEsi(v) ? 'ESI' : isPf(v) ? 'PF' : '');
+const kindOf = v => (isTds(v) ? 'TDS' : isEsi(v) ? 'ESI' : isPf(v) ? 'PF' : isPt(v) ? 'PT' : '');
 
 /* ---------- settings ---------- */
 const CITIES = ['Mumbai', 'Delhi', 'Kolkata', 'Chennai', 'Bengaluru', 'Hyderabad', 'Pune', 'Ahmedabad'];
@@ -20,7 +20,7 @@ const DEFAULTS = {
   tan: '', pan: '', deductor: '', responsible: '', responsiblepan: '', responsibledesignation: '', deductortype: '1002', pfcode: '', esicode: '',
   pfceilings: [{ from: '2014-09-01', amount: 15000 }, { from: '2026-09-17', amount: 25000 }], pfrate: 12, epsrate: 8.33, edlirate: 0.5, adminrate: 0.5, adminmin: 500, pfbasis: 'Ceiling', halfrule: true,
   esiceiling: 21000, esidisabled: 25000, esirate: 0.75, esiemployer: 3.25, esidaily: 176, esiwages: 'All',
-  cities: CITIES, declareopen: true, declareuntil: '', prooffrom: '01'
+  cities: CITIES, declareopen: true, declareuntil: '', prooffrom: '01', ...P.DEFAULTS
 };
 const PAN = /^[A-Z]{3}[ABCFGHLJPTK][A-Z]\d{4}[A-Z]$/, TAN = /^[A-Z]{4}\d{5}[A-Z]$/;
 function cleanSettings(b) {
@@ -48,7 +48,7 @@ const monthsOf = ty => { const s = Number(ty.slice(0, 4)); return Array.from({ l
 const quarterOf = p => ({ 4: 1, 5: 1, 6: 1, 7: 2, 8: 2, 9: 2, 10: 3, 11: 3, 12: 3 }[Number(p.slice(5))] || 4);
 const quarterMonths = (ty, q) => monthsOf(ty).slice((q - 1) * 3, q * 3);
 const nextMonth = p => { const [y, m] = p.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
-const depositDue = (kind, p) => (kind === 'TDS' ? (p.endsWith('-03') ? `${p.slice(0, 4)}-04-30` : `${nextMonth(p)}-07`) : `${nextMonth(p)}-15`);
+const depositDue = (kind, p, s) => (kind === 'PT' ? P.dueDate(nextMonth(p), s) : kind === 'TDS' ? (p.endsWith('-03') ? `${p.slice(0, 4)}-04-30` : `${nextMonth(p)}-07`) : `${nextMonth(p)}-15`);
 const returnDue = (ty, q) => { const s = Number(ty.slice(0, 4)); return [`${s}-07-31`, `${s}-10-31`, `${s + 1}-01-31`, `${s + 1}-05-31`][q - 1]; };
 // The Income-tax Act 2025 and its new form numbers apply from tax year 2026-27.
 const forms = ty => (Number(ty.slice(0, 4)) >= 2026 ? { statement: 'Form 138', old: '24Q', certificate: 'Form 130', oldcertificate: 'Form 16', claim: 'Form 124', oldclaim: '12BB', section: '392' } : { statement: 'Form 24Q', old: '', certificate: 'Form 16', oldcertificate: '', claim: 'Form 12BB', oldclaim: '', section: '192' });
@@ -70,6 +70,11 @@ function taxOn(income, regime, age = 0) {
     surcharge = Math.max(0, Math.min(surcharge, edge * (1 + before / 100) + (n - from) - base));
   }
   const cess = (base + surcharge) * 0.04; return { taxable: n, slab: round(slab), rebate: round(rebate), surcharge: round(surcharge), cess: round(cess), total: Math.round((base + surcharge + cess) / 10) * 10 };
+}
+// The same slabs one by one, for the working shown on screen and in print.
+function slabParts(income, regime, age = 0) {
+  const n = Math.round(Math.max(0, income) / 10) * 10, slabs = regime === 'New' ? NEW : oldSlabs(age);
+  return slabs.map(([from, rate], i) => { const to = slabs[i + 1]?.[0] ?? null, part = Math.max(0, Math.min(n, to ?? Infinity) - from); return { from, to, rate, income: round(part), tax: round(part * rate / 100) }; }).filter(x => x.income > 0);
 }
 // Claims allowed only in the old regime. max is the most that can be allowed; 0 means no fixed limit.
 const CLAIMS = [
@@ -152,7 +157,9 @@ const halfYear = p => { const m = Number(p.slice(5)), y = Number(p.slice(0, 4));
 
 /* ---------- one month for one person ---------- */
 // Removes the hand-made PF, ESI and TDS from the fixed salary when the automatic amount takes their place.
-const auto = s => (s?.ready ? ['TDS', 'PF', 'ESI'].filter(k => s[k.toLowerCase()]) : []);
+// Professional tax has its own settings, so it can be on before the others are.
+const auto = s => [...(s?.ready ? ['TDS', 'PF', 'ESI'].filter(k => s[k.toLowerCase()]) : []), ...(P.bySlab(s) ? ['PT'] : [])];
+const ptWho = (who, period) => ({ gender: who?.gender, exempt: who?.pt === 'No', period });
 const withoutAuto = (list, s) => { const on = auto(s); return on.length ? list.filter(c => c.type !== 'Deduction' || !on.includes(kindOf(c.item))) : list; };
 // Figures of a finished salary, also when it was made before the automatic deductions were turned on.
 function figuresOf(lines, period, days) {
@@ -162,7 +169,7 @@ function figuresOf(lines, period, days) {
 // The months of the tax year up to p, p itself, and the months still to come on the regular salary.
 function yearMonths(fixed, { variable = [], unpaiddays = 0, p }, ctx, s) {
   const ty = taxYearOf(p.period), months = monthsOf(ty), at = months.indexOf(p.period), who = { ...ctx.who, age: ageOn(ctx.who.dob, p.end), unpaid: unpaiddays }, done = new Map((ctx.past || []).filter(m => m.period !== p.period && months.includes(m.period)).map(m => [m.period, m])), past = [...done.values()].filter(m => m.period < p.period), opening = ctx.opening || {}, base = R.compute(fixed, { variable, unpaiddays, days: p.days }), w = wagesOf(base.lines, p, unpaiddays), rw = wagesOf(R.compute(fixed, { variable: [], unpaiddays: 0, days: p.days }).lines, p, 0), live = { ...s, pf: auto(s).includes('PF') }, handPf = sum(fixed.filter(c => c.type === 'Deduction' && isPf(c.item)), c => c.amount), own = x => (live.pf ? pfOf(x, who, p, live)?.employee || 0 : handPf), ptOf = list => sum(list.filter(l => l.type === 'Deduction' && isPt(l.item)), l => l.amount);
-  const now = { period: p.period, gross: w.gross, basic: w.core, hra: w.hra, pf: own(w), pt: ptOf(base.lines) }, rest = months.slice(at + 1).map(m => done.get(m) || ({ period: m, gross: rw.gross, basic: rw.core, hra: rw.hra, pf: own(rw), pt: ptOf(fixed) }));
+  const now = { period: p.period, gross: w.gross, basic: w.core, hra: w.hra, pf: own(w), pt: ptOf(base.lines) || P.amountFor(w.gross, s, ptWho(who, p.period)) }, rest = months.slice(at + 1).map(m => done.get(m) || ({ period: m, gross: rw.gross, basic: rw.core, hra: rw.hra, pf: own(rw), pt: ptOf(fixed) || P.amountFor(rw.gross, s, ptWho(who, m)) }));
   // Amounts paid earlier in the year outside this screen are spread over the months that have no salary here, so that HRA is right.
   const empty = months.slice(0, at).filter(m => !past.some(x => x.period === m)), share = k => round((Number(opening[k]) || 0) / Math.max(1, empty.length)), before = Number(opening.gross) > 0 && empty.length ? empty.map(m => ({ period: m, gross: share('gross'), basic: share('basic'), hra: share('hra'), pf: share('pf'), pt: share('pt') })) : [];
   return { ty, at, list: [...before, ...past, now, ...rest], w, empty: before.length ? [] : empty, left: 12 - at - [...done.keys()].filter(m => m > p.period).length, deducted: round(sum([...done.values()], m => m.tds) + (Number(opening.tds) || 0)) };
@@ -170,23 +177,28 @@ function yearMonths(fixed, { variable = [], unpaiddays = 0, p }, ctx, s) {
 const endOf = ty => `${Number(ty.slice(0, 4)) + 1}-03-31`;
 /* ctx: { settings, who: { pan, uan, dob, pf, pfbasis, eps, vpf, esi, disability }, declaration, past: figures by month, opening, esicovered } */
 function statutory(fixed, { variable = [], unpaiddays = 0, p }, ctx) {
-  const s = ctx?.settings, on = auto(s); if (!on.length) return { lines: [], detail: null }; const base = R.compute(fixed, { variable, unpaiddays, days: p.days }), who = { ...ctx.who, age: ageOn(ctx.who.dob, p.end), unpaid: unpaiddays, esicovered: ctx.esicovered }, w = wagesOf(base.lines, p, unpaiddays), lines = [], notes = [], add = (item, amount, remarks) => { if (amount > 0) lines.push({ item, group: 'Statutory deductions', kind: 'Statutory', type: 'Deduction', amount, remarks }); };
+  const on = auto(ctx?.settings), s = { ...ctx?.settings, tds: on.includes('TDS'), pf: on.includes('PF'), esi: on.includes('ESI') }; if (!on.length && !P.isOn(s)) return { lines: [], detail: null }; const base = R.compute(fixed, { variable, unpaiddays, days: p.days }), who = { ...ctx.who, age: ageOn(ctx.who.dob, p.end), unpaid: unpaiddays, esicovered: ctx.esicovered }, w = wagesOf(base.lines, p, unpaiddays), lines = [], notes = [], add = (item, amount, remarks) => { if (amount > 0) lines.push({ item, group: 'Statutory deductions', kind: 'Statutory', type: 'Deduction', amount, remarks }); };
   const pf = pfOf(w, who, p, s), esi = esiOf(w, who, p, s); if (pf) { add('PF', pf.employee, `${pf.vpf ? `with voluntary PF ${pf.vpf}, ` : ''}on ${pf.wages}`); if (!who.uan) notes.push('UAN is missing'); } if (esi) { add('ESI', esi.employee, `on ${esi.wages}`); if (!who.esinumber) notes.push('ESI number is missing'); }
+  // An amount typed for this month, or kept in the salary structure, is used in place of the slab.
+  let pt = null; if (P.isOn(s)) { const typed = P.typedIn(base.lines), amount = typed || P.amountFor(w.gross, s, ptWho(who, p.period)); if (!typed) add(P.ITEM, amount, `${s.ptstate} slab, on ${rupee(w.gross)}`); if (typed || (P.bySlab(s) && who.pt !== 'No')) pt = { wages: rupee(w.gross), amount, manual: typed > 0, state: s.ptstate, gender: P.sexOf(who.gender) }; if (P.bySlab(s) && P.split(s) && who.pt !== 'No' && !P.sexOf(who.gender)) notes.push('Gender is missing, so the professional tax slab of men is used'); }
   let tds = null; const own = variable.find(v => v.type === 'Deduction' && isTds(v.item));
   if (s.tds) {
-    const { ty, left, list, empty, deducted: before } = yearMonths(fixed, { variable, unpaiddays, p }, ctx, s), use = claimsInUse(ctx.declaration, p.period, s);
+    const { ty, left, list, empty, deducted: before } = yearMonths(fixed, { variable, unpaiddays, p }, ctx, ctx.settings), use = claimsInUse(ctx.declaration, p.period, s);
     const opts = { age: ageOn(ctx.who.dob, endOf(ty)), settings: s }, year = annual(list, use, opts), other = annual(list, use, { ...opts, regime: use.regime === 'New' ? 'Old' : 'New' }), deducted = round(before + (use.previous?.tds || 0)), m = monthTds({ year, deducted, left, pay: w.gross, pan: who.pan });
     if (!own) add('TDS', m.amount, `${use.regime.toLowerCase()} regime${m.nopan ? ', no PAN' : ''}`); if (!who.pan) notes.push('PAN is missing'); if (empty.length && (!ctx.who.joined || ctx.who.joined < `${empty[empty.length - 1]}-28`)) notes.push(`No salary found for ${empty.length} earlier month${empty.length === 1 ? '' : 's'}`); if (ty > LAST_YEAR) notes.push(`Tax rates of ${LAST_YEAR} are used`); if (use.basis === 'Proofs not approved') notes.push('Tax proofs are not approved');
     tds = { taxyear: ty, amount: own ? own.amount : m.amount, manual: !!own, nopan: m.nopan, regime: use.regime, basis: use.basis, deducted, left, wages: rupee(w.gross), year, other: { regime: other.regime, total: other.total, taxable: other.taxable } };
   }
-  return { lines, detail: { pf, esi, tds, notes } };
+  return { lines, detail: { pf, esi, pt, tds, notes } };
 }
-const compute = (fixed, o, ctx) => { const x = statutory(fixed, o, ctx), c = R.compute(fixed, { variable: o.variable, unpaiddays: o.unpaiddays, days: o.p.days, statutory: x.lines }); return { ...c, statutory: x.lines, detail: x.detail }; };
+// The PF and ESI share of the institution takes the place of a hand-made one while it is worked out by itself.
+const shareKind = v => (/edli|admin/.test(name(v)) ? '' : /\be?pf\b|provident fund/.test(name(v)) ? 'PF' : /\besic?\b|state insurance/.test(name(v)) ? 'ESI' : '');
+function employerOf(list, s, detail) { const on = auto(s), own = (list || []).filter(c => !on.includes(shareKind(c.item))), add = (item, amount) => { if (amount > 0) own.push({ item, group: 'Employer contributions', amount, remarks: 'from Tax and PF setup' }); }; add('Employer PF', detail?.pf?.employer); add('Employer ESI', detail?.esi?.employer); return own; }
+const compute = (fixed, o, ctx) => { const x = statutory(fixed, o, ctx), c = R.compute(fixed, { variable: o.variable, unpaiddays: o.unpaiddays, days: o.p.days, statutory: x.lines }); const employer = employerOf(c.employer, ctx?.settings, x.detail); return { ...c, employer, ctc: R.monthCtc(c.gross, c.lossofpay, employer), statutory: x.lines, detail: x.detail }; };
 // PF and ESI cannot be typed as a variable item while they are automatic; a typed TDS replaces the automatic one.
-const variableProblem = (item, type, s) => { const k = type === 'Deduction' ? kindOf(item) : ''; return ['PF', 'ESI'].includes(k) && auto(s).includes(k) ? `${k} is worked out by itself. Change it in Employee tax details.` : ''; };
+const variableProblem = (item, type, s, fixed = []) => { const k = type === 'Deduction' ? kindOf(item) : ''; if (k === 'PT' && P.typedIn(fixed) > 0) return 'Professional tax is already in the fixed salary'; return ['PF', 'ESI'].includes(k) && auto(s).includes(k) ? `${k} is worked out by itself. Change it in Employee tax details.` : ''; };
 
 /* ---------- employee numbers ---------- */
-const PICKS = { pf: ['Auto', 'Yes', 'No'], pfbasis: ['', 'Ceiling', 'Full'], eps: ['Auto', 'No'], esi: ['Auto', 'No'] };
+const PICKS = { pf: ['Auto', 'Yes', 'No'], pfbasis: ['', 'Ceiling', 'Full'], eps: ['Auto', 'No'], esi: ['Auto', 'No'], pt: ['Auto', 'No'] };
 function cleanPerson(b) {
   const digits = k => text(b?.[k]).replace(/[\s-]/g, ''), v = { pan: digits('pan').toUpperCase(), uan: digits('uan'), pfnumber: text(b?.pfnumber).slice(0, 40), esinumber: digits('esinumber'), dob: text(b?.dob) ? R.dayOf(b.dob) : '', vpf: text(b?.vpf) === '' ? 0 : num(b.vpf), disability: b?.disability === true || /^yes$/i.test(text(b?.disability)), opening: {} }, e = {};
   if (v.pan && !PAN.test(v.pan)) e.pan = 'PAN has 10 characters, like ABCPA1234C'; if (v.uan && !/^\d{12}$/.test(v.uan)) e.uan = 'UAN has 12 digits'; if (v.esinumber && !/^\d{10}$/.test(v.esinumber)) e.esinumber = 'The ESI number has 10 digits';
@@ -214,4 +226,4 @@ function ecr(rows) {
 const ESI_HEAD = ['IP Number \n(10 Digits)', 'IP Name\n( Only alphabets and space )', 'No of Days for which wages paid/payable during the month', 'Total Monthly Wages', ' Reason Code for Zero workings days(numeric only; provide 0 for all other reasons- Click on the link for reference)', ' Last Working Day\n( Format DD/MM/YYYY  or DD-MM-YYYY)'];
 function esiFile(rows) { const errors = [], seen = new Map(), out = rows.map(r => { const n = r.esinumber || ''; if (!/^\d{10}$/.test(n)) errors.push(`${r.employee}: ESI number is missing`); else if (seen.has(n)) errors.push(`${r.employee}: same ESI number as ${seen.get(n)}`); seen.set(n, r.employee); return [n, plainName(r.employee).replace(/[.']/g, ''), r.detail.days, r.wages, 0, '']; }); return { errors, aoa: [ESI_HEAD, ...out] }; }
 
-module.exports = { rupee, kindOf, isTds, isPf, isEsi, isPt, isHra, DEFAULTS, CITIES, cleanSettings, taxYearOf, yearOk, monthsOf, quarterOf, quarterMonths, depositDue, returnDue, forms, FIRST_YEAR, LAST_YEAR, taxOn, CLAIMS, capOf, cleanDeclaration, claimsInUse, annual, monthTds, ageOn, ceilingParts, capped, wagesOf, pfOf, esiOf, halfYear, auto, withoutAuto, figuresOf, yearMonths, endOf, statutory, compute, variableProblem, cleanPerson, cleanChallan, plainName, pfTotals, ecr, esiFile, PAN };
+module.exports = { rupee, kindOf, isTds, isPf, isEsi, isPt, isHra, DEFAULTS, CITIES, cleanSettings, taxYearOf, yearOk, monthsOf, quarterOf, quarterMonths, depositDue, returnDue, forms, FIRST_YEAR, LAST_YEAR, taxOn, slabParts, CLAIMS, capOf, cleanDeclaration, claimsInUse, annual, monthTds, ageOn, ceilingParts, capped, wagesOf, pfOf, esiOf, halfYear, auto, withoutAuto, figuresOf, yearMonths, endOf, statutory, employerOf, compute, variableProblem, cleanPerson, cleanChallan, plainName, pfTotals, ecr, esiFile, PAN };

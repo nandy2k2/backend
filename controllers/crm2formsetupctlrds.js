@@ -15,6 +15,7 @@ const { FormMapping } = require('../Models/crm2configurationds');
 const FormDocument = require('../Models/admissionformdocument');
 const documentRules = require('../utils/admissionDocuments');
 const admissionYears = require('../utils/admissionYears');
+const formPrograms = require('../utils/admissionFormPrograms');
 const setup = require('../services/crm2FormSetup');
 const formAi = require('../services/admissionFormAi');
 const formMail = require('../services/applicationFormMail');
@@ -73,6 +74,9 @@ router.get('/forms/:formid', guard(async (req, res) => {
   res.json({ success: true, form, fields: fields.map(f => ({ ...f, _id: String(f._id) })), criteria: { mandatorycriteria: criteria?.mandatorycriteria || '', validationcriteria: criteria?.validationcriteria || '', ai: criteria?.ai?.provider ? criteria.ai : null }, mappings, documents: documents.map(d => ({ ...d, _id: String(d._id) })) });
 }));
 
+// What applicants see on the first step when the form offers only its linked programs.
+router.get('/forms/:formid/linked-programs', guard(async (req, res) => { const form = await formOf(req.colid, text(req.params.formid)); res.json({ success: true, rows: await formPrograms.linkedPrograms(req.colid, form.formid) }); }));
+
 // Create or update a form with all its fields (in builder order) and its validation criteria.
 router.post('/forms/save', guard(async (req, res) => {
   const colid = req.colid, body = req.body || {}, input = body.form || {};
@@ -83,6 +87,7 @@ router.post('/forms/save', guard(async (req, res) => {
   const meta = { title, level: text(input.level), description: text(input.description).slice(0, 2000), isactive: input.isactive === 'No' ? 'No' : 'Yes', user: req.actor.email };
   // Left out by an older screen: the saved years stay as they are.
   if (input.academicyears !== undefined) Object.assign(meta, admissionYears.cleanYears(input.academicyears, input.defaultacademicyear, (await Program.distinct('year', { colid })).map(text)));
+  if (input.programchoice !== undefined) meta.programchoice = formPrograms.cleanChoice(input.programchoice);
   let form;
   if (text(input.formid)) {
     form = await Form.findOneAndUpdate({ colid, formid: text(input.formid) }, { $set: meta }, { new: true }).lean();
@@ -120,7 +125,7 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
   const [fields, documents, criteria] = await Promise.all([Field.find({ colid, ...formFilter(source.formid) }).sort({ order: 1, createdAt: 1, label: 1 }).lean(), FormDocument.find({ colid, formid: source.formid }).lean(), Criteria.findOne({ colid, formid: source.formid }).lean()]);
   if (!fields.length) throw fail('This form has no fields to copy');
   const user = req.actor.email, fresh = ({ _id, __v, createdAt, updatedAt, ...row }) => ({ ...row, colid, formid });
-  const form = await Form.create({ colid, formid, title, level: body.level === undefined ? source.level : text(body.level), description: source.description, academicyears: source.academicyears, defaultacademicyear: source.defaultacademicyear, isactive: body.active === true ? 'Yes' : 'No', user });
+  const form = await Form.create({ colid, formid, title, level: body.level === undefined ? source.level : text(body.level), description: source.description, academicyears: source.academicyears, defaultacademicyear: source.defaultacademicyear, programchoice: formPrograms.choiceOf(source), isactive: body.active === true ? 'Yes' : 'No', user });
   try {
     await Field.insertMany(fields.map((f, i) => ({ ...fresh(f), order: (i + 1) * 10 })));
     if (documents.length) await FormDocument.insertMany(documents.map(d => ({ ...fresh(d), formname: title, user })));
@@ -131,7 +136,7 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
     await Promise.all([Field, FormDocument, Criteria].map(M => M.deleteMany({ colid, formid }))); await Form.deleteOne({ _id: form._id });
     throw e;
   }
-  res.json({ success: true, message: `${title} created from ${source.title}`, formid });
+  res.json({ success: true, message: `${title} created from ${source.title}${formPrograms.choiceOf(source) === 'Linked' ? '. It shows only linked programs, so assign programs to it.' : ''}`, formid });
 }));
 
 // Application number format of the institution, used by every application form.

@@ -6,7 +6,7 @@ const form = new Schema({
   colid: need, key: { type: String, required: true, unique: true }, title: { type: String, required: true, trim: true }, titlekey: { type: String, required: true },
   heading: String, thanks: String, source: { type: String, required: true }, utmsource: { type: String, required: true },
   // Programs come from Program master for this year.
-  academicyear: { type: String, required: true }, active: { type: Boolean, default: true },
+  academicyear: { type: String, required: true }, colours: { type: Schema.Types.Mixed, default: null }, active: { type: Boolean, default: true },
   email: {
     on: { type: Boolean, default: true }, mailtype: { type: String, enum: ['', 'legacy', 'smtp'], default: '' }, configid: { type: String, default: '' },
     subject: String, body: String, html: String, header: { type: Boolean, default: true }, showlogin: { type: Boolean, default: true }, showcredentials: { type: Boolean, default: true },

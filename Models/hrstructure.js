@@ -42,7 +42,8 @@ status1: {
         type: String
     }
 })
-//
+// Employer contributions of Payroll dashboard 2 (part of CTC, never paid in hand). Kept here so that older salary pages do not add them to the pay.
+hrstructureschema.add({ employer: { type: [mongoose.Schema.Types.Mixed], default: undefined } });
 const hrstructure=mongoose.model('hrstructure',hrstructureschema);
 
 module.exports=hrstructure;

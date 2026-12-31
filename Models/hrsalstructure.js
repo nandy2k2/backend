@@ -54,6 +54,8 @@ status1: {
 //
 hrsalstructureschema.add({appraisalIncrementId:String,appraisalSourceId:String,appraisalReplacedBy:String});
 hrsalstructureschema.add({ paygroup: String, percent: Number, assignmentid: String });
+// Employer contributions of Payroll dashboard 2, the same list on every row of one assignment. They are part of CTC and never paid in hand.
+hrsalstructureschema.add({ employer: { type: [mongoose.Schema.Types.Mixed], default: undefined } });
 const hrsalstructure=mongoose.model('hrsalstructure',hrsalstructureschema);
 
 module.exports=hrsalstructure;

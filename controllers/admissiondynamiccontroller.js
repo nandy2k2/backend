@@ -1,6 +1,7 @@
 const AdmissionFormField = require('./../Models/admissionformfield');
 const { admissionProblem } = require('../services/programAdmission');
 const admissionYears = require('../utils/admissionYears');
+const formPrograms = require('../utils/admissionFormPrograms');
 const { syncApplication } = require('../services/crm2ApplicationLead');
 const applicationFormMail = require('../services/applicationFormMail');
 const { birthDateProblem } = require('../utils/admissionMinimumAge');
@@ -318,7 +319,7 @@ exports.getForm = async (req, res) => {
     const data = await AdmissionDynamicForm.findOne({ colid, formid, isactive: 'Yes' });
     if (!data) return res.status(404).json({ msg: 'Admission form not found' });
     const { years, defaultyear } = admissionYears.yearsOf(data);
-    res.json({ ...data.toObject(), academicyears: years, defaultacademicyear: defaultyear });
+    res.json({ ...data.toObject(), academicyears: years, defaultacademicyear: defaultyear, programchoice: formPrograms.choiceOf(data) });
   } catch (err) {
     res.status(500).json({ msg: err.message });
   }
@@ -386,8 +387,9 @@ exports.getPrograms = async (req, res) => {
     if (req.query.level) filter.level = req.query.level;
 
     const data = await MPrograms.find(filter).sort({ Order: 1, program: 1, programcode: 1 });
+    const linked = await formPrograms.linkedTest(filter.colid, req.query.formid);
 
-    res.json(data);
+    res.json(linked ? data.filter(linked) : data);
   } catch (err) {
     res.status(500).json({ msg: err.message });
   }
@@ -398,6 +400,12 @@ exports.getProgramTypes = async (req, res) => {
     const filter = { colid: Number(req.query.colid) };
     if (req.query.year) filter.year = req.query.year;
     if (req.query.level) filter.level = req.query.level;
+
+    const linked = await formPrograms.linkedTest(filter.colid, req.query.formid);
+    if (linked) {
+      const rows = (await MPrograms.find({ ...filter, type: { $nin: [null, ''] } }).select('year programcode type Order').sort({ Order: 1, type: 1 }).lean()).filter(linked);
+      return res.json([...new Set(rows.map(r => r.type))]);
+    }
 
     const types = await MPrograms.aggregate([
       { $match: { ...filter, type: { $nin: [null, ''] } } },
@@ -420,6 +428,12 @@ exports.getProgramLevels = async (req, res) => {
     const filter = { colid: Number(req.query.colid) };
     if (req.query.year) filter.year = req.query.year;
     if (req.query.type) filter.type = req.query.type;
+
+    const linked = await formPrograms.linkedTest(filter.colid, req.query.formid);
+    if (linked) {
+      const rows = (await MPrograms.find(filter).select('year programcode level').lean()).filter(linked);
+      return res.json([...new Set(rows.map(r => r.level).filter(Boolean))].sort());
+    }
 
     const levels = await MPrograms.distinct('level', filter);
     res.json([...new Set([...levels.filter(Boolean), 'School'])].sort());
@@ -938,6 +952,8 @@ exports.createApplication = async (req, res) => {
 
     const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
     if (closed) return res.status(400).json({ msg: closed });
+    const notOffered = await formPrograms.programProblem(payload);
+    if (notOffered) return res.status(400).json({ msg: notOffered });
     const data = await AdmissionApplication.create(payload);
     const lead = await syncApplication(data);
     const mailStatus = await sendAdmissionConfirmationMail(data);
@@ -985,6 +1001,8 @@ exports.saveDraftApplication = async (req, res) => {
       if (yearClosed) return res.status(400).json({ msg: yearClosed });
       const closed = (current.programcode !== payload.programcode || current.academicyear !== payload.academicyear) && await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
       if (closed) return res.status(400).json({ msg: closed });
+      const notOffered = await formPrograms.programProblem(payload, current);
+      if (notOffered) return res.status(400).json({ msg: notOffered });
       const data = await AdmissionApplication.findOneAndUpdate(
         { _id: id, colid: payload.colid },
         payload,
@@ -999,6 +1017,8 @@ exports.saveDraftApplication = async (req, res) => {
     if (yearClosed) return res.status(400).json({ msg: yearClosed });
     const closed = await admissionProblem(payload.colid, payload.academicyear, payload.programcode);
     if (closed) return res.status(400).json({ msg: closed });
+    const notOffered = await formPrograms.programProblem(payload);
+    if (notOffered) return res.status(400).json({ msg: notOffered });
     const generatedId = new mongoose.Types.ObjectId();
     payload._id = generatedId;
     payload.applicationid = payload.applicationid || String(generatedId);
@@ -1049,6 +1069,8 @@ exports.submitDraftApplication = async (req, res) => {
     payload.applicationnumber = current.applicationnumber || String(req.body.id);
     const yearClosed = req.body.smartform && await admissionYears.yearProblem(AdmissionDynamicForm, payload);
     if (yearClosed) return res.status(400).json({ msg: yearClosed });
+    const notOffered = await formPrograms.programProblem(payload, current);
+    if (notOffered) return res.status(400).json({ msg: notOffered });
 
     const data = await AdmissionApplication.findOneAndUpdate(
       { _id: req.body.id, colid: payload.colid },
