@@ -7,8 +7,9 @@ const safe = v => text(v).replace(/₹\s?/g, 'Rs. ').replace(/Rs\. \)/g, 'Rs.)')
 const money = n => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dated = v => { const d = new Date(v); return v && Number.isFinite(+d) ? new Date(+d + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('/') : ''; };
 const nice = v => (/^\d{4}-\d{2}-\d{2}T/.test(text(v)) ? dated(v) : v), INK = '#0f172a', SOFT = '#64748b', L = 42, W = 511;
-// Colours of the application form. An institution can choose its own (applicationPdfColours.js); the receipt keeps its colours.
+// Colours of the application form and of the fee receipt. An institution can choose its own (applicationPdfColours.js).
 const COLOURS = { institution: INK, accent: '#4338ca', section: '#4338ca', sectiontext: '#ffffff', table: SOFT, tabletext: '#ffffff', label: SOFT, value: INK };
+const RECEIPT = { institution: INK, accent: '#0f766e', table: '#0f766e', tabletext: '#ffffff', total: INK, label: SOFT, value: INK };
 const deps = {
   // PNG or JPG logo of the institution. Without one, or when it cannot be read quickly, the PDF has the name only.
   async logo(url) {
@@ -66,18 +67,18 @@ async function form(view, inst, colours) {
   }, `Application form ${view.number}`, c.label);
 }
 const TYPES = new Map(COLUMNS.counter.map(c => [c[0], c[2]])), ORIGINAL = [['sl', '#'], ['feeitem', 'Fee item'], ['amount', 'Amount (₹)'], ['previousbalance', 'Balance before (₹)'], ['paidamount', 'Paid (₹)'], ['newbalance', 'Balance now (₹)']];
-async function receipt({ receipt: r, institution, note, settings }) {
-  const logo = await logoOf(institution), C = '#0f766e', saved = settings?.counter, list = (saved?.length ? saved.filter(c => c.show && TYPES.has(c.key)) : ORIGINAL.map(([key, label]) => ({ key, label }))).map(c => ({ ...c, type: TYPES.get(c.key) }));
+async function receipt({ receipt: r, institution, note, settings }, colours) {
+  const logo = await logoOf(institution), k = { ...RECEIPT, ...colours }, saved = settings?.counter, list = (saved?.length ? saved.filter(c => c.show && TYPES.has(c.key)) : ORIGINAL.map(([key, label]) => ({ key, label }))).map(c => ({ ...c, type: TYPES.get(c.key) }));
   const cell = (c, x, i) => (c.type === 'index' ? String(i + 1) : c.type === 'money' ? money(x[c.key]) : c.type === 'date' ? dated(x[c.key]) : text(x[c.key]));
   return make(doc => {
-    head(doc, institution, logo, C); doc.font('Helvetica-Bold').fontSize(14).fillColor(C).text(safe(r.heading || 'Fee receipt').toUpperCase(), { width: W }); doc.moveDown(0.4);
-    facts(doc, [['Receipt number', r.receiptno], ['Date', dated(r.paiddate)], ['Applicant', r.student], ['Application number', r.applicationno], ['Program', [r.program, r.programcode && r.programcode !== r.program && `(${r.programcode})`].filter(Boolean).join(' ')], ['Academic year', r.academicyear], ...(settings?.admissionyear ? [[settings.admissionyear, r.admissionyear]] : [])]); doc.moveDown(0.5);
-    if (list.length) grid(doc, list.map(c => ({ label: c.label, num: c.type === 'money' || c.type === 'number', w: c.type === 'index' ? 0.5 : c.key === 'feeitem' ? 2 : 1.3 })), (r.items || []).map((x, i) => list.map(c => cell(c, x, i))), C);
-    room(doc, 90); doc.moveDown(0.8); doc.font('Helvetica-Bold').fontSize(12).fillColor(INK).text(safe(`Total paid: ₹${money(r.totalpaid)}`), L, doc.y, { width: W, align: 'right' }); doc.moveDown(0.6);
-    facts(doc, [['Payment mode', r.paymode], ['Reference number', r.referenceNumber]].filter(f => text(f[1])));
-    if (text(note)) { doc.moveDown(0.5); doc.font('Helvetica').fontSize(9).fillColor(SOFT).text(safe(note), L, doc.y, { width: W }); }
-    if (text(settings?.terms?.text)) { doc.moveDown(0.8); if (settings.terms.title) doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text(safe(settings.terms.title), L, doc.y, { width: W }); doc.font('Helvetica').fontSize(8.5).fillColor(SOFT).text(safe(settings.terms.text), L, doc.y + 2, { width: W }); }
-    doc.moveDown(1.5); room(doc, 20); doc.font('Helvetica').fontSize(8.5).fillColor(SOFT).text('Computer generated receipt', L, doc.y, { width: W });
-  }, `Receipt ${r.receiptno}`);
+    head(doc, institution, logo, k.accent, k.institution, k.label); doc.font('Helvetica-Bold').fontSize(14).fillColor(k.accent).text(safe(r.heading || 'Fee receipt').toUpperCase(), { width: W }); doc.moveDown(0.4);
+    facts(doc, [['Receipt number', r.receiptno], ['Date', dated(r.paiddate)], ['Applicant', r.student], ['Application number', r.applicationno], ['Program', [r.program, r.programcode && r.programcode !== r.program && `(${r.programcode})`].filter(Boolean).join(' ')], ['Academic year', r.academicyear], ...(settings?.admissionyear ? [[settings.admissionyear, r.admissionyear]] : [])], k.label, k.value); doc.moveDown(0.5);
+    if (list.length) grid(doc, list.map(c => ({ label: c.label, num: c.type === 'money' || c.type === 'number', w: c.type === 'index' ? 0.5 : c.key === 'feeitem' ? 2 : 1.3 })), (r.items || []).map((x, i) => list.map(c => cell(c, x, i))), k.table, { headink: k.tabletext, textink: k.value });
+    room(doc, 90); doc.moveDown(0.8); doc.font('Helvetica-Bold').fontSize(12).fillColor(k.total).text(safe(`Total paid: ₹${money(r.totalpaid)}`), L, doc.y, { width: W, align: 'right' }); doc.moveDown(0.6);
+    facts(doc, [['Payment mode', r.paymode], ['Reference number', r.referenceNumber]].filter(f => text(f[1])), k.label, k.value);
+    if (text(note)) { doc.moveDown(0.5); doc.font('Helvetica').fontSize(9).fillColor(k.label).text(safe(note), L, doc.y, { width: W }); }
+    if (text(settings?.terms?.text)) { doc.moveDown(0.8); if (settings.terms.title) doc.font('Helvetica-Bold').fontSize(9).fillColor(k.value).text(safe(settings.terms.title), L, doc.y, { width: W }); doc.font('Helvetica').fontSize(8.5).fillColor(k.label).text(safe(settings.terms.text), L, doc.y + 2, { width: W }); }
+    doc.moveDown(1.5); room(doc, 20); doc.font('Helvetica').fontSize(8.5).fillColor(k.label).text('Computer generated receipt', L, doc.y, { width: W });
+  }, `Receipt ${r.receiptno}`, k.label);
 }
-module.exports = { COLOURS, form, receipt, safe, deps };
+module.exports = { COLOURS, RECEIPT, form, receipt, safe, deps };

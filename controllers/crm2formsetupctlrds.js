@@ -143,9 +143,9 @@ router.post('/forms/:formid/duplicate', guard(async (req, res) => {
 router.get('/application-number', guard(async (req, res) => res.json({ success: true, data: await applicationNumber.read(req.colid) })));
 router.post('/application-number', guard(async (req, res) => res.json({ success: true, message: 'Application number settings saved', data: await applicationNumber.save(req.actor, req.body) })));
 
-// Colours of the filled form PDF that goes with the emails of every form.
+// Colours of the filled form PDF and the fee receipt PDF that go with the emails of every form.
 router.get('/pdf-colours', guard(async (req, res) => res.json({ success: true, data: await pdfColours.read(req.colid) })));
-router.post('/pdf-colours', guard(async (req, res) => res.json({ success: true, message: 'Form PDF colours saved', data: await pdfColours.save(req.actor, req.body) })));
+router.post('/pdf-colours', guard(async (req, res) => res.json({ success: true, message: 'PDF colours saved', data: await pdfColours.save(req.actor, req.body) })));
 router.post('/pdf-colours/preview', guard(async (req, res) => res.json({ success: true, data: await pdfColours.preview(req.colid, req.body) })));
 
 // Automatic emails of a form: registration, submission, application fee, provisional admission fee and entrance test fee.

@@ -5,6 +5,8 @@ const { Schema } = mongoose, need = { type: Number, required: true };
 const form = new Schema({
   colid: need, key: { type: String, required: true, unique: true }, title: { type: String, required: true, trim: true }, titlekey: { type: String, required: true },
   heading: String, thanks: String, source: { type: String, required: true }, utmsource: { type: String, required: true },
+  // Order of the sections on the form. Forms made before this have none and use the usual order.
+  sections: { type: [String], default: undefined },
   // Programs come from Program master for this year.
   academicyear: { type: String, required: true }, colours: { type: Schema.Types.Mixed, default: null }, active: { type: Boolean, default: true },
   email: {

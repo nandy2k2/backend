@@ -76,3 +76,10 @@ test('form colours match the screen rules and are saved, copied to the page and 
   assert.deepEqual(K.clean(K.ORIGINAL), { colours: null, errors: null }); assert.deepEqual(Object.keys(K.clean({ ...K.ORIGINAL, text: '#eee', page: 'red' }).errors).sort(), ['page', 'text']);
   const { _id } = await R.save(actor, { ...base, title: 'Colour form', colours: dark, email: R.startEmail() }), row = await Form.findById(_id).lean(); assert.equal(row.colours.headingend, '#4338ca'); assert.equal((await R.view(row)).colours.card, '#1e293b'); assert.ok((await errorsOf(R.save(actor, { ...base, title: 'Bad colours', colours: { ...dark, text: '#000' }, email: R.startEmail() }))).colours.text);
 });
+test('sections keep the chosen order; old forms and old screens keep working', { skip }, async () => {
+  const usual = ['details', 'program', 'place'], mine = ['program', 'place', 'details']; assert.deepEqual(R.sectionsOf(), usual); assert.deepEqual(R.sectionsOf(['place', 'x', 'place']), ['place', 'details', 'program']);
+  for (const sections of [['program'], [...usual, 'place'], ['program', 'program', 'place'], 'program', null]) assert.match((await errorsOf(R.save(actor, { ...base, title: 'Order', sections, email: R.startEmail() }))).sections, /not complete/);
+  const { _id } = await R.save(actor, { ...base, title: 'Order', sections: mine, email: R.startEmail() }), row = () => Form.findById(_id).lean(); assert.deepEqual((await R.view(await row())).sections, mine); assert.deepEqual((await R.setup(C)).forms.find(f => f._id === _id).sections, mine);
+  await R.save(actor, { ...base, id: _id, title: 'Order', email: R.startEmail() }); assert.deepEqual((await row()).sections, mine, 'without an order the saved one stays');
+  await Form.updateOne({ _id }, { $unset: { sections: 1 } }); assert.deepEqual((await R.view(await row())).sections, usual);
+});

@@ -15,6 +15,9 @@ const START = {
   subject: 'Thank you for your interest in {{program}}',
   html: '<p>Dear {{name}},</p><p>Thank you for your interest in <b>{{program}}</b> at {{institution}} for the academic year {{academicyear}}.</p><p>We have created a login for you. Log in to complete your application, upload documents and follow your admission.</p><p>Our counselor will contact you soon.</p><p>Regards,<br>Admissions, {{institution}}</p>'
 };
+// Sections of the form in the usual order. Every form has all of them; staff only choose the order.
+const SECTIONS = ['details', 'program', 'place'];
+const sectionsOf = v => { const own = [...new Set(Array.isArray(v) ? v : [])].filter(k => SECTIONS.includes(k)); return [...own, ...SECTIONS.filter(k => !own.includes(k))]; };
 const startEmail = () => ({ on: true, mailtype: '', configid: '', subject: START.subject, html: START.html, header: true, showlogin: true, showcredentials: true, colours: null, files: [] });
 
 /* ---------- masters ---------- */
@@ -58,9 +61,11 @@ async function save(actor, b, origin) {
   const colid = actor.colid, id = text(b?.id); if (id && !isId(id)) throw fail('Form not found', null, 404);
   const old = id ? await Form.findOne({ _id: id, colid }).lean() : null; if (id && !old) throw fail('This form was deleted. Close and open the list again.', null, 404);
   const [{ f, errors }, mail] = await Promise.all([check(colid, b, { id }), cleanEmail(colid, b?.email)]); if (Object.keys(mail.errors).length) errors.email = mail.errors;
+  // A page opened before this option was added does not send the order: the saved one stays.
+  if (b?.sections !== undefined && !(Array.isArray(b.sections) && b.sections.length === SECTIONS.length && SECTIONS.every(k => b.sections.includes(k)))) errors.sections = 'The order of the sections is not complete. Close the form and open it again.';
   const paint = Colours.clean(b?.colours); if (paint.errors) errors.colours = paint.errors;
   const first = Object.entries(errors)[0]; if (first) throw fail(first[0] === 'colours' ? `Colours: ${Colours.problem(first[1])}` : first[0] === 'email' ? `Email: ${Object.values(first[1])[0]}` : first[1], errors);
-  const set = { ...f, titlekey: low(f.title), colours: paint.colours, email: mail.email, ...site(origin), updatedby: actor.email }; let row;
+  const set = { ...f, titlekey: low(f.title), colours: paint.colours, sections: sectionsOf(b?.sections ?? old?.sections), email: mail.email, ...site(origin), updatedby: actor.email }; let row;
   try { row = old ? await Form.findOneAndUpdate({ _id: id, colid }, { $set: set }, { new: true }).lean() : (await Form.create({ ...set, colid, key: crypto.randomBytes(16).toString('hex'), createdby: actor.email })).toObject(); }
   catch (e) { if (e.code === 11000) throw fail('Another predesigned form has this title', { title: 'Another predesigned form has this title' }, 409); throw e; }
   if (!row) throw fail('This form was deleted. Close and open the list again.', null, 404);
@@ -83,7 +88,7 @@ async function setup(colid) {
   ]);
   const tokens = [...new Set(forms.flatMap(f => f.email?.files || []))], files = new Map((tokens.length ? await File.find({ colid, token: { $in: tokens } }).select('token name mime size -_id').lean() : []).map(x => [x.token, x])), sort = a => a.map(text).filter(Boolean).sort((x, y) => x.localeCompare(y));
   return { fields: FIELDS, start: startEmail(), sources: sort(sources), utmsources: sort(utmsources), years: yearList, senders, automatic: automatic?.username || '', places,
-    forms: forms.map(f => { const id = String(f._id), n = entries.find(x => x._id === id), m = mails.find(x => x._id === id), e = f.email || {}; return { ...f, _id: id, email: { ...startEmail(), ...e, files: (e.files || []).map(t => files.get(t)).filter(Boolean) }, sender: e.mailtype ? senders.find(s => s.type === e.mailtype && s.id === e.configid)?.username || '' : automatic?.username || '', programs: yearList.find(y => y.year === f.academicyear)?.programs || 0, responses: n?.n || 0, newleads: n?.fresh || 0, last: n?.last || null, sent: m?.sent || 0, notsent: m?.notsent || 0 }; }) };
+    forms: forms.map(f => { const id = String(f._id), n = entries.find(x => x._id === id), m = mails.find(x => x._id === id), e = f.email || {}; return { ...f, _id: id, sections: sectionsOf(f.sections), email: { ...startEmail(), ...e, files: (e.files || []).map(t => files.get(t)).filter(Boolean) }, sender: e.mailtype ? senders.find(s => s.type === e.mailtype && s.id === e.configid)?.username || '' : automatic?.username || '', programs: yearList.find(y => y.year === f.academicyear)?.programs || 0, responses: n?.n || 0, newleads: n?.fresh || 0, last: n?.last || null, sent: m?.sent || 0, notsent: m?.notsent || 0 }; }) };
 }
 // Excel upload: every row is checked first, and nothing is saved while any row is wrong. New forms start with the standard email.
 async function bulk(actor, rows, origin) {
@@ -164,7 +169,7 @@ const emails = async (colid, id) => ({ rows: await Log.find({ colid, formid: awa
 const openForm = async key => (/^[a-f\d]{32}$/.test(text(key)) ? Form.findOne({ key, active: true }).lean() : null);
 async function view(form) {
   const [programs, places, inst] = await Promise.all([programsOf(form.colid, form.academicyear), placesOf(form.colid), Institution.findOne({ colid: form.colid }).select('institutionname logolink').lean()]);
-  return { title: form.title, heading: form.heading || '', academicyear: form.academicyear, colours: form.colours || null, institution: { institutionname: text(inst?.institutionname), logolink: text(inst?.logolink) }, programs, places };
+  return { title: form.title, heading: form.heading || '', academicyear: form.academicyear, colours: form.colours || null, sections: sectionsOf(form.sections), institution: { institutionname: text(inst?.institutionname), logolink: text(inst?.logolink) }, programs, places };
 }
 // A place from the master gets the master's spelling. A typed one (after “Other”) is kept as typed.
 function placeOf(b, rows, errors) {
@@ -212,4 +217,4 @@ async function submit(form, b) {
   setImmediate(() => { send(form, entry, { login }); });
   return { message: form.thanks || 'Thank you for your interest. Our team will contact you soon.', program: program.program, email: !!form.email?.on, loginlink: `/lead-login?colid=${colid}` };
 }
-module.exports = { FIELDS, startEmail, programsOf, placesOf, years, setup, save, remove, bulk, addFile, preview, test, send, resend, responses, emails, openForm, view, submit, inputOf, FILEBYTES };
+module.exports = { FIELDS, SECTIONS, sectionsOf, startEmail, programsOf, placesOf, years, setup, save, remove, bulk, addFile, preview, test, send, resend, responses, emails, openForm, view, submit, inputOf, FILEBYTES };
