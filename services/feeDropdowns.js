@@ -97,4 +97,4 @@ async function upload(actor, rows) {
   for (const { error, ...r } of await checkRows(Number(actor.colid), rows)) { let e = error; const kind = low(r.kind); if (!e) try { await KIND[kind].Model.create(make(actor, kind, r.name, r.description, r.active)); } catch (x) { if (x.code !== 11000) console.error('Fee dropdown upload', x.message); e = x.code === 11000 ? 'Already in the list' : 'Could not be saved. Try again.'; } out.push({ ...r, status: e ? 'Not saved' : 'Saved', error: e }); }
   return out;
 }
-module.exports = { nameError, categoryNames, quotaNames, names, list, summary, add, update, remove, checkRows, upload };
+module.exports = { used, why, nameError, categoryNames, quotaNames, names, list, summary, add, update, remove, checkRows, upload };

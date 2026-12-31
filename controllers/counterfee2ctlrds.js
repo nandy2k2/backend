@@ -193,6 +193,7 @@ exports.postPayment = async (req, res) => {
           referenceNumber: text(req.body.referenceNumber) || text(req.body.paydetails),
           chequenumber: text(req.body.chequenumber),
           paydetails: text(req.body.paydetails),
+          ...(req.body.accounts === true ? { accounts: true } : {}),
           ...(req.body.checkcheque ? { bankname: text(req.body.bankname), chequedate: new Date(text(req.body.chequedate)) } : {}),
           remarks: text(req.body.remarks),
           status: "Pending",

@@ -50,10 +50,11 @@ function rangeOf(b = {}) {
   if (p.from < y.from || p.to > y.to) throw fail(`Choose dates inside financial year ${p.financialyear}`); if (p.from > today) throw fail('The From date cannot be after today');
   const to = p.to > today ? today : p.to; return { financialyear: p.financialyear, from: p.from, to, correct: to };
 }
+// patch: the mode and day of the payment being posted, used by Advanced fee collection.
 // scope { only: ledger ids, number: type => voucher number } is used by the dummy data generator, which must not touch other fees.
 async function compute(colid, range, scope = {}) {
   const [maps, modeRows, accountRows, states] = await Promise.all([flat(colid, 'feemap'), flat(colid, 'feemode'), flat(colid, 'account'), State.find({ colid, ...(scope.only ? { ledgerid: { $in: scope.only } } : {}) }).lean()]);
-  const accounts = new Map(accountRows.map(a => [a.code, a])), modes = new Map(modeRows.map(m => [low(m.paymode), m.account])), left = new Map(states.map(s => [s.ledgerid, s]));
+  const accounts = new Map(accountRows.map(a => [a.code, a])), modes = new Map([...modeRows.filter(m => low(m.paymode) === 'payment gateway').map(m => ['pg', m.account]), ...modeRows.map(m => [low(m.paymode), m.account])]), left = new Map(states.map(s => [s.ledgerid, s]));
   const moves = [], groups = new Map(), problems = []; let outside = 0, unmapped = 0, broken = 0, fees = 0;
   const visit = (id, row, state) => {
     const src = row || state, map = row && selectMap(row, maps), r = movesOf(row, state, map, modes, range), key = `${low(src.feecategory)}|${low(src.feeitem)}`; fees++;
@@ -65,7 +66,7 @@ async function compute(colid, range, scope = {}) {
     if (!bad) for (const m of r.moves) { g[`new${m.field}`] += m.amount; moves.push({ ledgerid: id, ...m, feecategory: g.feecategory, feeitem: g.feeitem }); }
   };
   const cursor = Ledger.find({ colid, ...(scope.only ? { _id: { $in: scope.only } } : {}) }).select('regno student feecategory feeitem academicyear amount paid concession balance refundedamount refunddate refundmode classdate paiddate paymode comments status type feetransferid feetransferretired program').lean().cursor();
-  for await (const row of cursor) { const id = String(row._id); visit(id, row, left.get(id)); left.delete(id); }
+  for await (const found of cursor) { const row = { ...found, ...scope.patch }, id = String(row._id); visit(id, row, left.get(id)); left.delete(id); }
   for (const [id, s] of left) if (FIELDS.some(f => s[f])) visit(id, null, s);
   moves.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : FIELDS.indexOf(a.field) - FIELDS.indexOf(b.field) || a.ledgerid.localeCompare(b.ledgerid)));
   const vouchers = []; let last; // at most 2000 fees in one voucher
@@ -102,19 +103,19 @@ async function write(actor, range, c, hold, scope = {}) {
     try {
       for (const v of c.vouchers) {
         const total = v.moves.reduce((t, m) => t + m.amount, 0), lines = linesOf(v.moves); let voucher = null;
-        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: v.type || typeOf(v.field, total), date: v.date, reference: '', narration: v.narration || `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = scope.number ? scope.number(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
+        if (lines.length) { voucher = engine.validateVoucher({ vouchertype: v.type || typeOf(v.field, total), date: v.date, reference: v.reference || '', narration: v.narration || `${LABEL[v.field]}: ${v.moves.length} ${v.moves.length === 1 ? 'fee' : 'fees'}`, lines, reversalof: '', reversedby: '', source: 'fees', run }, c.accounts); voucher.voucherno = scope.number ? scope.number(voucher.vouchertype) : await nextNumber(colid, voucher.financialyear, voucher.vouchertype); }
         await tx(async session => {
           await hold(session); const row = voucher && await addVoucher(actor, voucher, session, 'Fee posting');
           const r = await State.bulkWrite(v.moves.map(m => ({ updateOne: { filter: { colid, ledgerid: m.ledgerid, ...(m.prev ? { [m.field]: m.prev } : { [m.field]: { $in: [0, null] } }) }, update: { $set: { [m.field]: m.next, acc: m.acc, feecategory: m.feecategory, feeitem: m.feeitem, program: m.program, ...(m.programcode ? { programcode: m.programcode } : {}), ...(m.bank ? { bank: m.bank } : {}) } }, upsert: !m.prev } })), { session });
           if (r.matchedCount + r.upsertedCount !== v.moves.length) throw fail('The fees changed while posting. Check again.', 409);
-          await Batch.create([{ colid, run, ...(scope.source ? { source: scope.source } : {}), from: range.from, to: range.to, date: v.date, field: v.field, voucherid: row ? String(row._id) : '', voucherno: voucher?.voucherno || '', vouchertype: voucher?.vouchertype || '', amount: rs(total), actor: actorName(actor), items: v.moves.map(m => ({ ledgerid: m.ledgerid, prev: m.prev, next: m.next, prevbank: m.prevbank })) }], { session });
+          await Batch.create([{ colid, run, ...(scope.source ? { source: scope.source } : {}), ...(scope.ref ? { ref: scope.ref } : {}), from: range.from, to: range.to, date: v.date, field: v.field, voucherid: row ? String(row._id) : '', voucherno: voucher?.voucherno || '', vouchertype: voucher?.vouchertype || '', amount: rs(total), actor: actorName(actor), items: v.moves.map(m => ({ ledgerid: m.ledgerid, prev: m.prev, next: m.next, prevbank: m.prevbank })) }], { session });
         }); if (voucher) made++;
       }
     } catch (e) { if (made) throw fail(`${made} vouchers were posted before this problem: ${e.message} Check again to post the rest.`, e.status || 500); throw e; }
     return { run, vouchers: made, fees: c.moves.length };
 }
 async function runs(colid) {
-  const rows = await Batch.aggregate([{ $match: { colid } }, { $sort: { createdAt: 1 } }, { $project: { items: { $size: '$items' }, run: 1, source: 1, from: 1, to: 1, date: 1, field: 1, voucherno: 1, voucherid: 1, vouchertype: 1, amount: 1, actor: 1, undone: 1, undoneby: 1, createdAt: 1 } }, { $group: { _id: '$run', at: { $min: '$createdAt' }, source: { $first: '$source' }, from: { $first: '$from' }, to: { $first: '$to' }, actor: { $first: '$actor' }, open: { $sum: { $cond: ['$undone', 0, 1] } }, fees: { $sum: '$items' }, undoneby: { $max: '$undoneby' }, vouchers: { $push: { date: '$date', field: '$field', voucherno: '$voucherno', voucherid: '$voucherid', vouchertype: '$vouchertype', amount: '$amount', undone: '$undone', fees: '$items' } } } }, { $sort: { at: -1 } }, { $limit: 100 }], { allowDiskUse: true });
+  const rows = await Batch.aggregate([{ $match: { colid } }, { $sort: { createdAt: 1 } }, { $project: { items: { $size: '$items' }, run: 1, source: 1, ref: 1, from: 1, to: 1, date: 1, field: 1, voucherno: 1, voucherid: 1, vouchertype: 1, amount: 1, actor: 1, undone: 1, undoneby: 1, createdAt: 1 } }, { $group: { _id: '$run', at: { $min: '$createdAt' }, source: { $first: '$source' }, ref: { $first: '$ref' }, from: { $first: '$from' }, to: { $first: '$to' }, actor: { $first: '$actor' }, open: { $sum: { $cond: ['$undone', 0, 1] } }, fees: { $sum: '$items' }, undoneby: { $max: '$undoneby' }, vouchers: { $push: { date: '$date', field: '$field', voucherno: '$voucherno', voucherid: '$voucherid', vouchertype: '$vouchertype', amount: '$amount', undone: '$undone', fees: '$items' } } } }, { $sort: { at: -1 } }, { $limit: 300 }], { allowDiskUse: true });
   const latest = rows.find(r => r.open); return rows.map(r => ({ ...r, canundo: r === latest }));
 }
 // Only the latest posting can be undone, so that the remembered amounts always go back one step.
@@ -150,4 +151,4 @@ async function overview(colid) {
   const p = posted[0] || {}, l = refunded[0] || {}, st = Object.fromEntries(states.map(s => [s._id, s]));
   return { maps, modes, fees: l.fees || 0, postedfees: p.fees || 0, paid: l.paid || 0, postedpaid: rs(p.paid || 0), refunded: l.refunded || 0, postedrefunded: rs(p.refunded || 0), lastto: last?.to || '', waiting: (st.Submitted?.count || 0) + (st['In Review']?.count || 0), topay: st.Approved?.count || 0, topayamount: st.Approved?.amount || 0, refundspaid: st.Paid?.count || 0 };
 }
-module.exports = { day, rangeOf, locked, write, lists, selectMap, movesOf, linesOf, typeOf, preview, post, runs, undo, refunds, overview };
+module.exports = { day, rangeOf, compute, locked, write, lists, selectMap, movesOf, linesOf, typeOf, preview, post, runs, undo, refunds, overview };

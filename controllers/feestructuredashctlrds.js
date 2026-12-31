@@ -58,6 +58,8 @@ router.use('/admission-fees', require('./admissionFees').staff);
 router.use('/advanced', require('./feeStructureAdvanced'));
 router.use('/dropdowns', require('./feeDropdowns'));
 router.use('/ledger-mapping', require('./feeLedgerMapping'));
+// Advanced fee collection asks for the accounting entries of the receipt it just made.
+router.post('/accounts/post', counterQr.run(async (req, res) => res.json(await require('../services/feeAutoPost').postReceipt({ ...req.actor, colid: req.colid }, req.body?.transactionid))));
 router.get('/receipt/:transactionid', counterQr.run(async (req, res) => res.json(await counterQr.receiptOf(req.colid, req.params.transactionid))));
 
 // Masters and programs for the editors.

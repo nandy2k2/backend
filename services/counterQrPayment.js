@@ -92,7 +92,7 @@ async function create(actor, body = {}, extra = {}) {
   // The credit is set aside while the QR code is open, with an hour to spare for a slow payment.
   if (creditP) await credits.hold(colid, credits.ofStudent(student), `${transactionid}-CR`, creditP, new Date(+expiresAt + 3600000));
   try { return (await Qr.create({ colid, token, transactionid, ...(creditP ? { creditamount: creditP / 100 } : {}), studentid: String(student._id), student: student.name, regno: student.regno, email: student.email, phone: student.phone, program: student.program, programcode,
-    items: rows, amount, gateway: gateway.key, origin, remarks, ...extra, expiresAt, createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject(); }
+    items: rows, amount, gateway: gateway.key, origin, remarks, ...(body.accounts === true && !extra.channel ? { accounts: true } : {}), ...extra, expiresAt, createdby: actor.email, createdbyname: actor.name, history: [{ action: 'Created', by: actor.email, at: new Date() }] })).toObject(); }
   catch (e) { if (creditP) await credits.release(colid, `${transactionid}-CR`); throw e; }
 }
 const link = r => (r.channel === 'Student' ? `${r.origin}${r.returnpath}?payment=${r.token}` : `${r.origin}/counter-fee-pay?token=${r.token}`);
@@ -100,7 +100,7 @@ const how = r => (r.channel === 'Student' ? 'online payment' : 'QR payment'), ac
 const statusOf = r => (r.status === 'Waiting' && new Date(r.expiresAt) <= new Date() ? 'Expired' : r.status);
 // What staff screens get.
 const view = r => ({ _id: String(r._id), student: r.student, regno: r.regno, items: r.items, amount: r.amount, kind: r.kind || 'Fees', channel: r.channel || 'Counter', creditamount: r.creditamount || 0, gateway: NAMES[r.gateway], status: statusOf(r), url: link(r), local: /^https?:\/\/(localhost|127\.|\[::1\])/i.test(r.origin), opened: r.attempts?.length > 0,
-  transactionid: r.status === 'Posted' ? r.transactionid : '', gatewayref: r.gatewayref || '', paidAt: r.paidAt || null, problem: r.problem || '', note: r.note || '', remarks: r.remarks || '', expiresAt: r.expiresAt, createdAt: r.createdAt, createdbyname: r.createdbyname || r.createdby || '' });
+  transactionid: r.status === 'Posted' ? r.transactionid : '', accounting: r.accounting || null, gatewayref: r.gatewayref || '', paidAt: r.paidAt || null, problem: r.problem || '', note: r.note || '', remarks: r.remarks || '', expiresAt: r.expiresAt, createdAt: r.createdAt, createdbyname: r.createdbyname || r.createdby || '' });
 
 /* ---------- payer opens checkout ---------- */
 async function start(row, req) {
@@ -229,7 +229,9 @@ async function post(row) {
     }
   } finally { await session.endSession(); }
   for (const id of changed) { try { await require('./examRollPayments').ledgerChanged(await Ledger.findById(id).lean()); } catch (e) { console.error('Exam roll update after QR payment', e.message); } }
-  return Qr.findById(row._id).lean();
+  const now = await Qr.findById(row._id).lean();
+  if (now?.status === 'Posted' && now.accounts && !now.accounting) { const accounting = await require('./feeAutoPost').postReceipt({ colid: now.colid, email: now.createdby, name: now.createdbyname }, now.transactionid); return Qr.findByIdAndUpdate(now._id, { $set: { accounting } }, { new: true }).lean(); }
+  return now;
 }
 
 /* ---------- staff actions ---------- */

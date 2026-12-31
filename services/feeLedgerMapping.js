@@ -22,7 +22,9 @@ function ledgerError(type, code, accounts) {
 function finder(maps, accounts) {
   const m = new Map(maps.map(x => [keyOf(x), x])), ok = x => x && !ledgerError(x.type, x.account, accounts);
   const pick = list => { for (const [programcode, feeitem, paymode, type] of list) { const x = m.get(keyOf({ type, programcode, feeitem, paymode })); if (ok(x)) return { account: x.account, from: low(x.programcode) ? 'program' : 'all', feeitem: x.feeitem, id: String(x._id || '') }; } return null; };
-  return { own: x => m.get(keyOf(x)), fee: (code, item) => pick([...(low(code) ? [[code, item, '', 'fee']] : []), ['', item, '', 'fee']]), mode: (code, item, mode) => pick([...(low(code) ? [[code, item, mode, 'mode'], [code, '', mode, 'mode']] : []), ['', item, mode, 'mode'], ['', '', mode, 'mode']]) };
+  // Online payments are saved as PG; they may be mapped under either name.
+  const alias = f => (code, item, mode) => f(code, item, mode) || (low(mode) === 'pg' ? f(code, item, 'Payment gateway') : null);
+  return { own: x => m.get(keyOf(x)), fee: (code, item) => pick([...(low(code) ? [[code, item, '', 'fee']] : []), ['', item, '', 'fee']]), mode: alias((code, item, mode) => pick([...(low(code) ? [[code, item, mode, 'mode'], [code, '', mode, 'mode']] : []), ['', item, mode, 'mode'], ['', '', mode, 'mode']])) };
 }
 // Program code of a fee: its own code, else the program name, else the student's program.
 async function programsOf(colid) {
@@ -106,11 +108,12 @@ async function upload(actor, rows) { const list = await checkRows(Number(actor.c
 
 /* ---------- analyse and post ---------- */
 const listOf = v => new Set((Array.isArray(v) ? v : []).map(low));
-async function compute(colid, b = {}) {
-  const range = Post.rangeOf(b), wantP = listOf(b.programs), wantM = listOf(b.modes), [maps, accountRows, states, progs] = await Promise.all([Map_.find({ colid }).lean(), accountsOf(colid), State.find({ colid }).lean(), programsOf(colid)]);
+// scope is set only by the server: only = these ledger entries, patch = the mode and day of the payment being posted.
+async function compute(colid, b = {}, scope = {}) {
+  const range = Post.rangeOf(b), wantP = listOf(b.programs), wantM = listOf(b.modes), [maps, accountRows, states, progs] = await Promise.all([Map_.find({ colid }).lean(), accountsOf(colid), State.find({ colid, ...(scope.only ? { ledgerid: { $in: scope.only } } : {}) }).lean(), programsOf(colid)]);
   const accounts = new Map(accountRows.map(a => [a.code, a])), find = finder(maps, accounts), left = new Map(states.map(s => [s.ledgerid, s])), touched = states.filter(s => s.paid || s.refunded).map(s => s.ledgerid);
   const money = { $or: [{ paid: { $nin: [0, null] } }, { refundedamount: { $nin: [0, null] } }, { amount: { $lt: 0 } }] }, fields = 'regno student feecategory feeitem academicyear semester amount paid concession balance refundedamount refunddate refundmode classdate paiddate paymode comments status type feetransferid feetransferretired program programcode';
-  const rows = await Ledger.find({ colid, ...money }).select(fields).lean(), got = new Set(rows.map(r => String(r._id))), rest = touched.filter(id => !got.has(id)); for (let i = 0; i < rest.length; i += 5000) for (const r of await Ledger.find({ colid, _id: { $in: rest.slice(i, i + 5000) } }).select(fields).lean()) { rows.push(r); got.add(String(r._id)); }
+  const rows = (await Ledger.find({ colid, ...money, ...(scope.only ? { _id: { $in: scope.only } } : {}) }).select(fields).lean()).map(r => ({ ...r, ...scope.patch })), got = new Set(rows.map(r => String(r._id))), rest = touched.filter(id => !got.has(id)); for (let i = 0; i < rest.length; i += 5000) for (const r of await Ledger.find({ colid, _id: { $in: rest.slice(i, i + 5000) } }).select(fields).lean()) { rows.push(r); got.add(String(r._id)); }
   const students = await studentsOf(colid, rows.filter(r => !word(r.programcode) && !progs.byName.get(low(r.program))).map(r => word(r.regno)));
   const moves = [], list = [], done = { count: 0, amount: 0 }; let outside = 0;
   const visit = (id, row, state) => {

@@ -15,6 +15,8 @@ const schema = new mongoose.Schema({
   gatewayref: String, paidref: String, paidAt: Date, problem: String, note: String, history: { type: Array, default: [] },
   // Student = paid from the student's own login; they return to returnpath instead of the counter page.
   channel: { type: String, enum: ['Counter', 'Student'], default: 'Counter' }, returnpath: String,
+  // accounts = also make the accounting entries (Advanced fee collection); accounting = what was posted.
+  accounts: Boolean, accounting: Object,
   createdby: String, createdbyname: String
 }, { timestamps: true });
 schema.index({ colid: 1, createdAt: -1 });

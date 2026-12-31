@@ -11,11 +11,5 @@ router.post('/post', run(async (req, res) => res.json(await M.post(req.actor, re
 router.get('/history', run(async (req, res) => res.json({ rows: await M.runs(req.colid) })));
 router.post('/undo', run(async (req, res) => res.json(await M.undo(req.actor, req.body?.run))));
 // A new ledger in the chart of accounts, with the same checks as Financial Accounting.
-router.post('/account', run(async (req, res) => {
-  const Record = require('../Models/finledgerds'), Audit = require('../Models/finledgerauditds'), { actorName } = require('../services/finLedgerStore'), who = actorName(req.actor), b = req.body || {};
-  const data = await require('./finLedger').normalize(req, 'account', { code: b.code, name: b.name, nature: b.nature, subtype: b.subtype, group: b.group, cashflow: 'Operating', opening: 0, openingtype: 'Dr', active: 'Yes' });
-  const row = await Record.create({ colid: req.colid, module: 'fa', kind: 'account', key: data.code.toLowerCase(), data, createdBy: who, updatedBy: who });
-  await Audit.create({ colid: req.colid, module: 'fa', kind: 'account', recordid: String(row._id), label: data.code, action: 'Create', actor: who, reason: 'Added from Ledger mapping', before: null, after: data });
-  res.json({ account: { code: data.code, name: data.name, nature: data.nature, subtype: data.subtype, active: 'Yes' } });
-}));
+router.post('/account', run(async (req, res) => res.json({ account: await require('../services/ledgerAccount').addAccount({ ...req.actor, colid: req.colid }, req.body) })));
 module.exports = router;

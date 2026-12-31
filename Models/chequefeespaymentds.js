@@ -58,6 +58,8 @@ const ChequeFeesPaymentSchema = new mongoose.Schema({
   creditamount: Number,
   // A miscellaneous fee has no ledger entry yet: it is made, with this ledgerid, when the cheque is realised.
   newledger: Boolean,
+  // Collected in Advanced fee collection: the accounting entries are made when the cheque is realised.
+  accounts: Boolean,
   misctype: String,
   noofitems: Number,
   unitamount: Number,

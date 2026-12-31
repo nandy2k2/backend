@@ -112,9 +112,9 @@ async function accountsOf(colid, b) {
   const Account = require('../Models/accountds'), [d, c] = await Promise.all([debit, credit].map(_id => Account.findOne({ _id, colid }).lean())); if (!d || !c) throw fail('Choose the accounts from the list'); return { debit: d, credit: c };
 }
 async function realise(actor, key, { date, remarks = '', via = 'Manual', bankreference = '', statementnote = '', accounts = null } = {}) {
-  const colid = Number(actor.colid), changed = [], day = C.day(date); if (remarks.length > 300) throw fail('Remarks can have at most 300 letters');
+  const colid = Number(actor.colid), changed = [], day = C.day(date); let receiptid = ''; if (remarks.length > 300) throw fail('Remarks can have at most 300 letters');
   await C.tx(async session => {
-    changed.length = 0; const at = new Date(), found = await Cheque.find(query(colid, key)).sort({ _id: 1 }).session(session).lean(); if (!found.length) throw fail('Cheque not found', 404);
+    changed.length = 0; receiptid = ''; const at = new Date(), found = await Cheque.find(query(colid, key)).sort({ _id: 1 }).session(session).lean(); if (!found.length) throw fail('Cheque not found', 404);
     const rows = found.filter(r => state(r.status) === 'Pending'), f = rows[0]; if (!rows.length) throw fail(`This cheque is already ${state(found[0].status).toLowerCase()}`, 409);
     const dated = Cheque.chequeDateOf(f); if (dated && shown(day) < shown(dated)) throw fail(`The cheque is dated ${shown(dated).split('-').reverse().join('/')}. Choose that day or later.`);
     const txid = `CHQR-${colid}-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, items = [], after = new Map(), journals = []; let over = 0;
@@ -141,13 +141,17 @@ async function realise(actor, key, { date, remarks = '', via = 'Manual', bankref
       await C.add({ colid, ...C.identity(s, ''), ...Object.fromEntries(['academicyear', 'admissionyear', 'regulation', 'program', 'programcode', 'semester', 'section'].map(k => [k, text(f[k]) || text(s[k])])), feegroup: 'Ad hoc fee', feecategory: f.feecategory || 'Fees', feeitem: f.feeitem || 'Fees', amount: over / 100, paymode: 'Cheque', chequenumber: f.chequenumber || '', reference: '', paydetails: f.paydetails || '', remarks: 'Cheque amount above the fee balance', datepaid: day, source: 'Cheque', sourceref: `cheque:${colid}:${txid}`, collectedby: actor.email, collectedbyname: actor.name }, s, session, `${txid}-CR`);
     }
     if (posted) await Receipt.create([{ colid, transactionid: txid, ...(f.misctype ? { misctype: f.misctype } : {}), paiddate: day, paymode: 'Cheque', referenceNumber: f.referenceNumber && f.referenceNumber !== f.paydetails ? f.referenceNumber : f.chequenumber || '', chequenumber: f.chequenumber || '', paydetails: f.paydetails || '', remarks: remarks || f.remarks || '', transactionremarks: remarks || f.remarks || '', collectedby: f.collectedby || actor.email, collectedbyname: f.collectedbyname || actor.name, totalpaid: items.reduce((t, i) => t + paise(i.paidamount), 0) / 100, ...Object.fromEntries(PERSON.map(k => [k, f[k] || ''])), items }], { session });
+    if (posted && rows.some(r => r.accounts)) receiptid = txid;
     for (const r of rows) {
       const done = await Cheque.updateOne({ _id: r._id, colid, status: r.status ?? null }, { $set: { status: 'Paid', chequerealizeddate: day, realizedby: actor.email, realizedbyname: actor.name || actor.email, realisedvia: via, bankreference, statementnote: statementnote.slice(0, 500), ...(remarks ? { remarks } : {}), ...(posted ? { feereceiptid: txid } : over ? { feereceiptid: `${txid}-CR` } : {}), ...(after.get(String(r._id)) || {}) }, $push: { chequehistory: note(actor, via === 'Manual' ? 'Realised by hand' : 'Realised from the bank statement', [remarks, over && `₹${over / 100} moved to the credit ledger`].filter(Boolean).join('. ')) } }, { session });
       if (done.matchedCount !== 1) throw fail('This cheque changed. Open it again.', 409);
     }
     if (journals.length) await require('../Models/mjournal2').insertMany(journals, { session });
   });
-  await C.afterLedger(changed); return get(colid, key);
+  await C.afterLedger(changed);
+  // The accounting entries of a cheque taken in Advanced fee collection. The older journal above is used only when its accounts were chosen.
+  if (receiptid && !accounts) await require('./feeAutoPost').postReceipt(actor, receiptid);
+  return get(colid, key);
 }
 async function accept(actor, b = {}) { const keys = keysOf(b.keys), date = text(b.realiseddate), remarks = text(b.remarks), accounts = await accountsOf(Number(actor.colid), b); C.day(date); return each(keys, key => realise(actor, key, { date, remarks, accounts })); }
 

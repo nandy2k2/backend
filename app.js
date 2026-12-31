@@ -144,6 +144,7 @@ app.use('/api/v2/university-setup', require('./controllers/universitysetupctlrds
 app.use('/api/v2/practical-batch-assignment', require('./controllers/practicalBatchAssignment'));
 app.use('/api/v2/section-master', require('./controllers/sectionMaster'));
 app.use('/api/v2/category-master', require('./controllers/categoryMaster'));
+app.use('/api/v2/user-masters', require('./controllers/userMasters'));
 app.use('/api/v2/menu-system', require('./controllers/menuSystem'));
 app.use('/api/v2/linked-usernames', require('./controllers/linkedUsernames'));
 app.use('/api/v2/role-allocation', require('./controllers/roleAllocation'));
