@@ -7537,6 +7537,9 @@ app.use('/api/v2/crm2-lead-admin', require('./controllers/crm2leadadminctlrds').
 app.use('/api/v2/crm2-doc-approval', require('./controllers/crm2docapprovalctlrds'));
 app.use('/api/v2/crm2-form-setup', require('./controllers/crm2formsetupctlrds'));
 app.use('/api/v2/crm2-enrollment', require('./controllers/crm2Enrollment'));
+app.use('/api/v2/crm2-outreach', require('./controllers/crm2Outreach').router);
+app.use('/api/v2/public/crm2-outreach', require('./controllers/crm2Outreach').publicRouter);
+require('./services/crm2Outreach').startScheduler();
 app.use('/api/v2/crm2-admission-office', require('./controllers/crm2admissionofficectlrds'));
 require('./services/crm2DocApprovalMail').startReminderScheduler();
 app.use('/api/v2/public/crm2-lead-pay', require('./controllers/crm2leadadminctlrds').publicRouter);
@@ -7565,6 +7568,7 @@ app.use('/api/v2/student-notices', require('./controllers/studentNotices'));
 app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordinator'));
 app.use('/api/v2/payroll-dashboard-2', require('./controllers/payrollDashboard2'));
 app.use('/api/v2/my-salary-tax', require('./controllers/mySalaryTax'));
+app.use('/api/v2/my-payslip', require('./controllers/myPayslip'));
 app.use('/api/v2/recruitment-dashboard', require('./controllers/recruitDash'));
 app.use('/api/v2/public/recruitment', require('./controllers/recruitPublic').open);
 app.use('/api/v2/recruitment-panel', require('./controllers/recruitPublic').panel);

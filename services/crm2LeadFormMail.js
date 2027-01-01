@@ -69,7 +69,7 @@ function render(t, values) {
   const fill = (s, f) => s.replace(TOKEN, (_, k) => f(k.toLowerCase(), values[k.toLowerCase()] ?? ''));
   const link = /^https?:\/\//i.test(values.loginlink || '') ? values.loginlink : '', apply = /^https?:\/\//i.test(values.applicationlink || '') ? values.applicationlink : '';
   const buttons = [t.showlogin && link && [link, 'Log in', c.button], t.showapply && apply && [apply, 'Open application form', c.button2]].filter(Boolean);
-  // bodyhtml: a message designed in the email editor, already cleaned and filled in.
+  // bodyhtml: a message designed in the email editor, already cleaned and filled in. footer: other small print, or '' for none.
   const body = t.bodyhtml ?? fill(esc(t.body), (k, v) => (k === 'loginlink' && link ? `<a href="${esc(link)}" style="color:${c.link};font-weight:600">${esc(link)}</a>` : esc(v))).replace(/\n/g, '<br>');
   const row = (k, v) => `<tr><td style="padding:10px 16px;color:#64748b;width:34%">${k}</td><td style="padding:10px 16px;font-weight:700;font-family:Consolas,Menlo,monospace;word-break:break-all">${esc(v)}</td></tr>`;
   const html = `<!doctype html><html><body style="margin:0;background:${c.page};font-family:Segoe UI,Roboto,Arial,sans-serif;color:${c.text}">
@@ -79,7 +79,7 @@ ${t.header === false ? '' : `<tr><td style="padding:24px 28px;background:${c.ban
 <tr><td style="padding:26px 28px;font-size:15px;line-height:1.6;color:${c.text}">${body}
 ${t.showcredentials ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;font-size:14px;color:#0f172a">${row('Username', values.username)}${row('Password', values.password)}</table>` : ''}
 ${buttons.length ? `<div style="margin-top:22px">${buttons.map(([to, label, color]) => `<a href="${esc(to)}" style="display:inline-block;margin:0 10px 10px 0;padding:13px 26px;background:${color};color:${c.buttontext};text-decoration:none;border-radius:10px;font-weight:700">${label}</a>`).join('')}</div>` : ''}
-<p style="margin:26px 0 0;font-size:12px;color:#94a3b8">You receive this automatic email because this address was entered on “${esc(values.form)}”.</p>
+${t.footer ?? `<p style="margin:26px 0 0;font-size:12px;color:#94a3b8">You receive this automatic email because this address was entered on “${esc(values.form)}”.</p>`}
 </td></tr></table></td></tr></table></body></html>`;
   const plain = [fill(t.body, (_, v) => v), t.showcredentials && `Username: ${values.username}\nPassword: ${values.password}`, ...buttons.map(([to, label]) => `${label}: ${to}`)].filter(Boolean).join('\n\n');
   return { subject: fill(t.subject, (_, v) => v).replace(/\s+/g, ' ').trim(), html, text: plain };

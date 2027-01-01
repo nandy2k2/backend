@@ -23,6 +23,7 @@ async function addVoucher(actor, voucher, session, reason = '') {
 // Vouchers used elsewhere cannot be edited, deleted or (fee postings) reversed by hand.
 async function protectVoucher(colid, row, reversing = false) {
   if (row.data.source === 'fees') throw fail('This voucher was made by fee posting. Correct the fee and post again, or undo the posting under Fees mapping and posting.', 409);
+  if (row.data.source === 'payroll') throw fail('This voucher was made by Payroll processing in Payroll dashboard 2. Undo the payment there instead.', 409);
   if (!reversing && await Record.exists({ colid, kind: 'bankline', void: false, 'data.vouchers': String(row._id) })) throw fail('This voucher is matched to a bank statement line. Undo the match in Bank reconciliation first.', 409);
 }
 module.exports = { fail, actorName, nextNumber, tx, addVoucher, protectVoucher };

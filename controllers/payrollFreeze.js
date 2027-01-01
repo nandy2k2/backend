@@ -45,6 +45,7 @@ function build(router, { run, fail, oid, checked, period, map, record, monthRows
     const hold = await Slip.findOneAndUpdate({ _id: id, colid: a.colid, status: 'Processed', batchid: '' }, { $set: { batchid: 'paying', claimedat: new Date() } }, { new: true }).lean(); if (!hold) throw fail('This salary is in an open NEFT file, or it is being changed. Mark the file as paid or cancel it first.', 409);
     const added = []; let hr = [];
     try {
+      if (hold.payrunid) throw fail('The payment of this salary is processed. Undo it in Payroll processing first, or reverse a part in a later month.', 409);
       if (await HrSalary.exists({ colid: a.colid, payrollslipid: hold._id, paystatus: 'Settlement transferred' })) throw fail('This salary is part of a final settlement', 409);
       const n = A.planAdjust(hold, changes, { reason, user: a.email, withpassword }); if (Object.keys(n.errors).length) throw fail(Object.values(n.errors)[0], 400, { errors: n.errors }); if (n.error) throw fail(n.error, 409);
       const who = { colid: a.colid, empid: hold.empid, employee: hold.employee, department: hold.department, designation: hold.designation }, date = R.today(), like = await HrSalary.findOne({ colid: a.colid, payrollslipid: hold._id }).lean();

@@ -95,4 +95,4 @@ async function receipt({ receipt: r, institution, note, settings }, colours, lay
     doc.moveDown(1.5); room(doc, 20); doc.font('Helvetica').fontSize(8.5).fillColor(k.label).text('Computer generated receipt', L, doc.y, { width: W });
   }, `Receipt ${r.receiptno}`, k.label, lay.footer);
 }
-module.exports = { COLOURS, RECEIPT, LAYOUT, SIZES, logoOf, form, receipt, safe, deps };
+module.exports = { make, receiptHead, facts, bar, grid, room, money, dated, COLOURS, RECEIPT, LAYOUT, SIZES, logoOf, form, receipt, safe, deps };

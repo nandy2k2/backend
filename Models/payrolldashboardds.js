@@ -16,7 +16,9 @@ const slip = new Schema({
   // CTC of the month = earnings - loss of pay + what the institution pays for the employee.
   employer: { type: [share], default: [] }, ctc: Number, adjustments: { type: [adjustment], default: [] },
   status: { type: String, enum: ['Draft', 'Processing', 'Processed'], default: 'Draft' }, claimedat: Date,
-  paid: { type: Number, default: 0 }, paydate: { type: String, default: '' }, batchid: { type: String, default: '' }, processedby: String, processedat: Date, user: String
+  paid: { type: Number, default: 0 }, paydate: { type: String, default: '' }, batchid: { type: String, default: '' }, processedby: String, processedat: Date, user: String,
+  // Payroll processing: the run that paid this frozen salary, with the payment and both dates.
+  payrunid: { type: String, default: '' }, payrun: Schema.Types.Mixed
 }, { timestamps: true });
 slip.index({ colid: 1, empid: 1, period: 1 }, { unique: true });
 slip.index({ colid: 1, period: 1 });

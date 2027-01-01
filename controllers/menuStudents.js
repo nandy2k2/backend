@@ -1,6 +1,6 @@
 // Menu Students: Student profile, Extra fees payment and Daily Sessions. Part of /api/v2/onboarding-desk, which checks the login.
 const User = require('../Models/user'), Fees = require('../Models/fees'), Receipt = require('../Models/counterfee2transactionds'), { Session } = require('../Models/onboardingdeskds');
-const S = require('../services/studentRecord'), M = require('../services/onboardingMentoring'), Misc = require('../services/miscFees'), Report = require('../services/feesDeskReport'), Credit = require('../services/creditLedger'), masters = require('../services/studentMasters'), quotas = require('../services/quotaMaster'), { locked } = require('../services/ledgerFromStructure');
+const S = require('../services/studentRecord'), Store = require('../services/studentRecordStore'), M = require('../services/onboardingMentoring'), Misc = require('../services/miscFees'), Report = require('../services/feesDeskReport'), Credit = require('../services/creditLedger'), masters = require('../services/studentMasters'), { locked } = require('../services/ledgerFromStructure');
 const { text, key, semKey } = M, GONE = 'This record was not found. Refresh the page.', inr = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, people, one, KIND, by }) => {
   const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, ROLE = { role: /^\s*student\s*$/i }, HERE = { ...ROLE, excluded: { $ne: 'Yes' }, status: { $ne: 0 } };
@@ -9,9 +9,9 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, peop
   const uploader = async (rows, write) => { const results = []; for (const r of rows) { let { error } = r, more = {}; if (!error) try { more = await write(r) || {}; } catch (e) { if (!e.status && e.code !== 11000) console.error('Menu Students upload', e); error = e.status ? e.message : e.code === 11000 ? 'This is already added' : 'Could not be saved. Try again.'; } results.push({ ...r.view, ...more, status: error ? 'Failed' : 'Saved', error }); } return { results }; };
 
   /* ---------- Student profile ---------- */
-  const listsOf = async colid => { const [m, names, own, used] = await Promise.all([masters.load(colid), quotas.names(colid), Fees.distinct('feecategory', { colid }), User.distinct('feecategory', { colid, ...ROLE })]); return { ...m, quotas: names, feecategories: masters.uniq([...own, ...used]) }; };
+  const { listsOf } = Store;
   const classQ = q => { const s = { academicyear: text(q.academicyear), programcode: text(q.programcode), semester: text(q.semester) }; if (!s.academicyear || !s.programcode || !s.semester) throw fail('Choose the academic year, program and semester'); return s; };
-  const pupil = async (a, id) => { const u = await User.findOne({ colid: a.colid, ...ROLE, _id: oid(id) }).select(`${SELECT} customFields documents`).lean(); if (!u) throw fail('This student was not found. Refresh the page.', 404); return u; };
+  const pupil = (a, id) => Store.pupil(a, oid(id)), { taken } = Store, change = (a, id, values, lists, keep) => Store.change(a, oid(id), values, lists, keep);
   router.get('/profile/students', may('profile'), run(async (req, a) => {
     const s = classQ(req.query), rows = (await User.find({ colid: a.colid, ...HERE, academicyear: exact(s.academicyear), programcode: exact(s.programcode) }).select('name regno rollno gender phone email category quota semester section address fathername fathermobile aadhar dob birthdate photo').sort({ name: 1 }).limit(10000).lean()).filter(u => semKey(u.semester) === semKey(s.semester));
     return { rows: rows.map(u => ({ _id: String(u._id), ...Object.fromEntries(['name', 'regno', 'rollno', 'gender', 'email', 'category', 'quota'].map(f => [f, text(u[f])])), mobile: text(u.phone), section: S.none(u.section) ? '' : text(u.section), photo: photoOf(u), missing: S.missing(u) })) };
@@ -21,17 +21,6 @@ module.exports = (router, { may, run, fail, stop, oid, list, rowsOf, exact, peop
     const [u, lists] = await Promise.all([pupil(a, req.params.id), listsOf(a.colid)]), extra = Object.entries(u.customFields || {}).filter(([k, v]) => !SECRET.test(k) && ['string', 'number', 'boolean'].includes(typeof v) && String(v).trim()).slice(0, 200).map(([k, v]) => [k, String(v)]);
     return { _id: String(u._id), name: text(u.name), regno: text(u.regno), photo: photoOf(u), missing: S.missing(u), groups: S.profile(u, lists), programs: lists.programs, sections: lists.sections, extra, documents: list(u.documents).map(d => ({ name: text(d.name) || text(d.filename), filename: text(d.filename) })) };
   }));
-  // Aadhaar and ABC ID belong to one student; a roll no belongs to one student of a class.
-  async function taken(a, u, r) {
-    for (const f of S.EDIT) if (f.unique && r.set[f.key]) { const o = await User.findOne({ colid: a.colid, ...ROLE, _id: { $ne: u._id }, [f.key]: r.set[f.key] }).select('name regno').lean(); if (o) r.errors[f.key] = `This belongs to ${text(o.name)} (${text(o.regno)})`; }
-    const now = { ...u, ...r.set }; if (['rollno', 'academicyear', 'program', 'semester', 'section'].some(k => k in r.set) && !S.none(now.rollno)) {
-      const same = (await User.find({ colid: a.colid, ...HERE, _id: { $ne: u._id }, rollno: exact(now.rollno), academicyear: exact(now.academicyear), programcode: exact(now.programcode) }).select('name regno semester section').lean()).find(o => semKey(o.semester) === semKey(now.semester) && (S.none(o.section) ? '' : key(o.section)) === (S.none(now.section) ? '' : key(now.section)));
-      if (same) r.errors.rollno = `Roll no ${text(now.rollno)} is already given to ${text(same.name)} (${text(same.regno)}) in this class`;
-    }
-    return r;
-  }
-  const store = (a, u, r) => (r.changed.length ? User.updateOne({ _id: u._id, colid: a.colid }, { ...(Object.keys(r.set).length ? { $set: r.set } : {}), ...(Object.keys(r.unset).length ? { $unset: r.unset } : {}) }, { runValidators: true }) : null);
-  const change = (a, id, values, lists, keep) => locked(`${a.colid}|studentprofile`, async () => { const u = await pupil(a, id), r = await taken(a, u, S.changes(values, u, lists, keep)); stop(r.errors); await store(a, u, r); return { u, r }; });
   router.post('/profile/save', may('profile'), run(async (req, a) => {
     const { u, r } = await change(a, req.body?.id, req.body?.values, await listsOf(a.colid)); return { message: r.changed.length ? `${count(r.changed.length, 'detail')} of ${text(r.set.name || u.name)} saved` : 'Nothing was changed', moved: r.moved };
   }));

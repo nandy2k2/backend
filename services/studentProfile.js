@@ -1,4 +1,5 @@
-// Student search and the full student profile of Academic coordinator dashboard 2. It only reads. Passwords, login keys and
+// Student search and the full student profile of Academic coordinator dashboard 2. It only reads; data and documents are
+// added in services/studentProfileRecords.js. Passwords, login keys and
 // payment tokens never leave the server, and Aadhaar and PAN show their last 4 characters only.
 const M = n => require(`../Models/${n}`);
 const User = M('user'), { Lead, fields: leadFields } = M('crm2ds'), { Task, Note } = M('crm2leadrecordsds'), LeadPayment = M('crm2leadpaymentds'), OldLead = M('crmh1'), LeadActivity = M('leadactivityds');
@@ -6,6 +7,7 @@ const Application = M('admissionapplicationdynamic'), FormField = M('admissionfo
 const Marks2 = M('examinationmodel2marksds'), Viva = M('examinationmodel2vivamarksds'), PharmaEntry = M('pharmamarkentryds'), PharmaResult = M('pharmamarkresultds'), PharmaRemedial = M('pharmamarkresultremedialds');
 const Academic = M('studentacademicactivityds'), Joined = M('extracurricularparticipantds'), Present = M('extracurricularattendanceds'), Event = M('extracurriculareventds'), Activity = M('studentactivityds'), Member = M('sportsnssmemberds'), SportsDay = M('sportsnsseventattendanceds'), Award = M('studawardsnew'), Cultural = M('mentoringculturalactivityds'), Sports = M('mentoringsportsactivityds');
 const Workspace = M('mentoringworkspaceds'), Session = M('mentoringsessionds'), Visit = M('mentoringhomevisitds'), Mentee = M('mentoringnewassignmentds'), Meeting = M('mentoringnewinteractionds'), Mentor = M('studmentor');
+const { Records, File } = M('studentprofilerecordds'), { NEW } = require('./studentProfileForms');
 const { text, key, exact, uniq, fail } = require('./staffGuard'), { inScope } = require('./academicCoordinatorScope');
 
 const STUDENT = { role: /^student$/i }, SHOWN = 60, CAP = 1000;
@@ -147,7 +149,7 @@ const num = v => (v === null || v === undefined || v === '' || Number.isNaN(Numb
 const percent = (stored, got, of) => (num(stored) > 0 ? round(num(stored)) : num(got) !== null && num(of) > 0 ? round((num(got) / num(of)) * 100) : null);
 const WHERE = ['academicyear', 'regulation', 'program', 'programcode', 'semester', 'exam', 'examcode', 'course', 'coursecode', 'type'], place = r => Object.fromEntries(WHERE.map(f => [f, text(r[f])]));
 function examRow(r, viva) {
-  const parts = [['Theory', r.theoryobtained, r.theorymarks, r.theorypercentage, r.theorygrade, r.theorystatus], ['Practical', r.practicaltotal, r.practicalmarks, r.practicalpercentage, r.practicalgrade, r.practicalstatus], ...(viva ? [['Viva', r.vivaobtained, r.vivatotal, r.vivapercentage, r.vivagrade, '']] : [])];
+  const parts = [['Theory', r.theoryobtained, r.theorymarks, r.theorypercentage, r.theorygrade, r.theorystatus], ['Practical', r.practicalmarks, r.practicaltotal, r.practicalpercentage, r.practicalgrade, r.practicalstatus], ...(viva ? [['Viva', r.vivaobtained, r.vivatotal, r.vivapercentage, r.vivagrade, '']] : [])];
   const list = parts.filter(([, , of]) => num(of) > 0).map(([name, got, of, p, grade, status]) => ({ name, obtained: num(got), total: num(of), percent: percent(p, got, of), grade: text(grade), status: text(status) }));
   return { _id: String(r._id), ...place(r), credit: num(r.credit), attempt: num(r.attempt), parts: list, obtained: num(r.overallobtained), total: num(r.overalltotalmarks), percent: percent(r.overallpercentage, r.overallobtained, r.overalltotalmarks), grade: text(r.overallgrade), gradepoint: num(r.overallgradepoint), gpa: num(r.gpa), status: text(r.status), examdate: text(r.examdate) };
 }
@@ -194,18 +196,21 @@ async function mentoringOf(colid, u) {
   };
 }
 
+// The newer sections of the profile, and the documents uploaded from it. Where a file is stored never leaves the server.
+async function recordsOf(colid, u) { const lists = await Promise.all(NEW.map(k => Records[k].find({ colid, studentid: String(u._id) }).select('-colid -uniquekey -__v -studentid -student -regno -user').sort({ createdAt: -1 }).limit(CAP).lean())); return Object.fromEntries(NEW.map((k, i) => [k, lists[i].map(r => ({ ...r, _id: String(r._id) }))])); }
+const filesOf = async (colid, u) => (await File.find({ colid, studentid: String(u._id) }).select('section recordid recordname title filename mime size username createdAt').sort({ createdAt: -1 }).limit(CAP).lean()).map(f => ({ ...f, _id: String(f._id), at: when(f.createdAt) }));
 async function profile(a, id) {
   const u = await User.findOne({ _id: id, colid: a.colid, ...STUDENT }).select('-password -authenticator -authenticatorsecret -expotoken -expopushtoken -notification').lean();
   if (!u || !inScope(a.scope, u)) throw fail('Student not found, or outside the programs you can see', 404);
   // One source that fails is named on the page; the others still show.
   const failed = [], part = async (name, empty, fn) => { try { return await fn(); } catch (e) { console.error('Student profile', name, e); failed.push(name); return empty; } };
   const lead = part('Leads', { leads: [], ids: [] }, () => leadsOf(a.colid, u));
-  const [found, applications, marks, publications, activities, mentoring] = await Promise.all([lead, lead.then(l => part('Applications', [], () => applicationsOf(a.colid, u, l.ids))), part('Marks', { exam: [], viva: [], pharmacy: [], entries: [] }, () => marksOf(a.colid, u)), part('Publications', [], () => publicationsOf(a.colid, u)), part('Activities', [], () => activitiesOf(a.colid, u)), part('Mentoring', { mentors: [], timeline: [] }, () => mentoringOf(a.colid, u))]);
+  const [found, applications, marks, publications, activities, mentoring, records, files] = await Promise.all([lead, lead.then(l => part('Applications', [], () => applicationsOf(a.colid, u, l.ids))), part('Marks', { exam: [], viva: [], pharmacy: [], entries: [] }, () => marksOf(a.colid, u)), part('Publications', [], () => publicationsOf(a.colid, u)), part('Activities', [], () => activitiesOf(a.colid, u)), part('Mentoring', { mentors: [], timeline: [] }, () => mentoringOf(a.colid, u)), part('Student records', Object.fromEntries(NEW.map(k => [k, []])), () => recordsOf(a.colid, u)), part('Uploaded documents', [], () => filesOf(a.colid, u))]);
   const custom = plainObject(u.customFields), extra = Object.entries(custom).filter(([f]) => !PRIVATE.test(f)).map(([f, v]) => [labelOf(f), valueOf(v, f)]).filter(([, v]) => v !== '');
   // The same file is often kept on the user, the lead and the application: it is listed once, with every place it is in.
   const documents = [], at = new Map(); for (const d of [...(u.documents || []).map(x => doc('Student', x.name, x.url, { filename: x.filename, at: x.addedat, note: x.source })), ...[...applications, ...found.leads].filter(x => !x.other).flatMap(x => x.documents)]) { const old = d.url && at.get(d.url); if (old) { if (!old.from.includes(d.from)) old.from.push(d.from); continue; } const n = { ...d, from: [d.from] }; if (d.url) at.set(d.url, n); documents.push(n); }
-  return { student: { ...cardOf(u), department: text(u.department), createdAt: when(u.createdAt) }, profile: [...groups(u, PROFILE), ...(extra.length ? [{ title: 'More details', facts: extra }] : [])], documents, leads: found.leads, applications, marks, publications, activities, mentoring, failed };
+  return { student: { ...cardOf(u), department: text(u.department), createdAt: when(u.createdAt) }, profile: [...groups(u, PROFILE), ...(extra.length ? [{ title: 'More details', facts: extra }] : [])], documents, leads: found.leads, applications, marks, publications, activities, mentoring, records, files, ids: { abcid: text(u.abcid), biometricid: text(u.biometricid) }, failed };
 }
 // One application with the names of its fields, for the PDF attached to applicant emails.
 const applicationView = async app => (await applicationsOf(app.colid, { admissionapplicationid: String(app._id) }, []))[0] || null;
-module.exports = { applicationView, search, summary, profile, searchQuery, phoneKey, matchOf, valueOf, labelOf, mask, percent, examRow, link };
+module.exports = { applicationView, search, summary, profile, searchQuery, phoneKey, contactQuery, isOther, matchOf, valueOf, labelOf, mask, percent, examRow, link };

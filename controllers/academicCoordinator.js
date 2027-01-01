@@ -230,6 +230,7 @@ if (!faculty) require('./attendanceInsights').attach(router, { run });
 if (!faculty) require('./coordinatorSetup').attach(router, { run, fail, oid, exact, uniq });
 if (!faculty) {
   const exams = require('./coordinatorExams').attach(router, { run, courseOf, contexts, fail, oid, pick, exact, uniq }), schemes = require('./teachingSchemes').attach(router, { run, fail, oid }), promotion = require('./coordinatorPromotions').attach(router, { run, fail, oid }), students = require('./coordinatorStudents').attach(router, { run, oid });
+  require('./coordinatorStudentRecords').attach(router, { oid });
   // The figures on the section cards of the dashboard. One that fails is null, so the other cards still show.
   router.get('/sections', run(async (req, res, a) => {
     const q = Object.fromEntries(['academicyear', 'programcode', 'regulation', 'semester'].map(f => [f, text(req.query[f])])); if (!q.academicyear) throw fail('Choose an academic year');
