@@ -18,7 +18,9 @@ const schema = new mongoose.Schema({
   enddate: { type: Date, required: true }, // last day to pay without a fine
   fines: { type: [fine], default: [] },
   user: String,
-  name: String
+  name: String,
+  // The last time this date was given to the unpaid entries of existing students.
+  applied: { type: new mongoose.Schema({ at: Date, user: String, name: String, duedate: String, entries: Number, students: Number }, { _id: false }), default: undefined }
 }, { timestamps: true });
 schema.index({ colid: 1, academicyear: 1, programcode: 1, semester: 1 }, { unique: true });
 

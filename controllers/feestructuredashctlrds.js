@@ -300,6 +300,11 @@ router.post('/dates/delete', run(async (req, res) => {
   res.json({ success: true, removed: r.deletedCount || 0 });
 }));
 
+// Apply to existing students: the unpaid ledger entries of this program-semester get its last date as their due date.
+const DueDate = require('../services/ledgerDueDate');
+router.get('/dates/apply', run(async (req, res) => res.json({ success: true, ...(await DueDate.preview(req.colid, oid(text(req.query.id)))) })));
+router.post('/dates/apply', run(async (req, res) => res.json({ success: true, ...(await DueDate.apply({ ...req.actor, colid: req.colid, email: req.actor.email, name: req.actor.name }, oid(text(req.body?.id)), req.body)) })));
+
 /* ---------- Fees from ledger: create the semester ledger if missing, add any late fine, return what is due ---------- */
 // Payment and receipt then use the existing Counter Fee 2 API (/api/v2/counterfee2/pay and /receipt).
 router.post('/collect/prepare', run(async (req, res) => {

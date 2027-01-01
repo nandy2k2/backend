@@ -28,7 +28,7 @@ const ledger = new Schema({
   colid, empid: { type: String, required: true }, employee: String, department: String, designation: String,
   date: { type: String, required: true }, item: { type: String, required: true }, group: String, type: { type: String, enum: ['Earning', 'Deduction'], required: true },
   amount: { type: Number, required: true }, paid: { type: Number, default: 0 }, balance: { type: Number, required: true }, duedate: String, paydate: { type: String, default: '' },
-  source: { type: String, enum: ['Salary', 'Manual'], default: 'Manual' }, period: { type: String, default: '' }, slipid: id, mode: String, reference: String, remarks: String,
+  source: { type: String, enum: ['Salary', 'Manual', 'Attendance'], default: 'Manual' }, period: { type: String, default: '' }, slipid: id, mode: String, reference: String, remarks: String,
   payments: { type: [new Schema({ date: String, amount: Number, mode: String, reference: String, batchid: String, user: String }, { _id: false })], default: [] }, user: String
 }, { timestamps: true });
 ledger.index({ colid: 1, empid: 1, date: 1 });

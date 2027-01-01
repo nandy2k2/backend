@@ -7569,6 +7569,9 @@ app.use('/api/v2/academic-coordinator-2', require('./controllers/academicCoordin
 app.use('/api/v2/payroll-dashboard-2', require('./controllers/payrollDashboard2'));
 app.use('/api/v2/my-salary-tax', require('./controllers/mySalaryTax'));
 app.use('/api/v2/my-payslip', require('./controllers/myPayslip'));
+app.use('/api/v2/hr-leave-new', require('./controllers/hrLeaveNew'));
+app.use('/api/v2/hr-attendance-new', require('./controllers/hrAttendanceNew'));
+app.use('/api/v2/my-leave-attendance', require('./controllers/myLeaveAttendance'));
 app.use('/api/v2/recruitment-dashboard', require('./controllers/recruitDash'));
 app.use('/api/v2/public/recruitment', require('./controllers/recruitPublic').open);
 app.use('/api/v2/recruitment-panel', require('./controllers/recruitPublic').panel);

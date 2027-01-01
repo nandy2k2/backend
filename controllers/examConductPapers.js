@@ -45,8 +45,8 @@ module.exports = (router, { picked, entriesOf, seated }) => {
   }
   router.post('/seating/papers', run((req, a) => roomPeople(a, req.body || {})));
   router.post('/seating/papers/excel', run(async (req, a) => {
-    const b = req.body || {}, format = text(b.format), identifier = text(b.identifier) || 'seatno', payment = text(b.payment) || 'All', errors = {}; if (!Object.hasOwn(P.FORMATS, format)) errors.format = 'Choose the sheet'; if (!Object.hasOwn(P.IDS, identifier)) errors.identifier = 'Choose what identifies the student'; if (!['All', 'Paid', 'Unpaid'].includes(payment)) errors.payment = 'Choose All, Paid or Unpaid'; invalid(errors);
+    const b = req.body || {}, format = text(b.format), identifier = text(b.identifier) || 'seatno', payment = text(b.payment) || 'All', lists = text(b.lists) || 'one', errors = {}; if (!['one', 'split'].includes(lists)) errors.lists = 'Choose one running list or separate sheets'; if (!Object.hasOwn(P.FORMATS, format)) errors.format = 'Choose the sheet'; if (!Object.hasOwn(P.IDS, identifier)) errors.identifier = 'Choose what identifies the student'; if (!['All', 'Paid', 'Unpaid'].includes(payment)) errors.payment = 'Choose All, Paid or Unpaid'; invalid(errors);
     const d = await roomPeople(a, b), only = Array.isArray(b.sheets) ? new Set(b.sheets.map(text)) : null; let rows = only ? d.rows.filter(r => only.has(`${r.sitting}|${r.roomid}`)) : d.rows; if (format === 's2b') rows = P.paid(rows, payment); if (!rows.length) throw fail('No student matches this choice'); const n = P[format === 'rolllist' ? 'rollLists' : 'courseGroups'](rows, d.institution).length; if (n > 250) throw fail('That is more than 250 sheets in one file. Choose fewer rooms.');
-    const book = await P.workbook({ format, rows, institution: d.institution, identifier, payment }); return { file: Buffer.from(await book.xlsx.writeBuffer()).toString('base64') };
+    const book = await P.workbook({ format, rows, institution: d.institution, identifier, payment, lists }); return { file: Buffer.from(await book.xlsx.writeBuffer()).toString('base64') };
   }));
 };

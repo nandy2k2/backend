@@ -696,6 +696,21 @@
   },
   {
     "group": "Dashboard",
+    "title": "HR Leave dashboard new",
+    "path": "/hr-leave-dashboard-new"
+  },
+  {
+    "group": "Dashboard",
+    "title": "HR Attendance dashboard new",
+    "path": "/hr-attendance-dashboard-new"
+  },
+  {
+    "group": "Dashboard",
+    "title": "My leave and attendance",
+    "path": "/my-leave-attendance"
+  },
+  {
+    "group": "Dashboard",
     "title": "My salary and tax",
     "path": "/my-salary-tax"
   },

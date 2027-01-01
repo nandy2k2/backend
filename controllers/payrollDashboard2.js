@@ -29,7 +29,7 @@ router.use(async (req, res, next) => {
   } catch (e) { console.error('Payroll dashboard 2', e); return res.status(500).json({ message: 'Something went wrong. Please try again.' }); }
 });
 const run = fn => async (req, res) => {
-  try { res.json(await fn(req, req.actor)); } catch (e) {
+  try { const out = await fn(req, req.actor); if (req.method === 'POST' && /^\/(process|freeze|upload|ledger)\//.test(req.path)) await attendance.sync(req.actor).catch(e => console.error('Attendance deductions', e)); res.json(out); } catch (e) {
     const status = e.status || (e.code === 11000 ? 409 : ['ValidationError', 'CastError'].includes(e.name) ? 400 : 500);
     if (status === 500) console.error('Payroll dashboard 2', e);
     res.status(status).json({ message: status === 500 ? 'Something went wrong. Please try again.' : e.code === 11000 ? 'This record already exists' : e.message, ...e.extra });
@@ -336,7 +336,7 @@ function paymentOf(b) {
   if (!v.date) e.date = 'Enter the payment date'; else if (v.date > R.today()) e.date = 'The payment date cannot be in the future'; if (!v.mode) e.mode = 'Choose the payment mode'; else if (v.mode !== 'Cash' && !v.reference) e.reference = 'Enter the reference or UTR number'; return checked({ value: v, errors: e });
 }
 router.post('/ledger/pay', run(async (req, a) => {
-  const pay = paymentOf(req.body), entries = await Ledger.find({ colid: a.colid, ...(req.body.slipids ? { slipid: { $in: list(req.body.slipids, oid, 'salaries') } } : { _id: { $in: list(req.body.ids, oid, 'entries') } }) }).lean(), by = new Map(); if (!entries.length) throw fail('These entries were not found', 404);
+  const pay = paymentOf(req.body), entries = await Ledger.find({ colid: a.colid, ...(req.body.slipids ? { slipid: { $in: list(req.body.slipids, oid, 'salaries') } } : { _id: { $in: list(req.body.ids, oid, 'entries') } }) }).lean(), by = new Map(); if (!entries.length) throw fail('These entries were not found', 404); if (entries.some(e => e.source === 'Attendance')) throw fail('An attendance deduction is taken from the salary when the month is processed. It cannot be paid on its own.', 409);
   for (const e of entries) { if (!by.has(e.empid)) by.set(e.empid, []); by.get(e.empid).push(e); } const own = text(req.body.amount) !== ''; if (own && by.size > 1) throw fail('An amount can be entered for one employee at a time');
   const failed = []; let n = 0, total = 0;
   for (const rows of by.values()) {
@@ -456,6 +456,8 @@ const peopleUploads = require('./payrollEmployees')(router, { run, fail, oid, ch
 const unpaidRows = (raw, a, body) => checkVariable(rowsOf(raw).map(r => ({ ...r, item: 'Unpaid days', amount: r.days })), a, body), deductionRows = (raw, a, body) => checkVariable(rowsOf(raw).map(r => ({ ...r, type: 'Deduction' })), a, body);
 const LedgerMap = require('../services/payrollLedgerMap');
 const payrun = require('./payrollRun')(router, { run, fail, oid, checked, list, period, map, record, rowsOf, staff, tidy, settle, slipShares, slipCtc, frozenIn: freeze.frozenIn, MODES });
+// HR Attendance dashboard new sends unpaid days and the late fine of a month from here.
+const attendance = require('./payrollAttendance')({ fail, period, map, record, tidy, ensureOpen: (...x) => freeze.ensureOpen(...x), monthRows, saveDraft, variableErrors });
 const papers = require('./payrollPapers')(router, { run, fail, oid, checked, list, period, map, record, staff });
 const UPLOADS = { ledgermap: [(raw, a) => LedgerMap.checkRows(rowsOf(raw), a), async (rows, a) => { const out = await LedgerMap.saveRows(rows, a), n = out.filter(r => r.status === 'Saved').length; if (n) await record(a, 'Ledger mapping uploaded', `${n} salary items`); return out; }], ...payrun.uploads, ...taxUploads, ...peopleUploads, ...freeze.uploads, components: [checkComponents, saveComponents], unpaid: [unpaidRows, saveVariable], deductions: [deductionRows, saveVariable], structures: [checkStructures, saveStructures], assign: [checkAssign, saveAssign], variable: [checkVariable, saveVariable], banks: [checkBanks, saveBanks], ledger: [checkLedger, saveLedger] };
 for (const [name, [check, save]] of Object.entries(UPLOADS)) {
@@ -464,4 +466,5 @@ for (const [name, [check, save]] of Object.entries(UPLOADS)) {
 }
 // The Recruitment dashboard gives a new employee a salary structure in the same way as Assign to employees.
 router.salary = { structures, assign };
+router.attendance = attendance;
 module.exports = router;
