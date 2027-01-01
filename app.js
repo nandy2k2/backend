@@ -154,6 +154,7 @@ app.use("/api/v2/program-master-new", require("./controllers/programMasterNew"))
 app.use('/api/v2/transport-dashboard', require('./controllers/transportDashboard'));
 app.use('/api/v2/exam-conduct-dashboard', require('./controllers/examConductDashboard'));
 app.use('/api/v2/marks-entry-dashboard', require('./controllers/marksEntryDashboard'));
+app.use('/api/v2/public/marksheet', require('./controllers/marksheetDesk').open);
 app.use('/api/v2/invigilator-dashboard-new', require('./controllers/invigilatorDashboard'));
 app.use('/api/v2/library-dashboard', require('./controllers/libraryDashboard'));
 app.use('/api/v2/library-opac', require('./controllers/libraryOpac'));

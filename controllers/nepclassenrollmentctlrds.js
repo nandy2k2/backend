@@ -192,6 +192,10 @@ const ensureElectiveLedger = async (payload = {}, actor = "") => {
   return ledger;
 };
 
+// Also used by Academic coordinator dashboard 2 > Electives.
+exports.ensureElectiveLedger = ensureElectiveLedger;
+exports.electiveFeeItem = electiveFeeItem;
+
 exports.options = async (req, res) => {
   try {
     const colid = number(req.query.colid, 0);

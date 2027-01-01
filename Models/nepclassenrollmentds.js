@@ -21,6 +21,8 @@ const nepClassEnrollmentSchema = new mongoose.Schema(
     approvedby: { type: String, trim: true, default: "" },
     approveddate: { type: Date },
     remarks: { type: String, trim: true, default: "" },
+    // Set by Academic coordinator dashboard 2 > Electives. Older records are blank.
+    electivekind: { type: String, enum: ["", "Programwise", "Open"], default: "" },
     colid: { type: Number, required: true, index: true },
     user: { type: String, trim: true, default: "" }
   },

@@ -31,7 +31,7 @@ router.get('/home', run(async (req, a) => {
   const years = uniq((await Promise.all([Exam.distinct('academicyear', { colid: a.colid }), Roll.distinct('academicyear', { colid: a.colid }), Assign.distinct('academicyear', { colid: a.colid })])).flat()).reverse(), academicyear = years.includes(text(req.query.academicyear)) ? text(req.query.academicyear) : years[0] || ''; if (!academicyear) return { years, academicyear };
   const { d, extra } = await source(a, academicyear, 'Regular', true), add = await Grading.prepare(a, academicyear, 'Regular'), all = [], combos = [];
   for (const examtype of R.EXAMTYPES) for (const session of R.SESSIONS) for (const type of R.TYPES) { const rows = add(B.decorate(R.buildRows(d, { session, type, examtype }), extra)).filter(r => r.exam.state === 'done'); if (rows.length) { all.push(...rows); combos.push({ session, type, examtype, ...B.summary(rows) }); } }
-  return { years, academicyear, total: { ...B.summary(all), ...Grading.totals(all) }, combos, limited: !!d.scope };
+  return { years, academicyear, total: { ...B.summary(all), ...Grading.totals(all) }, sheets: await require('./marksheetDesk').counts(a.colid, academicyear), combos, limited: !!d.scope };
 }));
 router.get('/grid', run(async (req, a) => { const { rows, extra } = await grid(a, req.query, true), used = new Set(rows.map(r => r.scheme?.id)); return { rows, summary: B.summary(rows), schemes: [...extra.schemes.values()].filter(s => used.has(s.id)) }; }));
 router.get('/options', run(async (req, a) => {

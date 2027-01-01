@@ -1,0 +1,12 @@
+const mongoose = require('mongoose'), S = mongoose.Schema, colid = { type: Number, required: true, index: true }, make = (name, schema) => mongoose.models[name] || mongoose.model(name, schema);
+// Marksheets of Marks entry dashboard: designs, their images, special remarks, running number and the issued marksheets.
+const design = new S({ colid, name: { type: String, required: true }, namekey: { type: String, required: true }, design: { type: S.Types.Mixed, required: true }, isdefault: { type: Boolean, default: false }, user: String }, { timestamps: true, minimize: false }); design.index({ colid: 1, namekey: 1 }, { unique: true });
+const image = new S({ colid, key: { type: String, required: true, unique: true }, name: String, type: String, size: Number, data: Buffer, user: String }, { timestamps: true });
+const place = { academicyear: { type: String, required: true }, examcode: { type: String, required: true }, programcode: { type: String, required: true }, regno: { type: String, required: true }, mode: { type: String, default: 'Regular' } }, one = { colid: 1, academicyear: 1, examcode: 1, programcode: 1, regno: 1, mode: 1 };
+const remark = new S({ colid, ...place, remark: String, user: String }, { timestamps: true }); remark.index(one, { unique: true });
+const counter = new S({ colid: { type: Number, required: true, unique: true }, n: { type: Number, default: 0 } });
+// content is the complete marksheet (data and design) as text. Its SHA-256 is the fingerprint in the blockchain.
+const issue = new S({ colid, ...place, exam: String, program: String, regulation: String, semester: String, student: String, sheetno: { type: String, required: true }, rev: { type: Number, default: 1 }, code: { type: String, required: true, unique: true }, designid: S.Types.ObjectId, designname: String, content: { type: String, required: true }, source: String, result: String, percent: Number, sgpa: Number, grade: String,
+  status: { type: String, enum: ['Active', 'Replaced', 'Withdrawn'], default: 'Active' }, reason: String, block: { hash: String, index: Number, at: Date, by: String }, madeat: Date, madeby: String }, { timestamps: true });
+issue.index({ ...one, rev: 1 }, { unique: true }); issue.index({ colid: 1, sheetno: 1 });
+module.exports = { Design: make('marksheetdesignds', design), Image: make('marksheetimageds', image), Remark: make('marksheetremarkds', remark), Counter: make('marksheetcounterds', counter), Issue: make('marksheetissueds', issue) };

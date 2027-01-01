@@ -611,16 +611,6 @@
   },
   {
     "group": "Dashboard",
-    "title": "Management Overview Dashboard",
-    "path": "/management-overview-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "CRM 2 Admin Dashboard",
-    "path": "/crm2-admin-dashboard"
-  },
-  {
-    "group": "Dashboard",
     "title": "CRM 2 Admin Dashboard 2",
     "path": "/crm2-admin-dashboard-2"
   },
@@ -638,26 +628,6 @@
     "group": "Dashboard",
     "title": "Admission officer dashboard",
     "path": "/crm2-admission-office-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Purchase 2 Manager Dashboard",
-    "path": "/purchase2-manager-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Counsellor dashboard",
-    "path": "/counsellor-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Telecaller dashboard",
-    "path": "/telecaller-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Exam coordinator dashboard",
-    "path": "/exam-coordinator-dashboard"
   },
   {
     "group": "Dashboard",
@@ -683,11 +653,6 @@
     "group": "Dashboard",
     "title": "Institution coordinator dashboard",
     "path": "/institution-coordinator-dashboard"
-  },
-  {
-    "group": "Dashboard",
-    "title": "Purchase 2 dashboard",
-    "path": "/purchase2-dashboard"
   },
   {
     "group": "Dashboard",
@@ -723,6 +688,41 @@
     "group": "Dashboard",
     "title": "My interview panels",
     "path": "/recruitment-my-interviews"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Management Overview Dashboard",
+    "path": "/management-overview-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "CRM 2 Admin Dashboard",
+    "path": "/crm2-admin-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Purchase 2 Manager Dashboard",
+    "path": "/purchase2-manager-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Counsellor dashboard",
+    "path": "/counsellor-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Telecaller dashboard",
+    "path": "/telecaller-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Exam coordinator dashboard",
+    "path": "/exam-coordinator-dashboard"
+  },
+  {
+    "group": "Old dashboards",
+    "title": "Purchase 2 dashboard",
+    "path": "/purchase2-dashboard"
   },
   {
     "group": "Lead document approval",
