@@ -799,6 +799,8 @@ app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'))
 app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));
 app.use('/api/v2/examroll-paid-report-2', require('./controllers/examPaymentStatus'));
 app.use('/api/v2/examroll-edit-3', require('./controllers/examrollEdit3'));
+app.use('/api/v2/examroll-edit-4', require('./controllers/examrollEdit4'));
+app.use('/api/v2/student-data-change', require('./controllers/studentDataChange'));
 app.use('/api/v2/db-backup', require('./controllers/dbBackup'));
 app.use('/api/v2/hostel-application', require('./controllers/hostelApplication'));
 app.use('/api/v2/hostel-leave', require('./controllers/hostelLeave'));
@@ -7561,6 +7563,7 @@ app.use('/api/v2/institution-user-mapping', require('./controllers/institutionUs
 app.use('/api/v2/rolewise-dashboard', require('./controllers/rolewisedashboard'));
 app.use('/api/v2/practical-scheduling', require('./controllers/practicalScheduling'));
 app.use('/api/v2/practical-batch', require('./controllers/practicalBatch'));
+app.use('/api/v2/practical-batch-assign-2', require('./controllers/practicalBatchAssign2'));
 app.use('/api/v2/manage-all-users', require('./controllers/manageAllUsers'));
 app.use('/api/v2/onboarding', require('./controllers/onboarding'));
 app.use('/api/v2/onboarding-desk', require('./controllers/onboardingDesk'));

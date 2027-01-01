@@ -2816,6 +2816,11 @@
   },
   {
     "group": "Conduct Examination",
+    "title": "Practical batch assign 2",
+    "path": "/conduct-exam-practical-batch-assign-2"
+  },
+  {
+    "group": "Conduct Examination",
     "title": "Practical batch timetable",
     "path": "/conduct-exam-practical-batch-timetable"
   },
@@ -2978,6 +2983,11 @@
     "group": "Conduct Examination",
     "title": "Examroll edit 3",
     "path": "/examroll-edit-3"
+  },
+  {
+    "group": "Conduct Examination",
+    "title": "Examroll edit 4",
+    "path": "/examroll-edit-4"
   },
   {
     "group": "Conduct Examination",
@@ -5238,6 +5248,11 @@
     "group": "Transport new",
     "title": "Vehicle requisition workflow",
     "path": "/transport-new-requisition-workflow"
+  },
+  {
+    "group": "Repair and maintainance",
+    "title": "Student data change",
+    "path": "/student-data-change"
   },
   {
     "group": "Settings",

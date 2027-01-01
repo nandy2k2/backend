@@ -45,31 +45,32 @@ async function insert(a, docs, action) {
   if (ok.length) await Log.insertMany(ok.map(d => logOf(a, { _id: d._id }, Object.fromEntries(E.FIELDS.filter(f => d[f.name] !== undefined && f.name !== 'examseatno').map(f => [f.name, d[f.name]])), action, at))); return { saved, ready };
 }
 
-router.use(guard(() => [PAGE]));
-router.get('/fields', run(async () => ({ fields: E.FIELDS, defaults: E.DEFAULTS })));
-router.post('/search', run(async (req, a) => {
+// The same routes are used by Examroll edit 4, behind its own access check.
+const routes = require('express').Router();
+routes.get('/fields', run(async () => ({ fields: E.FIELDS, defaults: E.DEFAULTS })));
+routes.post('/search', run(async (req, a) => {
   const b = req.body || {}, q = queryOf(a, b), size = [25, 50, 100, 200].includes(Number(b.size)) ? Number(b.size) : 50, page = Math.max(1, Math.floor(Number(b.page)) || 1), yes = f => ({ $sum: { $cond: [f, 1, 0] } }), empty = f => ({ $in: [{ $ifNull: [`$${f}`, ''] }, ['', null]] });
   const [rows, sums] = await Promise.all([Roll.find(q).select(SELECT).sort({ academicyear: -1, examcode: 1, programcode: 1, semester: 1, coursecode: 1, regno: 1, _id: 1 }).skip((page - 1) * size).limit(size).allowDiskUse(true).lean(),
     Roll.aggregate([{ $match: q }, { $facet: { t: [{ $group: { _id: null, n: { $sum: 1 }, attended: yes({ $eq: ['$attended', 'Yes'] }), barred: yes({ $eq: ['$admitcardeligible', 'No'] }), noseat: yes(empty('seatno')), noroom: yes(empty('examroom')), ufm: yes({ $not: [empty('ufm')] }) } }], s: [{ $group: { _id: '$regno' } }, { $count: 'n' }], c: [{ $group: { _id: '$coursecode' } }, { $count: 'n' }] } }]).allowDiskUse(true)]), t = sums[0].t[0] || { n: 0, attended: 0, barred: 0, noseat: 0, noroom: 0, ufm: 0 }; delete t._id;
   return { rows: rows.map(out), total: t.n, page, size, summary: { ...t, students: sums[0].s[0]?.n || 0, courses: sums[0].c[0]?.n || 0 } };
 }));
 // The values of one field that are on the exam roll now, with the other filters applied.
-router.post('/values', run(async (req, a) => {
+routes.post('/values', run(async (req, a) => {
   const b = req.body || {}, field = text(b.field); if (!E.BY.has(field)) throw fail('Unknown field'); const q = queryOf(a, b, field), t = text(b.search).slice(0, 100); if (t && !['whole', 'percent'].includes(E.BY.get(field).kind)) q.$and.push({ [field]: new RegExp(esc(t), 'i') });
   const l = await Roll.aggregate([{ $match: q }, { $group: { _id: `$${field}`, n: { $sum: 1 } } }, { $match: { _id: { $nin: ['', null] } } }, { $sort: { n: -1, _id: 1 } }, { $limit: 501 }]).allowDiskUse(true); return { values: l.slice(0, 500).map(x => ({ value: x._id, n: x.n })).sort((x, y) => natural(x.value, y.value)), more: l.length > 500 };
 }));
-router.post('/export', run(async (req, a) => { const rows = await Roll.find(queryOf(a, req.body || {})).select(SELECT).sort({ academicyear: -1, examcode: 1, programcode: 1, semester: 1, coursecode: 1, regno: 1, _id: 1 }).limit(EXPORT + 1).allowDiskUse(true).lean(); if (rows.length > EXPORT) throw fail(`Use the filters: at most ${EXPORT.toLocaleString('en-IN')} entries can be downloaded at a time`); return { rows: rows.map(out) }; }));
-router.get('/history/:id', run(async (req, a) => ({ rows: await Log.find({ colid: a.colid, rollid: oid(req.params.id) }).sort({ at: -1 }).limit(100).select('action changes by at').lean() })));
-router.post('/save', run(async (req, a) => {
+routes.post('/export', run(async (req, a) => { const rows = await Roll.find(queryOf(a, req.body || {})).select(SELECT).sort({ academicyear: -1, examcode: 1, programcode: 1, semester: 1, coursecode: 1, regno: 1, _id: 1 }).limit(EXPORT + 1).allowDiskUse(true).lean(); if (rows.length > EXPORT) throw fail(`Use the filters: at most ${EXPORT.toLocaleString('en-IN')} entries can be downloaded at a time`); return { rows: rows.map(out) }; }));
+routes.get('/history/:id', run(async (req, a) => ({ rows: await Log.find({ colid: a.colid, rollid: oid(req.params.id) }).sort({ at: -1 }).limit(100).select('action changes by at').lean() })));
+routes.post('/save', run(async (req, a) => {
   const b = req.body || {}, v = b.values; if (!v || typeof v !== 'object' || Array.isArray(v)) throw fail('Nothing to save');
-  if (!b.id) { const { doc, errors } = E.newEntry(v); invalid(errors); const bad = [...(await repeats(a.colid, [{ doc }])).values()][0]; if (bad) invalid(bad); const { saved, ready } = await insert(a, [doc], 'Added'); if (!saved[0]) throw fail('This entry is already on the exam roll', 409); return { message: `${doc.student} added to the exam roll`, id: String(ready[0]._id) }; }
+  if (!b.id) { const { doc, errors } = E.newEntry(v); invalid(errors); const bad = [...(await repeats(a.colid, [{ doc }])).values()][0]; if (bad) invalid(bad); const { saved, ready } = await insert(a, [doc], 'Added'); if (!saved[0]) throw fail('This entry is already on the exam roll', 409); return { message: `${doc.student} added to the exam roll`, id: String(ready[0]._id), regno: doc.regno }; }
   const r = await Roll.findOne({ _id: oid(b.id), colid: a.colid }).lean(); if (!r) throw fail('This entry is no longer on the exam roll', 404); if (when(r.updatedAt) !== text(b.stamp)) throw fail('Somebody changed this entry while you were editing. Close it and open it again', 409);
   const { set, errors } = E.changesOf(r, v); invalid(errors); if (!Object.keys(set).length) throw fail('Nothing has changed');
   const bad = [...(await repeats(a.colid, [{ id: String(r._id), doc: { ...r, ...set }, same: touches(set, [...E.IDENTITY, ...PAPER]), code: touches(set, ['shortbarcode']) }])).values()][0]; if (bad) invalid(bad);
   if (!(await saveChanges(a, [{ r, set }], 'Edited')).size) throw fail('Somebody changed this entry while you were editing. Close it and open it again', 409); return { message: `${plural(Object.keys(set).length, 'field')} of ${set.student ?? r.student} saved` };
 }));
 // Many entries: the ticked ones (ids), or everything the filters show (all, with the number the user saw).
-router.post('/bulk', run(async (req, a) => {
+routes.post('/bulk', run(async (req, a) => {
   const b = req.body || {}, v = b.values, errors = {}, clean = {}; if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.keys(v).length) throw fail('Choose at least one field to change');
   for (const f of Object.keys(v)) { const d = E.BY.get(f); if (!d || d.single) { errors[f] = 'This field cannot be changed for many entries'; continue; } const r = E.clean(f, v[f]); if (r.error) errors[f] = r.error; else clean[f] = r.value; } invalid(errors);
   let q; if (b.all === true) { q = queryOf(a, b); const n = await Roll.countDocuments(q); if (n !== Number(b.count)) throw fail(`The list has changed: it now has ${plural(n, 'entry', 'entries')}. Check it again`, 409); } else { const ids = [...new Set(Array.isArray(b.ids) ? b.ids : [])].map(oid); if (!ids.length) throw fail('Select at least one entry'); q = { colid: a.colid, _id: { $in: ids.slice(0, MANY + 1) } }; }
@@ -97,10 +98,11 @@ async function checkRows(a, given, existing) {
   }
   for (const [w, e] of await repeats(a.colid, items)) w.o.errors = e; for (const { o } of list) if (o.errors) { o.error = Object.values(o.errors).join('; '); delete o.action; } return list;
 }
-router.post('/upload/check', run(async (req, a) => ({ rows: (await checkRows(a, req.body?.rows, req.body?.existing)).map(w => w.o) })));
-router.post('/upload/save', run(async (req, a) => {
+routes.post('/upload/check', run(async (req, a) => ({ rows: (await checkRows(a, req.body?.rows, req.body?.existing)).map(w => w.o) })));
+routes.post('/upload/save', run(async (req, a) => {
   const list = await checkRows(a, req.body?.rows, req.body?.existing), ready = list.filter(w => !w.o.error), add = ready.filter(w => w.o.action === 'Add'), edit = ready.filter(w => w.o.action === 'Update');
   const done = await saveChanges(a, edit, 'Changed by Excel'), { saved } = await insert(a, add.map(w => w.doc), 'Added by Excel'), on = new Set(add.filter((_, i) => saved[i]));
   return { results: list.map(w => ({ ...w.o, warning: undefined, status: w.o.error ? 'Failed' : w.o.action === 'Skip' ? 'Skipped' : w.o.action === 'Add' ? (on.has(w) ? 'Saved' : 'Failed') : done.has(w) ? 'Updated' : 'Failed', error: w.o.error || (w.o.action === 'Skip' ? w.o.warning : (w.o.action === 'Add' ? on : done).has(w) ? '' : 'Somebody changed the exam roll in between. Upload this row again') })) };
 }));
-module.exports = router;
+router.use(guard(() => [PAGE])); router.use(routes);
+module.exports = Object.assign(router, { routes, out, repeats, logOf, SELECT, esc, when });
