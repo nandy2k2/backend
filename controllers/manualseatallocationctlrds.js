@@ -30,6 +30,7 @@ router.post("/allocate", async (req, res) => {
     const room = req.body.roomid ? await Room.findOne({ colid, _id: req.body.roomid }).lean() : null;
     if (req.body.roomid && (!room || room.building !== building || room.room !== examroom)) return res.status(400).json({ message: "Room does not match the selected building." });
     if (room && capacity > room.noofseats) return res.status(400).json({ message: "Capacity exceeds the configured room capacity." });
+    const block = blockno || text(room?.blockno);
     const rows = await Roll.find({ colid, ...populatedCourseScope, _id: { $in: ids } }).sort({ regno: 1, _id: 1 }).lean();
     if (rows.length !== ids.length) return res.status(400).json({ message: "Some students no longer match the selection. Reload students." });
     const assignments = [], groups = new Map();
@@ -51,7 +52,7 @@ router.post("/allocate", async (req, res) => {
         used.add(seat); seat += skip + 1;
       }
     }
-    const result = await Roll.bulkWrite(assignments.map(row => ({ updateOne: { filter: { _id: row.id, colid, ...populatedCourseScope }, update: { $set: { building, examroom, seatno: row.seatno, ...(room?.campus ? { campus: room.campus } : {}), ...(blockno ? { blockno } : {}) } } } })));
+    const result = await Roll.bulkWrite(assignments.map(row => ({ updateOne: { filter: { _id: row.id, colid, ...populatedCourseScope }, update: { $set: { building, examroom, seatno: row.seatno, ...(room?.campus ? { campus: room.campus } : {}), ...(block ? { blockno: block } : {}) } } } })));
     res.json({ allocated: result.modifiedCount ?? assignments.length });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });

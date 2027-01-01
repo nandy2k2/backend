@@ -4,7 +4,7 @@ const { createRequire } = require("node:module");
 const file = path.join(__dirname, "../controllers/manualseatallocationctlrds.js"), realRequire = createRequire(file);
 const ids = ["507f1f77bcf86cd799439011", "507f1f77bcf86cd799439012", "507f1f77bcf86cd799439013"];
 const body = { colid: 42, academicyear: "2026-27", regulation: "R26", examcode: "E1", program: "BSc", programcode: "P1", course: "Physics", coursecode: "C1", building: "Main", room: "101", noofseats: 10, skip: 1, ids };
-function fixture({ occupied = [], missing = false } = {}) {
+function fixture({ occupied = [], missing = false, room = null } = {}) {
   const writes = [], queries = [], module = { exports: {} };
   const chain = value => ({ select() { return this; }, sort() { return this; }, lean: async () => value });
   vm.runInNewContext(fs.readFileSync(file, "utf8"), { module, exports: module.exports, require(name) {
@@ -13,12 +13,12 @@ function fixture({ occupied = [], missing = false } = {}) {
       bulkWrite: async operations => { writes.push(...operations); return { modifiedCount: operations.length }; }
     };
     if (name === "../Models/conductexamcourseds") return { exists: async query => { queries.push(query); return true; } };
-    if (name === "../Models/conductexamroomds") return { findOne: () => chain(null) };
+    if (name === "../Models/conductexamroomds") return { findOne: () => chain(room) };
     return realRequire(name);
   } });
   return { writes, queries, run: async patch => {
     let status = 200, data;
-    await module.exports.stack[0].route.stack[0].handle({ body: { ...body, ...patch } }, { status(value) { status = value; return this; }, json(value) { data = value; } });
+    await module.exports.stack.find(l => l.route.path === '/allocate').route.stack[0].handle({ body: { ...body, ...patch } }, { status(value) { status = value; return this; }, json(value) { data = value; } });
     return { status, data };
   } };
 }
@@ -73,4 +73,17 @@ test("optional block number is trimmed and assigned only when provided", async (
     for (const write of blank.writes) assert.equal(Object.hasOwn(write.updateOne.update.$set, "blockno"), false);
   }
   const invalid = fixture(); assert.equal((await invalid.run({ blockno: "x".repeat(101) })).status, 400); assert.equal(invalid.writes.length, 0);
+});
+
+test("the block number of the room is saved with the seat, unless another one is typed", async () => {
+  const room = { building: "Main", room: "101", noofseats: 40, blockno: " B7 " };
+  for (const [blockno, want] of [["", "B7"], ["9", "9"]]) { const f = fixture({ room }), r = await f.run({ roomid: ids[0], blockno }); assert.equal(r.status, 200); assert.ok(f.writes.length && f.writes.every(w => w.updateOne.update.$set.blockno === want)); }
+});
+test("automatic seat allotment saves the block number of the room and leaves it alone when the room has none", async () => {
+  const Roll = require("../Models/conductexamrollds"), Room = require("../Models/conductexamroomds"), { allocateExamSeats } = require("../controllers/conductexamctlrds"), keep = [Roll.find, Roll.bulkWrite, Room.find], chain = v => ({ sort() { return this; }, lean: async () => v });
+  for (const blockno of ["B7", ""]) {
+    let writes; Room.find = () => chain([{ campus: "M", building: "Main", room: "101", noofseats: 5, blockno }]); Roll.find = () => chain([{ _id: ids[0], coursecode: "C1" }, { _id: ids[1], coursecode: "C2" }]); Roll.bulkWrite = async o => { writes = o; };
+    try { await allocateExamSeats({ body: { colid: 42, examcode: "E", examdate: "2027-01-04", examslot: "AM", roomIds: [ids[2]] } }, { status() { return this; }, json() {} }); } finally { [Roll.find, Roll.bulkWrite, Room.find] = keep; }
+    assert.equal(writes.length, 2); for (const w of writes) { const set = w.updateOne.update.$set; assert.equal(set.examroom, "101"); assert.equal("blockno" in set, !!blockno); if (blockno) assert.equal(set.blockno, "B7"); }
+  }
 });

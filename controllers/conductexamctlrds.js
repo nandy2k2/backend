@@ -2163,6 +2163,7 @@ exports.allocateExamSeats = async (req, res) => {
           campus: room.campus,
           building: room.building,
           examroom: room.room,
+          ...(text(room.blockno) ? { blockno: text(room.blockno) } : {}),
           seatno: `Seat ${seatIndex}`
         });
         previousCourse = candidate.coursecode;
@@ -2172,7 +2173,7 @@ exports.allocateExamSeats = async (req, res) => {
     await ConductExamRoll.bulkWrite(allocations.map((row) => ({
       updateOne: {
         filter: { _id: row._id, colid },
-        update: { $set: { campus: row.campus, building: row.building, examroom: row.examroom, seatno: row.seatno } }
+        update: { $set: { campus: row.campus, building: row.building, examroom: row.examroom, seatno: row.seatno, ...(row.blockno ? { blockno: row.blockno } : {}) } }
       }
     })));
 

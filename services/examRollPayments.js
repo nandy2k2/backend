@@ -10,6 +10,9 @@ function paymentStatus(rows,waived){
 }
 async function reconcile(filter){
   const rolls=await Roll.find(filter).lean();
+  // Students the office marked as paid in the Exam conduct dashboard stay paid when the ledger has no full payment.
+  const key=v=>String(v||'').trim().replace(/\s+/g,' ').toLowerCase(),id=r=>[r.colid,r.academicyear,key(r.examcode||r.examkey),key(r.regno||r.regnokey)].join('|');
+  const marks=new Map((rolls.length?await require('../Models/examfeemarkds').find({colid:{$in:[...new Set(rolls.map(r=>r.colid))]},examkey:{$in:[...new Set(rolls.map(r=>key(r.examcode)))]},regnokey:{$in:[...new Set(rolls.map(r=>key(r.regno)))]},active:true}).lean():[]).map(m=>[id(m),m]));
   let matched=0;
   for(const roll of rolls){
     const submissions=await Submission.find({colid:roll.colid,regno:roll.regno,academicyear:roll.academicyear,examcode:roll.examcode,'courses.coursecode':roll.coursecode}).sort({createdAt:-1,_id:-1}).lean();
@@ -27,6 +30,8 @@ async function reconcile(filter){
       if(status==='Paid'||status==='Waived'){selected=candidate;break;}
     }
     if(!selected)selected={submissionid:'',ledgerfeeid:'',paymentstatus:'Unlinked'};
+    const mark=marks.get(id(roll));
+    if(mark&&!['Paid','Waived'].includes(selected.paymentstatus))selected={...selected,paymentstatus:'Paid',ledgerfeeid:mark.reference||selected.ledgerfeeid};
     if(selected.paymentstatus!=='Unlinked')matched++;
     await Roll.updateOne({_id:roll._id,colid:roll.colid},{$set:selected});
   }

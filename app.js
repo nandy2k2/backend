@@ -798,6 +798,7 @@ app.use('/api/v2/journal-management', require('./controllers/journalManagement')
 app.use('/api/v2/b-pharm-assessment', require('./controllers/bPharmAssessment'));
 app.use('/api/v2/examroll-paid-report', require('./controllers/examrollPaidReport'));
 app.use('/api/v2/examroll-paid-report-2', require('./controllers/examPaymentStatus'));
+app.use('/api/v2/examroll-edit-3', require('./controllers/examrollEdit3'));
 app.use('/api/v2/db-backup', require('./controllers/dbBackup'));
 app.use('/api/v2/hostel-application', require('./controllers/hostelApplication'));
 app.use('/api/v2/hostel-leave', require('./controllers/hostelLeave'));

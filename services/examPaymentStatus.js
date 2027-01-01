@@ -42,7 +42,7 @@ function classesOf({ exam, courses = [], rolls = [] }) {
 }
 const inClass = (u, classes, academicyear) => { const c = classes.find(x => klass(x) === klass(u)); return !!c && (!text(u.academicyear) || key(u.academicyear) === key(academicyear)) && (!text(u.regulation) || !c.regulations.length || c.regulations.some(r => key(r) === key(u.regulation))); };
 
-function build({ exam, academicyear, users = [], classes = [], failed = [], rolls = [], forms = [], ledger = [], barred = [] }) {
+function build({ exam, academicyear, users = [], classes = [], failed = [], rolls = [], forms = [], ledger = [], barred = [], marks = [] }) {
   const m = new Map(), get = regno => { const k = key(regno); if (!k) return null; if (!m.has(k)) m.set(k, { regno: text(regno), rolls: [], forms: [], ledger: [], barred: [], failed: [], user: null, expected: false }); return m.get(k); };
   const byReg = new Map(); for (const u of users) { const k = key(u.regno); if (k && (!byReg.has(k) || isCancelled(byReg.get(k)))) byReg.set(k, u); }
   for (const u of byReg.values()) if (inClass(u, classes, academicyear) && !/^yes$/i.test(text(u.excluded))) get(u.regno).expected = true;
@@ -51,7 +51,7 @@ function build({ exam, academicyear, users = [], classes = [], failed = [], roll
   for (const f of forms) if (!/^draft$/i.test(text(f.status))) get(f.regno)?.forms.push(f);
   for (const r of ledger) m.get(key(r.regno))?.ledger.push(r);
   for (const r of barred) if (!/^inactive$/i.test(text(r.status))) get(r.regno)?.barred.push(r);
-  const out = [];
+  const marked = new Map(marks.map(x => [key(x.regno), x])), out = [];
   for (const [k, s] of m) {
     s.forms.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     const u = byReg.get(k), roll = s.rolls.find(r => klass(r) === klass(u || r)) || s.rolls[0], form = s.forms[0], f = s.failed[0] || s.barred[0], cancelled = !!u && isCancelled(u), notes = [], onroll = s.rolls.length > 0;
@@ -60,18 +60,25 @@ function build({ exam, academicyear, users = [], classes = [], failed = [], roll
     const p = s.forms.length ? payment(s.forms, s.ledger) : { fee: 0, paid: 0, concession: 0, balance: 0, forms: [] };
     let status = p.status;
     if (!status) status = cancelled ? 'Admission cancelled' : onroll ? 'Form not submitted' : 'Not on exam roll';
+    // Accepted as paid by the office. A payment in the ledger comes first; then the mark is not needed.
+    const mark = bucket(status) === 'unpaid' ? marked.get(k) : null, entry = mark?.entry && live(mark.entry) ? mark.entry : null;
+    if (mark) {
+      const due = p.balance, before = status; status = 'Paid'; if (entry) { const d = dues([entry]); for (const f of ['fee', 'paid', 'concession', 'balance']) p[f] = round(d[f]); }
+      notes.push(`Marked as paid by ${text(mark.markedby) || 'the office'} (was: ${before})${mark.reference ? `, ledger fee id ${mark.reference}` : ''}${text(mark.note) ? `. ${text(mark.note)}` : ''}`);
+      if (mark.ledgerid && !entry) notes.push('The linked ledger entry was cancelled or deleted'); else if (Math.max(due, p.balance) > 0.004) notes.push(`The ledger still shows ${round(Math.max(due, p.balance))} due`);
+    }
     const linked = new Set(s.forms.map(x => `${x._id}-`)), loose = s.ledger.filter(r => live(r) && ![...linked].some(x => text(r.feeid).startsWith(x)) && !/^[a-f\d]{24}-/i.test(text(r.feeid)) && key(r.academicyear) === key(academicyear));
     if (cancelled && s.forms.length) notes.push('Admission is cancelled');
     if (!u) notes.push('Not found in the student list');
     if (s.forms.length && !onroll) notes.push(s.barred.length ? 'Form submitted, but barred from all courses, so not on the exam roll' : 'Form submitted, but not on the exam roll');
     else if (s.barred.length) notes.push(`Barred from ${s.barred.length} course${s.barred.length === 1 ? '' : 's'}`);
     if (loose.length && !['Paid', 'No fee due'].includes(status)) { const d = dues(loose); notes.push(`Other exam fee in the ledger for this year, not linked to this exam: ${round(d.paid)} paid, ${round(d.balance)} due`); }
-    if (!s.forms.length && s.rolls.some(r => /^(paid|waived)$/i.test(text(r.paymentstatus)))) notes.push('The exam roll says paid, but no exam form was found');
+    if (!mark && !s.forms.length && s.rolls.some(r => /^(paid|waived)$/i.test(text(r.paymentstatus)))) notes.push('The exam roll says paid, but no exam form was found');
     if (s.forms.length && !s.expected && classes.length && !cancelled) notes.push('Not in a class of this exam now');
     out.push({ regno: s.regno, student: text(u?.name) || text(form?.student) || text(roll?.student) || text(f?.student) || s.regno, email: person('email'), phone: person('phone'), section: person('section'), photo: text(u?.photo),
       program: from('program') || classes.find(c => key(c.programcode) === key(from('programcode')))?.program || '', programcode: from('programcode'), semester: from('semester'), regulation: from('regulation'),
       status, fee: p.fee, paid: p.paid, concession: p.concession, balance: p.balance, onroll, form: s.forms.length > 0, submittedat: form?.createdAt || null, examtype: [...new Set(p.forms.map(x => text(x.form.examtype)))].join(', '), cancelled,
-      courses: [...new Set([...s.rolls, ...s.forms.flatMap(x => x.courses || []), ...s.failed].map(r => text(r.coursecode)).filter(Boolean))], barred: s.barred.length, notes });
+      courses: [...new Set([...s.rolls, ...s.forms.flatMap(x => x.courses || []), ...s.failed].map(r => text(r.coursecode)).filter(Boolean))], barred: s.barred.length, notes, marked: mark ? { by: text(mark.markedby), at: mark.markedat || null, reference: text(mark.reference), note: text(mark.note), linked: !!entry } : null });
   }
   return out.sort((a, b) => `${a.programcode}|${a.semester}|${a.regno}`.localeCompare(`${b.programcode}|${b.semester}|${b.regno}`, undefined, { numeric: true }));
 }
@@ -82,4 +89,4 @@ function courseList({ rolls = [], courses = [] }) {
   courses.forEach(add); rolls.forEach(add); return [...m.values()].sort((a, b) => a.coursecode.localeCompare(b.coursecode, undefined, { numeric: true }));
 }
 const fill = (t, s, exam) => String(t).replace(/\{(student|regno|exam|fee|paid|balance|status)\}/gi, (_, k) => { const n = k.toLowerCase(); return n === 'exam' ? exam : ['fee', 'paid', 'balance'].includes(n) ? Number(s[n] || 0).toLocaleString('en-IN') : text(s[n]); });
-module.exports = { klass, bucket, STATUSES, build, classesOf, excludedOf, courseList, payment, isCancelled, fill, text, key };
+module.exports = { balanceOf, live, klass, bucket, STATUSES, build, classesOf, excludedOf, courseList, payment, isCancelled, fill, text, key };

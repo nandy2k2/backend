@@ -32,3 +32,11 @@ test('the API needs a login, and the menu, route, help and AI help list the page
   for (const f of ['App.js', 'pages/menuall.js', 'pages/HelpDocumentationPages.jsx']) assert(fs.readFileSync(path.resolve(__dirname, '../../ep3-main/src', f), 'utf8').includes('/conduct-exam-examroll-paid-report-2'), f);
   assert(JSON.stringify(require('../services/aiHelpPages.json')).includes('/conduct-exam-examroll-paid-report-2')); assert(fs.readFileSync(path.resolve(__dirname, '../services/aiHelpKnowledge.js'), 'utf8').includes('examroll_paid_report_2'));
 });
+
+test('a student marked as paid by the office counts as paid, and the ledger figures stay as they are', () => {
+  const users = ['1', '2', '3', '4'].map(n => U(n)), forms = ['1', '2', '3'].map(n => F(Number(n), n, 500)), ledger = [L(1, '1', 500, 0), L(3, '3', 500, 500)], m = (regno, x) => ({ regno, markedby: 'office@x.in', markedat: '2026-11-01', reference: '', note: '', ledgerid: '', ...x });
+  const { by } = run({ users, forms, rolls: [], ledger, marks: [m('1'), m('2', { reference: 'EX-9', ledgerid: 'x', entry: { amount: 400, paid: 400, balance: 0 } }), m('3'), m('4', { reference: 'EX-8', ledgerid: 'y', entry: null })] });
+  assert.deepEqual(Object.values(by).map(s => s.status), ['Paid', 'Paid', 'Paid', 'Paid']); assert.deepEqual([by[1].paid, by[1].balance], [0, 500]); assert.match(by[1].notes.join(), /was: Not paid.*still shows 500 due/); assert.deepEqual([by[2].fee, by[2].paid, by[2].balance, by[2].marked.linked], [400, 400, 0, true]);
+  assert.equal(by[3].marked, null, 'a real payment needs no mark'); assert.match(by[4].notes.join(), /cancelled or deleted/);
+  assert.equal(run({ users: [U('9', { status1: 'Admission Cancelled' })], marks: [m('9')], rolls: [R('9')] }).by[9].status, 'Admission cancelled');
+});
